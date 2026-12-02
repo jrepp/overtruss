@@ -1,71 +1,52 @@
 # OverTruss
 
-OverTruss checks the structure of a codebase, from individual lint findings to package boundaries, import edges, and call-graph reachability. A **truss** is one checkable claim. Its **truss code** identifies one language implementation across reports, baselines and acceptance evidence. In `go.architecture.declared-import-edges`, go is the language, architecture the family and declared-import-edges the rule.
+OverTruss shows how packages depend on each other and where code breaks a structural rule. Each rule has a stable code, such as `go.architecture.declared-import-edges`, that connects a finding to its explanation and a worked example.
 
-Go has 67 trusses. The experimental native Rust tool ships three Cargo workspace checks covering path dependency membership, registry version constraints, and Git commit pins. Run `overtruss llms` or `overtruss-rust llms` to print the embedded [agent guide](truss/llms.txt).
+## Try it in your Go module
 
-## Run from source
-
-Use Go 1.27.4 or newer and golangci-lint 2.14.0. From this checkout:
+Run this from the directory containing your project's `go.mod`.
 
 ```sh
-go build -o bin/overtruss ./cmd/overtruss
-bin/overtruss map
-bin/overtruss audit --root /path/to/go-module
+go run github.com/jrepp/overtruss/cmd/overtruss@latest map
 ```
 
-With just installed, `just map` runs the same command from the checkout. Open `.overtruss/map.html` in a browser. The map brings audit findings, baseline changes, acceptance examples and package dependencies into one offline report. Pass `--coverage cover.out` to include measured package coverage, or `--out report.html` to choose a destination. The **Audit profile** section exports the underlying audit JSON and compares counts with an earlier audit.
+Open `.overtruss/map.html` in a browser to explore the package graph and findings. Go downloads the tool on the first run. The command leaves your module's dependencies alone. If your project has no OverTruss registry, it uses the built-in catalog of 67 Go rules.
 
-For a second Go module using a local checkout, pin the tool, then vendor it with the module:
+Use Go 1.27.4 or newer. Lint checks also need `golangci-lint` 2.14.0 on your `PATH`. The report identifies checks that need more configuration or evidence. To include test coverage, pass `map --coverage cover.out` with a profile from your module.
+
+## Use it with your team
+
+Add OverTruss as a tool dependency and run a text audit. Commit the changes to `go.mod` and `go.sum`.
 
 ```sh
-go mod edit -replace github.com/jrepp/overtruss=/absolute/path/to/overtruss
-go get -tool github.com/jrepp/overtruss/cmd/overtruss
-go mod vendor
-go tool overtruss map
+go get -tool github.com/jrepp/overtruss/cmd/overtruss@latest
+go tool overtruss audit
 ```
 
-Once a release is published, use `go get -tool github.com/jrepp/overtruss/cmd/overtruss@VERSION` with its tag. The Go tool dependency includes the embedded catalog and manual. Lint-backed trusses invoke the separately installed golangci-lint executable.
+`go get -tool` records the resolved version. Teammates and CI run `go tool overtruss` with that version. If your project vendors its dependencies, run `go mod vendor` after adding or updating the tool.
 
-## Whole-codebase extensions
+When you're ready to enforce rules, select them in your own `truss/registry.yml` and configure their lint rules and allowances. Then use `go tool overtruss check --strict --point ci .` in CI to check the whole module. [Adoption guide](docs/dev/trusses.md#using-the-cli)
 
-Use `overtruss graph` to export the Go module’s package dependencies. The [extension example](docs/extensions.md) follows transitive dependents using Python and can gate a project-specific impact budget. The [acceleration-cache proposal](docs-cms/rfcs/rfc-001-incremental-analysis-cache.md) includes an executable million-line benchmark and a migration path from the existing syntax cache.
+## Agent quickstart
 
-## Project layout
+For a repository with OverTruss pinned, add this paragraph to its agent instructions.
 
-| Path | Purpose |
-| --- | --- |
-| cmd/overtruss | CLI, worker orchestration, end-to-end acceptance runner |
-| internal/engine | Registry validation, evidence, gate decisions, remediation plans |
-| truss | Registry, repository baselines and embedded manual |
-| go | Scanning, typed analysis, reachability, coverage, and Go acceptance cases |
-| rust | Native Cargo CLI, workspace dependency checks and acceptance workspaces |
-| site | Astro static documentation for GitHub Pages |
-| .agents/skills | Authoring, investigation and adoption workflows |
-| docs-cms | Engineering decisions, proposals, memos and product requirements |
+> Run `go tool overtruss llms` for the guide that matches this repository's tool version. Run `go tool overtruss audit` to find issues, then `go tool overtruss findings TRUSS_CODE` with a code from the audit. Inspect the reported source and cite the code and location when proposing a fix.
 
-The language folders sit directly at the root. Future implementations can add `python/`, `typescript/`, or `elixir/` with their own packaging and acceptance fixtures. Use python, typescript and elixir as the corresponding language segments. The Go module stays at the repository root to preserve its install path. Cargo discovers its native tool through the root workspace manifest.
+The guide is also available as [llms.txt](truss/llms.txt). For custom checks, `go tool overtruss graph` exports the module's package dependencies as JSON. [Extension example](docs/extensions.md)
 
-The map and manual share a document layout and base stylesheet in [cmd/overtruss/pages](cmd/overtruss/pages). Each page has its own template and page-specific stylesheet. Run `just truss-manual` after editing shared assets or manual templates, then `just map` to regenerate the local report. Both pages embed their assets for offline use.
+## Rust workspaces
 
-Run `just ci` before tagging a release. Its parallel lanes verify Go units, Go acceptance, the strict Go self-check, CLI journeys, Rust, Astro, and a vendored downstream installation. The downstream test runs the installed tool offline and uses its graph to exercise an external check at passing and failing thresholds.
+From a Cargo workspace, install the experimental Rust checker, list its three dependency checks and run one.
 
-Contribute a regression with a minimal failing example, a passing counterpart, and an expected measurement. Run `just regression TRUSS_CODE` locally. CI runs the full fixture catalog. Zero-tolerance rules need no baseline file. The trusted PR check reports changes to recorded allowances and requires independent approval for growth. [Contributor guide](docs/dev/trusses.md#recording-a-regression)
+```sh
+cargo install --git https://github.com/jrepp/overtruss --locked overtruss-rust
+overtruss-rust list
+overtruss-rust check rust.workspace.path-dependencies-are-members
+```
 
-`just self-check` runs `overtruss check --strict --point ci .` over the entire Go module. Blocking checks must pass and counted occurrences must fit their recorded allowances. The Go unit lane also generates fresh package coverage and audits every mechanical truss, including observe-mode checks. Audit findings are reported under their configured modes. Review-only trusses require review evidence and have separate acceptance cases. The Rust lane checks the project’s own Cargo workspace as well as its fixtures.
+See the [Rust guide](rust/README.md) for the other checks and their exit codes.
 
-Each recipe is also an independent CI entry point. For local parity, install just, Go 1.27.4+, golangci-lint 2.14.0, stable Rust with rustfmt, and Node 26 with npm.
+## Contributing
 
-Run `just test` for the Go suite and its executable acceptance matrix. See [working with trusses](docs/dev/trusses.md) for adoption and [the code crosswalk](docs/truss-codes.md) for Policygate migrations.
-
-## Static site
-
-Run `just site-test` to install locked dependencies, build the Astro site in site/dist, and check its links and embedded documents. Run `npm --prefix site run dev` for a local preview under /overtruss/.
-
-After creating the GitHub repository, select **Settings → Pages → Build and deployment → Source → GitHub Actions**. The workflow builds the site alongside the test jobs. A successful main-branch run deploys its artifact at https://jrepp.github.io/overtruss/. To deploy after enabling Pages, run the **Verify and publish** workflow on main.
-
-## Documentation
-
-Run `uvx docuchango bootstrap` for the documentation workflow and `uvx docuchango bootstrap --guide agent` for contributor guidance. The repository was initialized with `uvx docuchango init --project-id overtruss --project-name OverTruss`. Start new documents from docs-cms/templates, set project_id to overtruss, and run `uvx docuchango validate` from the repository root.
-
-OverTruss is distributed under the [MIT License](LICENSE).
+In an OverTruss checkout, run `just ci` for the full suite or `just regression TRUSS_CODE` to replay one rule's acceptance cases. The CI lanes use Go 1.27.4, golangci-lint 2.14.0, stable Rust with rustfmt, and Node 26. [Contributor instructions](AGENTS.md) · [Recording a regression](docs/dev/trusses.md#recording-a-regression) · [Engineering documents](docs-cms/README.md) · [MIT license](LICENSE)
