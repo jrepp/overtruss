@@ -16,15 +16,17 @@ import (
 // architectureCmd dispatches the architecture subcommands.
 func architectureCmd(stdout, stderr io.Writer, args []string) int {
 	if len(args) == 0 {
-		say(stderr, "usage: overtruss architecture init [--root DIR]\n")
+		say(stderr, "usage: overtruss architecture init|validate [--root DIR]\n")
 		return exitCommandError
 	}
 	switch args[0] {
 	case "init":
 		return architectureInit(stdout, stderr, args[1:])
+	case "validate":
+		return architectureValidate(stdout, stderr, args[1:])
 	default:
 		say(stderr, "overtruss architecture: unknown subcommand %q\n", args[0])
-		say(stderr, "usage: overtruss architecture init [--root DIR]\n")
+		say(stderr, "usage: overtruss architecture init|validate [--root DIR]\n")
 		return exitCommandError
 	}
 }
@@ -69,6 +71,38 @@ func architectureInit(stdout, stderr io.Writer, args []string) int {
 		say(stdout, "overtruss: wrote truss/graph.json; truss/architecture.yml already exists and was left unchanged\n")
 	}
 	return 0
+}
+
+// architectureValidate reads the target and reports every soundness violation,
+// exiting 0 when it is sound, 1 when it is not, and 2 on an error.
+func architectureValidate(stdout, stderr io.Writer, args []string) int {
+	flags := flag.NewFlagSet("architecture validate", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	root := flags.String("root", ".", "Go module root")
+	if err := flags.Parse(args); err != nil {
+		return exitCommandError
+	}
+	if flags.NArg() != 0 {
+		say(stderr, "usage: overtruss architecture validate [--root DIR]\n")
+		return exitCommandError
+	}
+	data, err := os.ReadFile(filepath.Join(*root, filepath.FromSlash(architectureTarget)))
+	if err != nil {
+		return fail(fmt.Errorf("architecture validate: %w", err))
+	}
+	target, err := arch.Parse(data)
+	if err != nil {
+		return fail(err)
+	}
+	violations := target.Validate()
+	if len(violations) == 0 {
+		say(stdout, "overtruss: architecture target is sound\n")
+		return 0
+	}
+	for _, violation := range violations {
+		say(stdout, "%s\n", violation)
+	}
+	return 1
 }
 
 // writeGraphSnapshot writes the current graph over any existing snapshot: it is

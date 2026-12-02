@@ -54,3 +54,53 @@ func TestArchitectureInitDoesNotOverwriteTarget(t *testing.T) {
 	_, err = os.Stat(filepath.Join(root, filepath.FromSlash(architectureGraph)))
 	require.NoError(t, err)
 }
+
+func TestArchitectureValidateSound(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, filepath.FromSlash(architectureDir)), 0o750))
+	target := &arch.Target{
+		Schema: arch.SchemaTarget,
+		Module: "example.test/m",
+		Layers: []string{"cmd", "internal"},
+		Packages: map[string]arch.Package{
+			"cmd/tool":      {Layer: "cmd"},
+			"internal/core": {Layer: "internal"},
+		},
+		Edges: []arch.Edge{{From: "cmd/tool", To: "internal/core"}},
+	}
+	writeTarget(t, root, target)
+
+	var stdout, stderr bytes.Buffer
+	require.Zerof(t, architectureValidate(&stdout, &stderr, []string{flagRoot, root}), "%s", stderr.String())
+	require.Contains(t, stdout.String(), "sound")
+}
+
+func TestArchitectureValidateReportsViolations(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, filepath.FromSlash(architectureDir)), 0o750))
+	target := &arch.Target{
+		Schema: arch.SchemaTarget,
+		Module: "example.test/m",
+		Packages: map[string]arch.Package{
+			"a": {}, "b": {},
+		},
+		Edges: []arch.Edge{
+			{From: "a", To: "b"},
+			{From: "b", To: "a"},
+			{From: "a", To: "missing"},
+		},
+	}
+	writeTarget(t, root, target)
+
+	var stdout, stderr bytes.Buffer
+	require.Equal(t, 1, architectureValidate(&stdout, &stderr, []string{flagRoot, root}))
+	require.Contains(t, stdout.String(), "import cycle: a, b")
+	require.Contains(t, stdout.String(), `unknown package "missing"`)
+}
+
+func writeTarget(t *testing.T, root string, target *arch.Target) {
+	t.Helper()
+	var buf bytes.Buffer
+	require.NoError(t, target.Encode(&buf))
+	require.NoError(t, os.WriteFile(filepath.Join(root, filepath.FromSlash(architectureTarget)), buf.Bytes(), 0o600))
+}

@@ -137,6 +137,8 @@ func usage() {
   overtruss graph [--root DIR]  export a module-wide Go import graph as JSON
   overtruss architecture init [--root DIR]
                                  write truss/graph.json and seed truss/architecture.yml
+  overtruss architecture validate [--root DIR]
+                                 check the target is sound and name each violation
   overtruss allowances BASE_COMMIT CANDIDATE_COMMIT
                                  compare ratchet baselines and enforced policy from local commits
                                  exit 0: no growth; exit 1: baseline growth;
