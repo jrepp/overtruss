@@ -100,7 +100,40 @@ func TestArchitectureValidateReportsViolations(t *testing.T) {
 
 func writeTarget(t *testing.T, root string, target *arch.Target) {
 	t.Helper()
+	path := filepath.Join(root, filepath.FromSlash(architectureTarget))
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
 	var buf bytes.Buffer
 	require.NoError(t, target.Encode(&buf))
-	require.NoError(t, os.WriteFile(filepath.Join(root, filepath.FromSlash(architectureTarget)), buf.Bytes(), 0o600))
+	require.NoError(t, os.WriteFile(path, buf.Bytes(), 0o600))
+}
+
+func TestArchitecturePlanWritesArtifactAndReport(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.test/m\n\ngo 1.24\n"), 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "a"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "a", "a.go"), []byte("package a\n\nimport \"example.test/m/b\"\n\nvar _ = b.Value\n"), 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "b"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "b", "b.go"), []byte("package b\n\nconst Value = 1\n"), 0o600))
+	writeTarget(t, root, &arch.Target{
+		Schema: arch.SchemaTarget,
+		Module: "example.test/m",
+		Packages: map[string]arch.Package{
+			"a": {}, "b": {}, "d": {},
+		},
+		Edges: []arch.Edge{
+			{From: "a", To: "b"},
+			{From: "b", To: "d"},
+		},
+	})
+
+	var stdout, stderr bytes.Buffer
+	require.Zerof(t, architecturePlan(&stdout, &stderr, []string{flagRoot, root}), "%s", stderr.String())
+	require.Contains(t, stdout.String(), "add-edge")
+	require.Contains(t, stdout.String(), "create-package")
+
+	planBytes, err := os.ReadFile(filepath.Join(root, ".overtruss", "architecture-plan.json"))
+	require.NoError(t, err)
+	require.Contains(t, string(planBytes), `"schema": "overtruss/architecture-plan/v1"`)
+	require.Contains(t, string(planBytes), `"kind": "add-edge"`)
+	require.Contains(t, string(planBytes), `"kind": "create-package"`)
 }

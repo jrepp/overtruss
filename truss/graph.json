@@ -5,6 +5,7 @@
     {
       "directory": "cmd/overtruss",
       "imports": [
+        "go/arch",
         "go/coverage",
         "go/reach",
         "go/scan",

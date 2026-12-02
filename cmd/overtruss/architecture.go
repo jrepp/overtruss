@@ -16,7 +16,7 @@ import (
 // architectureCmd dispatches the architecture subcommands.
 func architectureCmd(stdout, stderr io.Writer, args []string) int {
 	if len(args) == 0 {
-		say(stderr, "usage: overtruss architecture init|validate [--root DIR]\n")
+		say(stderr, "usage: overtruss architecture init|validate|plan [--root DIR]\n")
 		return exitCommandError
 	}
 	switch args[0] {
@@ -24,9 +24,11 @@ func architectureCmd(stdout, stderr io.Writer, args []string) int {
 		return architectureInit(stdout, stderr, args[1:])
 	case "validate":
 		return architectureValidate(stdout, stderr, args[1:])
+	case "plan":
+		return architecturePlan(stdout, stderr, args[1:])
 	default:
 		say(stderr, "overtruss architecture: unknown subcommand %q\n", args[0])
-		say(stderr, "usage: overtruss architecture init|validate [--root DIR]\n")
+		say(stderr, "usage: overtruss architecture init|validate|plan [--root DIR]\n")
 		return exitCommandError
 	}
 }
@@ -103,6 +105,81 @@ func architectureValidate(stdout, stderr io.Writer, args []string) int {
 		say(stdout, "%s\n", violation)
 	}
 	return 1
+}
+
+// architecturePlan diffs the live graph against the target, writes the plan
+// artifact, and prints a human report.
+func architecturePlan(stdout, stderr io.Writer, args []string) int {
+	flags := flag.NewFlagSet("architecture plan", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	root := flags.String("root", ".", "Go module root")
+	out := flags.String("out", ".overtruss/architecture-plan.json", "write the plan JSON here, relative to the module root")
+	if err := flags.Parse(args); err != nil {
+		return exitCommandError
+	}
+	if flags.NArg() != 0 {
+		say(stderr, "usage: overtruss architecture plan [--root DIR] [--out FILE]\n")
+		return exitCommandError
+	}
+	tree, err := scan.Scan(*root, scanCachePath(*root))
+	if err != nil {
+		return fail(fmt.Errorf("architecture plan: %w", err))
+	}
+	if tree.Module == "" {
+		return fail(errors.New("architecture plan needs a Go module root with a readable module declaration"))
+	}
+	target, err := readTarget(*root)
+	if err != nil {
+		return fail(err)
+	}
+	plan := arch.PlanGraph(tree.DependencyGraph(), target)
+	var buf bytes.Buffer
+	if err := plan.Write(&buf); err != nil {
+		return fail(err)
+	}
+	path := filepath.Join(*root, filepath.FromSlash(*out))
+	if err := os.MkdirAll(filepath.Dir(path), privateDirMode); err != nil {
+		return fail(fmt.Errorf("create plan directory: %w", err))
+	}
+	if err := os.WriteFile(path, buf.Bytes(), privateFileMode); err != nil {
+		return fail(fmt.Errorf("write architecture plan: %w", err))
+	}
+	printArchitecturePlan(stdout, plan)
+	return 0
+}
+
+// readTarget reads and parses the target from the module root.
+func readTarget(root string) (*arch.Target, error) {
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(architectureTarget)))
+	if err != nil {
+		return nil, fmt.Errorf("read architecture target: %w", err)
+	}
+	return arch.Parse(data)
+}
+
+// printArchitecturePlan writes the human report for a plan.
+func printArchitecturePlan(stdout io.Writer, plan *arch.Plan) {
+	if len(plan.Moves) == 0 {
+		say(stdout, "overtruss: the current graph already matches the target\n")
+		return
+	}
+	say(stdout, "overtruss: %d moves to converge toward truss/architecture.yml\n", len(plan.Moves))
+	for _, move := range plan.Moves {
+		switch move.Kind {
+		case "remove-edge":
+			say(stdout, "  remove-edge     %s -> %s (safe decoupling)\n", move.From, move.To)
+		case "add-edge":
+			say(stdout, "  add-edge        %s -> %s (needs review)\n", move.From, move.To)
+		case "create-package":
+			if move.Layer != "" {
+				say(stdout, "  create-package  %s (layer %s)\n", move.Dir, move.Layer)
+			} else {
+				say(stdout, "  create-package  %s\n", move.Dir)
+			}
+		case "merge-package":
+			say(stdout, "  merge-package   %s (destination unassigned)\n", move.From)
+		}
+	}
 }
 
 // writeGraphSnapshot writes the current graph over any existing snapshot: it is

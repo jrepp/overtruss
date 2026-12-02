@@ -139,6 +139,8 @@ func usage() {
                                  write truss/graph.json and seed truss/architecture.yml
   overtruss architecture validate [--root DIR]
                                  check the target is sound and name each violation
+  overtruss architecture plan [--root DIR] [--out FILE]
+                                 write the current→target move plan and print it
   overtruss allowances BASE_COMMIT CANDIDATE_COMMIT
                                  compare ratchet baselines and enforced policy from local commits
                                  exit 0: no growth; exit 1: baseline growth;

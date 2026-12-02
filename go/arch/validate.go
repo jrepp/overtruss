@@ -10,7 +10,9 @@ import (
 // caller can name each problem. It reports unknown layers and packages, edges
 // that point outward across the declared layer order, and import cycles. A
 // target with no layers skips layer checks, and a package with no layer is
-// exempt from layer ordering.
+// exempt from layer ordering. Layers are ordered from outer to inner: an edge
+// may go inward (equal or deeper) but never outward from a deeper layer to a
+// shallower one.
 func (t *Target) Validate() []string {
 	var violations []string
 	layerIndex := make(map[string]int, len(t.Layers))
@@ -36,8 +38,6 @@ func (t *Target) Validate() []string {
 		}
 	}
 
-	// Layers are ordered from outer to inner: an edge may go inward (equal or
-	// deeper) but never outward from a deeper layer to a shallower one.
 	for _, edge := range t.Edges {
 		from, fromOK := t.Packages[edge.From]
 		to, toOK := t.Packages[edge.To]
