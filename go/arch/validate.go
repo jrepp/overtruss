@@ -40,6 +40,15 @@ func (t *Target) Validate() []string {
 		}
 	}
 
+	seenEdges := map[[2]string]bool{}
+	for _, edge := range t.Edges {
+		key := [2]string{edge.From, edge.To}
+		if seenEdges[key] {
+			violations = append(violations, fmt.Sprintf("duplicate edge %s -> %s", edge.From, edge.To))
+		}
+		seenEdges[key] = true
+	}
+
 	for _, edge := range t.Edges {
 		from, fromOK := t.Packages[edge.From]
 		to, toOK := t.Packages[edge.To]

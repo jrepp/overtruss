@@ -61,6 +61,21 @@ func TestValidateReportsOutwardLayerEdge(t *testing.T) {
 	}, target.Validate())
 }
 
+func TestValidateReportsDuplicateEdge(t *testing.T) {
+	target := &Target{
+		Schema: SchemaTarget,
+		Module: "example.test/m",
+		Packages: map[string]Package{
+			"a": {}, "b": {},
+		},
+		Edges: []Edge{
+			{From: "a", To: "b"},
+			{From: "a", To: "b"},
+		},
+	}
+	require.ElementsMatch(t, []string{"duplicate edge a -> b"}, target.Validate())
+}
+
 func TestValidateReportsCycles(t *testing.T) {
 	target := &Target{
 		Schema: SchemaTarget,

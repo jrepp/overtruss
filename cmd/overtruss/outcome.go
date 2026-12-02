@@ -38,7 +38,11 @@ func (b bindings) judge(run engine.RunKind, id engine.Code, t tally) engine.Trus
 		}
 		if err != nil && (run != engine.KindAudit || inventory) {
 			out.Status = engine.StatusNotRun
-			out.Detail = fmt.Sprintf("no readable baseline at %s; record one with `overtruss baseline %s`", p.Baseline, id)
+			if p.Control.Check == "import-edges" {
+				out.Detail = fmt.Sprintf("unreadable import-edge allowlist (truss/architecture.yml or baseline): %v", err)
+			} else {
+				out.Detail = fmt.Sprintf("no readable baseline at %s; record one with `overtruss baseline %s`", p.Baseline, id)
+			}
 			return out
 		}
 		if run == engine.KindAudit && !inventory {
