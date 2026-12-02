@@ -23,6 +23,7 @@ Run `overtruss architecture init` to snapshot the current dependency graph as tr
 ## Repository guide
 
 - [CLI and adoption](https://github.com/jrepp/overtruss/blob/main/docs/dev/trusses.md)
+- [Releasing](https://github.com/jrepp/overtruss/blob/main/docs/releasing.md)
 - [Go acceptance index](https://github.com/jrepp/overtruss/blob/main/go/acceptance.yml)
 - [Native Rust implementation and fixtures](https://github.com/jrepp/overtruss/tree/main/rust)
 - [Contributor instructions and skills](https://github.com/jrepp/overtruss/blob/main/AGENTS.md)
