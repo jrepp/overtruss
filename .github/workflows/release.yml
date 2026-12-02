@@ -1,0 +1,94 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Base version to tag, e.g. 1.2.3'
+        required: true
+      prerelease:
+        description: 'Candidate (pre-release) or final release?'
+        type: choice
+        options: [candidate, release]
+        default: candidate
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Tag and publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00
+        with:
+          go-version-file: go.mod
+
+      - name: Check branch
+        if: github.ref_name != 'main'
+        run: |
+          echo "candidates and releases tag main, not $GITHUB_REF_NAME" >&2
+          exit 2
+
+      - name: Compute tag
+        id: tag
+        env:
+          VERSION: ${{ inputs.version }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "version must look like 1.2.3 (optionally v-prefixed)" >&2
+            exit 2
+          }
+          version="${VERSION#v}"
+          if [[ "$PRERELEASE" == 'candidate' ]]; then
+            latest=$(git tag --list "v${version}-rc.*" | sort -V | tail -1)
+            if [[ -z "$latest" ]]; then
+              number=1
+            else
+              number=$(( ${latest##*-rc.} + 1 ))
+            fi
+            tag="v${version}-rc.${number}"
+            prerelease=true
+          else
+            tag="v${version}"
+            prerelease=false
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+
+      - name: Tag
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git tag -a "$TAG" -m "overtruss $TAG"
+          git push origin "$TAG"
+
+      - name: Build
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            goos="${target%/*}"
+            goarch="${target#*/}"
+            GOOS="$goos" GOARCH="$goarch" \
+              go build -ldflags "-X main.version=$TAG" \
+              -o "dist/overtruss-${goos}-${goarch}" ./cmd/overtruss
+          done
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+        run: |
+          flags=(--title "overtruss $TAG" --generate-notes)
+          if [[ "$PRERELEASE" == 'true' ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" dist/* "${flags[@]}"
