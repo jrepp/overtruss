@@ -45,6 +45,11 @@ jobs:
             exit 2
           }
           version="${VERSION#v}"
+          major="${version%%.*}"
+          if [[ "$major" != '0' && "$major" != '1' ]]; then
+            echo "major version $major is not supported: OverTruss stays at v0/v1" >&2
+            exit 2
+          fi
           if [[ "$PRERELEASE" == 'candidate' ]]; then
             latest=$(git tag --list "v${version}-rc.*" | sort -V | tail -1)
             if [[ -z "$latest" ]]; then

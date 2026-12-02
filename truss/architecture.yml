@@ -2,6 +2,7 @@ schema: overtruss/architecture-target/v1
 module: github.com/jrepp/overtruss
 packages:
   cmd/overtruss: {}
+  cmd/versioncheck: {}
   go/arch: {}
   go/coverage: {}
   go/reach: {}
@@ -10,6 +11,7 @@ packages:
   internal/engine: {}
   internal/limits: {}
   internal/reviewverdict: {}
+  internal/semver: {}
   internal/testgit: {}
   internal/testguard: {}
   truss: {}
@@ -30,6 +32,10 @@ edges:
     to: internal/reviewverdict
   - from: cmd/overtruss
     to: truss
+  - from: cmd/versioncheck
+    to: go/scan
+  - from: cmd/versioncheck
+    to: internal/semver
   - from: go/arch
     to: go/scan
   - from: go/scan

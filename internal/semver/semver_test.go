@@ -52,3 +52,14 @@ func TestValidate(t *testing.T) {
 		})
 	}
 }
+
+func TestRefuseV2(t *testing.T) {
+	for _, ok := range []string{"v0.1.0", "v1.2.3", "v1.2.3-rc.1"} {
+		if err := RefuseV2(ok); err != nil {
+			t.Fatalf("RefuseV2(%q) = %v, want nil", ok, err)
+		}
+	}
+	if err := RefuseV2("v2.0.0"); err == nil || !strings.Contains(err.Error(), "not supported") {
+		t.Fatalf("RefuseV2(v2.0.0) = %v, want not supported", err)
+	}
+}

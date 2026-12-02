@@ -16,6 +16,13 @@
       ]
     },
     {
+      "directory": "cmd/versioncheck",
+      "imports": [
+        "go/scan",
+        "internal/semver"
+      ]
+    },
+    {
       "directory": "go/arch",
       "imports": [
         "go/scan"
@@ -53,6 +60,10 @@
     },
     {
       "directory": "internal/reviewverdict",
+      "imports": []
+    },
+    {
+      "directory": "internal/semver",
       "imports": []
     },
     {

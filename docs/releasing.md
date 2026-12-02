@@ -44,6 +44,10 @@ installs the same way with `@v1.2.3-rc.N`.
 ## Version rules
 
 - `vX.Y.Z` names a release; `vX.Y.Z-rc.N` names a candidate.
+- The Go module stays at `v0`/`v1`. A `v2+` tag is refused by
+  `versioncheck` and the release workflow, because a major bump renames the
+  module path (`github.com/jrepp/overtruss/v2`) and every import path. Do not
+  cut a `v2` without a deliberate, separate module-path migration.
 - A release is tagged only after at least one candidate of that version
   has been previewed and approved.
 - The same version is never re-tagged. A rejected candidate gets the next

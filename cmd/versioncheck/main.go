@@ -38,6 +38,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, "versioncheck: no readable go.mod module path")
 		os.Exit(exitError)
 	}
+	if err := semver.RefuseV2(version); err != nil {
+		fmt.Fprintln(os.Stderr, "versioncheck:", err)
+		os.Exit(exitError)
+	}
 	if err := semver.Validate(version, module, latest); err != nil {
 		fmt.Fprintln(os.Stderr, "versioncheck:", err)
 		os.Exit(exitError)
