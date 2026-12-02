@@ -21,7 +21,7 @@ jobs:
     outputs:
       pulls: ${{ steps.resolve.outputs.pulls }}
     steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      - uses: actions/checkout@v7
       - id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,8 +45,8 @@ jobs:
       pull-requests: read
       statuses: write
     steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false
