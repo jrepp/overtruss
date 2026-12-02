@@ -9,17 +9,17 @@ import (
 func TestValidateAcceptsSoundTarget(t *testing.T) {
 	target := &Target{
 		Schema: SchemaTarget,
-		Module: "example.test/m",
-		Layers: []string{"cmd", "internal", "go"},
+		Module: testModule,
+		Layers: []string{testLayerCmd, testLayerInternal, "go"},
 		Packages: map[string]Package{
-			"cmd/tool":      {Layer: "cmd"},
-			"internal/core": {Layer: "internal"},
-			"go/base":       {Layer: "go"},
+			testDirTool: {Layer: testLayerCmd},
+			testDirCore: {Layer: testLayerInternal},
+			testDirBase: {Layer: "go"},
 		},
 		Edges: []Edge{
-			{From: "cmd/tool", To: "internal/core"},
-			{From: "cmd/tool", To: "go/base"},
-			{From: "internal/core", To: "go/base"},
+			{From: testDirTool, To: testDirCore},
+			{From: testDirTool, To: testDirBase},
+			{From: testDirCore, To: testDirBase},
 		},
 	}
 	require.Empty(t, target.Validate())
@@ -28,13 +28,13 @@ func TestValidateAcceptsSoundTarget(t *testing.T) {
 func TestValidateReportsUnknownLayerAndPackage(t *testing.T) {
 	target := &Target{
 		Schema: SchemaTarget,
-		Module: "example.test/m",
-		Layers: []string{"cmd"},
+		Module: testModule,
+		Layers: []string{testLayerCmd},
 		Packages: map[string]Package{
-			"cmd/tool": {Layer: "nope"},
+			testDirTool: {Layer: "nope"},
 		},
 		Edges: []Edge{
-			{From: "cmd/tool", To: "missing"},
+			{From: testDirTool, To: "missing"},
 		},
 	}
 	require.ElementsMatch(t, []string{
@@ -46,14 +46,14 @@ func TestValidateReportsUnknownLayerAndPackage(t *testing.T) {
 func TestValidateReportsOutwardLayerEdge(t *testing.T) {
 	target := &Target{
 		Schema: SchemaTarget,
-		Module: "example.test/m",
-		Layers: []string{"cmd", "go"},
+		Module: testModule,
+		Layers: []string{testLayerCmd, "go"},
 		Packages: map[string]Package{
-			"cmd/tool": {Layer: "cmd"},
-			"go/base":  {Layer: "go"},
+			testDirTool: {Layer: testLayerCmd},
+			testDirBase: {Layer: "go"},
 		},
 		Edges: []Edge{
-			{From: "go/base", To: "cmd/tool"},
+			{From: testDirBase, To: testDirTool},
 		},
 	}
 	require.ElementsMatch(t, []string{
@@ -64,7 +64,7 @@ func TestValidateReportsOutwardLayerEdge(t *testing.T) {
 func TestValidateReportsDuplicateEdge(t *testing.T) {
 	target := &Target{
 		Schema: SchemaTarget,
-		Module: "example.test/m",
+		Module: testModule,
 		Packages: map[string]Package{
 			"a": {}, "b": {},
 		},
@@ -79,7 +79,7 @@ func TestValidateReportsDuplicateEdge(t *testing.T) {
 func TestValidateReportsCycles(t *testing.T) {
 	target := &Target{
 		Schema: SchemaTarget,
-		Module: "example.test/m",
+		Module: testModule,
 		Packages: map[string]Package{
 			"a": {}, "b": {}, "c": {},
 		},
@@ -98,7 +98,7 @@ func TestValidateReportsCycles(t *testing.T) {
 func TestValidateReportsRelocationProblems(t *testing.T) {
 	target := &Target{
 		Schema: SchemaTarget,
-		Module: "example.test/m",
+		Module: testModule,
 		Packages: map[string]Package{
 			"b":  {},
 			"b2": {},
@@ -120,7 +120,7 @@ func TestValidateReportsRelocationProblems(t *testing.T) {
 func TestValidateSkipsLayerChecksWithoutLayers(t *testing.T) {
 	target := &Target{
 		Schema: SchemaTarget,
-		Module: "example.test/m",
+		Module: testModule,
 		Packages: map[string]Package{
 			"a": {}, "b": {},
 		},

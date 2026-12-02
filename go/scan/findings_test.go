@@ -83,7 +83,7 @@ func TestFindingsImportEdgePathIsImporter(t *testing.T) {
 			"internal/other/other.go": {Imports: []string{"example.test/m/internal/lib"}},
 		},
 	}
-	got, err := tr.Findings(checkImportEdges, []string{testAppDir + "/"})
+	got, err := tr.Findings(CheckImportEdges, []string{testAppDir + "/"})
 	require.NoError(t, err)
 	require.Equal(t, []Finding{{Path: testAppDir, Text: testAppDir + " -> internal/lib (1)"}}, got)
 

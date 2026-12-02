@@ -13,6 +13,19 @@ import (
 // writes and a move tool consumes.
 const SchemaPlan = "overtruss/architecture-plan/v1"
 
+// MoveKind is the type of a plan move.
+type MoveKind string
+
+// Move kinds a plan can carry.
+const (
+	KindCreatePackage MoveKind = "create-package"
+	KindMovePackage   MoveKind = "move-package"
+	KindMergePackage  MoveKind = "merge-package"
+	KindSplitPackage  MoveKind = "split-package"
+	KindAddEdge       MoveKind = "add-edge"
+	KindRemoveEdge    MoveKind = "remove-edge"
+)
+
 // Plan is an ordered, risk-labeled list of moves that transform the current
 // dependency graph into the declared target.
 type Plan struct {
@@ -25,12 +38,12 @@ type Plan struct {
 // flag: removing an edge is safe decoupling, adding one changes the declared
 // dependency surface.
 type Move struct {
-	Kind  string `json:"kind"`
-	Dir   string `json:"dir,omitempty"`
-	Layer string `json:"layer,omitempty"`
-	From  string `json:"from,omitempty"`
-	To    string `json:"to,omitempty"`
-	Into  string `json:"into,omitempty"`
+	Kind  MoveKind `json:"kind"`
+	Dir   string   `json:"dir,omitempty"`
+	Layer string   `json:"layer,omitempty"`
+	From  string   `json:"from,omitempty"`
+	To    string   `json:"to,omitempty"`
+	Into  string   `json:"into,omitempty"`
 	// Review marks a move that changes the declared surface and so needs
 	// review before it becomes permanent.
 	Review *bool `json:"review,omitempty"`
@@ -81,7 +94,7 @@ func PlanGraph(graph scan.DependencyGraph, target *Target) *Plan {
 	var creates []Move
 	for dir, pkg := range target.Packages {
 		if !remappedDirs[dir] {
-			creates = append(creates, Move{Kind: "create-package", Dir: dir, Layer: pkg.Layer})
+			creates = append(creates, Move{Kind: KindCreatePackage, Dir: dir, Layer: pkg.Layer})
 		}
 	}
 	sortMoves(creates)
@@ -92,9 +105,9 @@ func PlanGraph(graph scan.DependencyGraph, target *Target) *Plan {
 			continue
 		}
 		if move.To != "" {
-			renames = append(renames, Move{Kind: "move-package", From: move.From, To: move.To})
+			renames = append(renames, Move{Kind: KindMovePackage, From: move.From, To: move.To})
 		} else {
-			merges = append(merges, Move{Kind: "merge-package", From: move.From, Into: move.Into})
+			merges = append(merges, Move{Kind: KindMergePackage, From: move.From, Into: move.Into})
 		}
 	}
 	sortMoves(renames)
@@ -103,7 +116,7 @@ func PlanGraph(graph scan.DependencyGraph, target *Target) *Plan {
 	var removes []Move
 	for edge := range currentEdges {
 		if !targetEdges[edge] {
-			removes = append(removes, Move{Kind: "remove-edge", From: edge[0], To: edge[1], Review: boolPtr(false)})
+			removes = append(removes, Move{Kind: KindRemoveEdge, From: edge[0], To: edge[1], Review: boolPtr(false)})
 		}
 	}
 	sortMoves(removes)
@@ -111,7 +124,7 @@ func PlanGraph(graph scan.DependencyGraph, target *Target) *Plan {
 	var adds []Move
 	for edge := range targetEdges {
 		if !currentEdges[edge] {
-			adds = append(adds, Move{Kind: "add-edge", From: edge[0], To: edge[1], Review: boolPtr(true)})
+			adds = append(adds, Move{Kind: KindAddEdge, From: edge[0], To: edge[1], Review: boolPtr(true)})
 		}
 	}
 	sortMoves(adds)
@@ -120,7 +133,7 @@ func PlanGraph(graph scan.DependencyGraph, target *Target) *Plan {
 	for dir := range originalDirs {
 		_, inTarget := target.Packages[dir]
 		if !moveSource[dir] && !inTarget {
-			unplaced = append(unplaced, Move{Kind: "merge-package", From: dir, Review: boolPtr(true)})
+			unplaced = append(unplaced, Move{Kind: KindMergePackage, From: dir, Review: boolPtr(true)})
 		}
 	}
 	sortMoves(unplaced)

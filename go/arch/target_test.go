@@ -24,13 +24,13 @@ func TestParseRejectsMissingModule(t *testing.T) {
 func TestTargetRoundTrip(t *testing.T) {
 	in := &Target{
 		Schema: SchemaTarget,
-		Module: "example.test/m",
-		Layers: []string{"cmd", "internal"},
+		Module: testModule,
+		Layers: []string{testLayerCmd, testLayerInternal},
 		Packages: map[string]Package{
-			"cmd/tool":      {Layer: "cmd", Owner: "cli"},
-			"internal/core": {Layer: "internal"},
+			testDirTool: {Layer: testLayerCmd, Owner: "cli"},
+			testDirCore: {Layer: testLayerInternal},
 		},
-		Edges: []Edge{{From: "cmd/tool", To: "internal/core"}},
+		Edges: []Edge{{From: testDirTool, To: testDirCore}},
 	}
 	var buf bytes.Buffer
 	require.NoError(t, in.Encode(&buf))
@@ -41,8 +41,8 @@ func TestTargetRoundTrip(t *testing.T) {
 
 func TestWriteGraphSnapshot(t *testing.T) {
 	graph := scan.DependencyGraph{
-		Schema: "overtruss/go-import-graph/v1",
-		Module: "example.test/m",
+		Schema: testGraphSchema,
+		Module: testModule,
 		Packages: []scan.PackageDependencies{
 			{Directory: ".", Imports: []string{"child"}},
 			{Directory: "child"},
@@ -50,6 +50,6 @@ func TestWriteGraphSnapshot(t *testing.T) {
 	}
 	var buf bytes.Buffer
 	require.NoError(t, WriteGraph(&buf, graph))
-	require.Contains(t, buf.String(), `"schema": "overtruss/go-import-graph/v1"`)
+	require.Contains(t, buf.String(), `"schema": "`+testGraphSchema+`"`)
 	require.Contains(t, buf.String(), `"directory": "child"`)
 }

@@ -63,10 +63,13 @@ func Parse(data []byte) (*Target, error) {
 	return &target, nil
 }
 
+// yamlIndent is the indentation of the canonical YAML form.
+const yamlIndent = 2
+
 // Encode writes the target in its canonical YAML form.
 func (t *Target) Encode(w io.Writer) error {
 	enc := yaml.NewEncoder(w)
-	enc.SetIndent(2)
+	enc.SetIndent(yamlIndent)
 	if err := enc.Encode(t); err != nil {
 		return fmt.Errorf("encode architecture target: %w", err)
 	}

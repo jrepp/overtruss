@@ -31,9 +31,9 @@ func TestArchitectureInitWritesSnapshotAndSeedsTarget(t *testing.T) {
 	require.NoError(t, err)
 	target, err := arch.Parse(targetBytes)
 	require.NoError(t, err)
-	require.Equal(t, "example.test/m", target.Module)
-	require.Contains(t, target.Packages, "cmd/tool")
-	require.Equal(t, []arch.Edge{{From: "cmd/tool", To: "internal/core"}}, target.Edges)
+	require.Equal(t, testModule, target.Module)
+	require.Contains(t, target.Packages, testDirTool)
+	require.Equal(t, []arch.Edge{{From: testDirTool, To: testDirCore}}, target.Edges)
 }
 
 func TestArchitectureInitDoesNotOverwriteTarget(t *testing.T) {
@@ -60,13 +60,13 @@ func TestArchitectureValidateSound(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(root, filepath.FromSlash(architectureDir)), 0o750))
 	target := &arch.Target{
 		Schema: arch.SchemaTarget,
-		Module: "example.test/m",
+		Module: testModule,
 		Layers: []string{"cmd", "internal"},
 		Packages: map[string]arch.Package{
-			"cmd/tool":      {Layer: "cmd"},
-			"internal/core": {Layer: "internal"},
+			testDirTool: {Layer: "cmd"},
+			testDirCore: {Layer: "internal"},
 		},
-		Edges: []arch.Edge{{From: "cmd/tool", To: "internal/core"}},
+		Edges: []arch.Edge{{From: testDirTool, To: testDirCore}},
 	}
 	writeTarget(t, root, target)
 
@@ -80,7 +80,7 @@ func TestArchitectureValidateReportsViolations(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(root, filepath.FromSlash(architectureDir)), 0o750))
 	target := &arch.Target{
 		Schema: arch.SchemaTarget,
-		Module: "example.test/m",
+		Module: testModule,
 		Packages: map[string]arch.Package{
 			"a": {}, "b": {},
 		},
@@ -116,7 +116,7 @@ func TestArchitecturePlanWritesArtifactAndReport(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, "b", "b.go"), []byte("package b\n\nconst Value = 1\n"), 0o600))
 	writeTarget(t, root, &arch.Target{
 		Schema: arch.SchemaTarget,
-		Module: "example.test/m",
+		Module: testModule,
 		Packages: map[string]arch.Package{
 			"a": {}, "b": {}, "d": {},
 		},

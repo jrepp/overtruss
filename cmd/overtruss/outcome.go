@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"path"
 	"strings"
@@ -38,7 +39,7 @@ func (b bindings) judge(run engine.RunKind, id engine.Code, t tally) engine.Trus
 		}
 		if err != nil && (run != engine.KindAudit || inventory) {
 			out.Status = engine.StatusNotRun
-			if p.Control.Check == "import-edges" {
+			if p.Control.Check == scan.CheckImportEdges {
 				out.Detail = fmt.Sprintf("unreadable import-edge allowlist (truss/architecture.yml or baseline): %v", err)
 			} else {
 				out.Detail = fmt.Sprintf("no readable baseline at %s; record one with `overtruss baseline %s`", p.Baseline, id)
@@ -79,9 +80,9 @@ func (b bindings) judge(run engine.RunKind, id engine.Code, t tally) engine.Trus
 // target's declared edges for import-edges when a target exists, else the
 // truss's baseline file.
 func (b bindings) allowlistBaseline(p *engine.Truss) (engine.Baseline, error) {
-	if p.Control.Check == "import-edges" {
+	if p.Control.Check == scan.CheckImportEdges {
 		allowed, err := targetEdgeAllowlist(b.root)
-		if err != nil {
+		if err != nil && !errors.Is(err, errNoTarget) {
 			return nil, err
 		}
 		if allowed != nil {
@@ -93,7 +94,7 @@ func (b bindings) allowlistBaseline(p *engine.Truss) (engine.Baseline, error) {
 
 // usesAllowlist identifies ratchets whose recorded rows declare permitted occurrences.
 func usesAllowlist(p *engine.Truss) bool {
-	return p.Mode == engine.ModeRatchet && p.Control.Tool == engine.ToolScan && (p.Control.Check == "import-edges" || p.Control.Check == "suppressions")
+	return p.Mode == engine.ModeRatchet && p.Control.Tool == engine.ToolScan && (p.Control.Check == scan.CheckImportEdges || p.Control.Check == "suppressions")
 }
 
 // inventoryGrowthSites attributes each undeclared edge to its importer and

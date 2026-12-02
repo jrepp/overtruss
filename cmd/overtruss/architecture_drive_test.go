@@ -12,18 +12,18 @@ import (
 func TestTargetEdgeAllowlist(t *testing.T) {
 	root := t.TempDir()
 	base, err := targetEdgeAllowlist(root)
-	require.NoError(t, err)
+	require.ErrorIs(t, err, errNoTarget)
 	require.Nil(t, base)
 
 	writeTarget(t, root, &arch.Target{
 		Schema:   arch.SchemaTarget,
-		Module:   "example.test/m",
+		Module:   testModule,
 		Packages: map[string]arch.Package{"a": {}, "b": {}},
 		Edges:    []arch.Edge{{From: "a", To: "b"}},
 	})
 	base, err = targetEdgeAllowlist(root)
 	require.NoError(t, err)
-	require.Equal(t, engine.Baseline{"a -> b": 1}, base)
+	require.Equal(t, engine.Baseline{testEdgeAB: 1}, base)
 }
 
 func TestJudgeUsesTargetAsImportAllowlist(t *testing.T) {
@@ -38,20 +38,20 @@ func TestJudgeUsesTargetAsImportAllowlist(t *testing.T) {
 
 	writeTarget(t, root, &arch.Target{
 		Schema:   arch.SchemaTarget,
-		Module:   "example.test/m",
+		Module:   testModule,
 		Packages: map[string]arch.Package{"a": {}, "b": {}},
 	})
-	out := b.judge(engine.KindEnforce, testTruss002, tally{counts: map[string]int{"a -> b": 1}})
+	out := b.judge(engine.KindEnforce, testTruss002, tally{counts: map[string]int{testEdgeAB: 1}})
 	require.Equal(t, 1, out.NewCount)
 	require.Equal(t, engine.StatusViolation, out.Status)
 
 	writeTarget(t, root, &arch.Target{
 		Schema:   arch.SchemaTarget,
-		Module:   "example.test/m",
+		Module:   testModule,
 		Packages: map[string]arch.Package{"a": {}, "b": {}},
 		Edges:    []arch.Edge{{From: "a", To: "b"}},
 	})
-	out = b.judge(engine.KindEnforce, testTruss002, tally{counts: map[string]int{"a -> b": 1}})
+	out = b.judge(engine.KindEnforce, testTruss002, tally{counts: map[string]int{testEdgeAB: 1}})
 	require.Zero(t, out.NewCount)
 	require.Equal(t, engine.StatusPass, out.Status)
 }

@@ -32,4 +32,8 @@ const (
 	testHeadSHA          = "abc"
 	testReviewSystem     = "forge"
 	testFlagStrict       = "--strict"
+	testModule           = "example.test/m"
+	testEdgeAB           = "a -> b"
+	testDirTool          = "cmd/tool"
+	testDirCore          = "internal/core"
 )

@@ -177,28 +177,42 @@ func printArchitecturePlan(stdout io.Writer, plan *arch.Plan) {
 	say(stdout, "overtruss: %d moves to converge toward truss/architecture.yml\n", len(plan.Moves))
 	for _, move := range plan.Moves {
 		switch move.Kind {
-		case "remove-edge":
+		case arch.KindRemoveEdge:
 			say(stdout, "  remove-edge     %s -> %s (safe decoupling)\n", move.From, move.To)
-		case "add-edge":
+		case arch.KindAddEdge:
 			say(stdout, "  add-edge        %s -> %s (needs review)\n", move.From, move.To)
-		case "create-package":
+		case arch.KindCreatePackage:
 			if move.Layer != "" {
 				say(stdout, "  create-package  %s (layer %s)\n", move.Dir, move.Layer)
 			} else {
 				say(stdout, "  create-package  %s\n", move.Dir)
 			}
-		case "merge-package":
-			say(stdout, "  merge-package   %s (destination unassigned)\n", move.From)
+		case arch.KindMovePackage:
+			say(stdout, "  move-package    %s -> %s\n", move.From, move.To)
+		case arch.KindSplitPackage:
+			say(stdout, "  split-package   %s\n", move.From)
+		case arch.KindMergePackage:
+			if move.Into != "" {
+				say(stdout, "  merge-package   %s into %s\n", move.From, move.Into)
+			} else {
+				say(stdout, "  merge-package   %s (destination unassigned)\n", move.From)
+			}
+		default:
+			say(stdout, "  %s\n", move.Kind)
 		}
 	}
 }
 
+// errNoTarget reports that truss/architecture.yml is absent, so a caller can
+// fall back to the baseline file.
+var errNoTarget = errors.New("no architecture target")
+
 // targetEdgeAllowlist reads the target's declared edges as a baseline
-// allowlist. It returns a nil baseline and no error when no target file exists.
+// allowlist, returning errNoTarget when no target file exists.
 func targetEdgeAllowlist(root string) (engine.Baseline, error) {
 	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(architectureTarget)))
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		return nil, errNoTarget
 	}
 	if err != nil {
 		return nil, err

@@ -100,7 +100,7 @@ func (t *Target) cycles() []string {
 	var out []string
 	for _, edge := range t.Edges {
 		if edge.From == edge.To {
-			out = append(out, fmt.Sprintf("import cycle: %s", edge.From))
+			out = append(out, "import cycle: "+edge.From)
 		}
 	}
 
@@ -154,7 +154,7 @@ func (t *Target) cycles() []string {
 		}
 		if len(component) > 1 {
 			sort.Strings(component)
-			out = append(out, fmt.Sprintf("import cycle: %s", strings.Join(component, ", ")))
+			out = append(out, "import cycle: "+strings.Join(component, ", "))
 		}
 	}
 	for _, dir := range ordered {
