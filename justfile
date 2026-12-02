@@ -5,6 +5,16 @@ build:
 install:
     GOBIN="$HOME/.local/bin" go install ./cmd/overtruss
 
+# Install a tagged version (e.g. v1.2.3-rc.1) into ~/.local/bin for preview.
+install-at version:
+    GOBIN="$HOME/.local/bin" go install github.com/jrepp/overtruss/cmd/overtruss@{{version}}
+
+# Install a candidate and preview it against a target repository root.
+preview version root:
+    @just install-at {{version}}
+    overtruss check --strict --point ci {{root}}
+    overtruss map --root {{root}}
+
 # Install the experimental Rust CLI into the same directory.
 install-rust:
     cargo install --locked --path rust --root "$HOME/.local"
