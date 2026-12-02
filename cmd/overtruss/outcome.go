@@ -31,7 +31,7 @@ func (b bindings) judge(run engine.RunKind, id engine.Code, t tally) engine.Trus
 	p := trussByID(b.reg, id)
 	switch {
 	case p.Mode == engine.ModeRatchet:
-		base, err := readBaseline(b.root, p.Baseline)
+		base, err := b.allowlistBaseline(p)
 		inventory := usesAllowlist(p)
 		if run == engine.KindAudit {
 			out.RatchetBaseline = base.Evidence(err)
@@ -69,6 +69,22 @@ func (b bindings) judge(run engine.RunKind, id engine.Code, t tally) engine.Trus
 		out.Status = engine.StatusViolation
 	}
 	return out
+}
+
+// allowlistBaseline returns the allowlist a ratchet is held against: the
+// target's declared edges for import-edges when a target exists, else the
+// truss's baseline file.
+func (b bindings) allowlistBaseline(p *engine.Truss) (engine.Baseline, error) {
+	if p.Control.Check == "import-edges" {
+		allowed, err := targetEdgeAllowlist(b.root)
+		if err != nil {
+			return nil, err
+		}
+		if allowed != nil {
+			return allowed, nil
+		}
+	}
+	return readBaseline(b.root, p.Baseline)
 }
 
 // usesAllowlist identifies ratchets whose recorded rows declare permitted occurrences.

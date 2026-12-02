@@ -39,7 +39,8 @@ type Move struct {
 // PlanGraph diffs the current graph against the target and returns the moves
 // that converge one into the other, ordered safe-first: remove edges, add
 // edges, create packages, then merge the current packages the target no longer
-// places.
+// places. A merged package's destination is not derivable from the target yet,
+// so its Into is left empty until a richer target declares it.
 func PlanGraph(graph scan.DependencyGraph, target *Target) *Plan {
 	currentPackages := make(map[string]bool, len(graph.Packages))
 	currentEdges := make(map[[2]string]bool)
@@ -80,9 +81,6 @@ func PlanGraph(graph scan.DependencyGraph, target *Target) *Plan {
 	}
 	sortMoves(creates)
 
-	// A current package the target no longer places must be merged elsewhere,
-	// but the destination is not derivable from the target yet: Into is left
-	// empty until a richer target declares it.
 	var merges []Move
 	for dir := range currentPackages {
 		if _, ok := target.Packages[dir]; !ok {

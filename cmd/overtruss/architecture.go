@@ -11,6 +11,7 @@ import (
 
 	"github.com/jrepp/overtruss/go/arch"
 	"github.com/jrepp/overtruss/go/scan"
+	"github.com/jrepp/overtruss/internal/engine"
 )
 
 // architectureCmd dispatches the architecture subcommands.
@@ -180,6 +181,27 @@ func printArchitecturePlan(stdout io.Writer, plan *arch.Plan) {
 			say(stdout, "  merge-package   %s (destination unassigned)\n", move.From)
 		}
 	}
+}
+
+// targetEdgeAllowlist reads the target's declared edges as a baseline
+// allowlist. It returns a nil baseline and no error when no target file exists.
+func targetEdgeAllowlist(root string) (engine.Baseline, error) {
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(architectureTarget)))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	target, err := arch.Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	base := engine.Baseline{}
+	for _, edge := range target.Edges {
+		base[edge.From+" -> "+edge.To] = 1
+	}
+	return base, nil
 }
 
 // writeGraphSnapshot writes the current graph over any existing snapshot: it is
