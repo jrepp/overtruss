@@ -12,7 +12,9 @@ import (
 // target with no layers skips layer checks, and a package with no layer is
 // exempt from layer ordering. Layers are ordered from outer to inner: an edge
 // may go inward (equal or deeper) but never outward from a deeper layer to a
-// shallower one.
+// shallower one. A relocation declares exactly one destination (a rename via To
+// or a merge via Into), which must be a staying package, while its source is
+// relocated away.
 func (t *Target) Validate() []string {
 	var violations []string
 	layerIndex := make(map[string]int, len(t.Layers))
@@ -48,6 +50,28 @@ func (t *Target) Validate() []string {
 			if j, jOK := layerIndex[to.Layer]; jOK && i > j {
 				violations = append(violations, fmt.Sprintf("edge %s -> %s depends outward: layer %q -> %q", edge.From, edge.To, from.Layer, to.Layer))
 			}
+		}
+	}
+
+	seenFrom := map[string]bool{}
+	for _, move := range t.Moves {
+		if (move.To == "") == (move.Into == "") {
+			violations = append(violations, fmt.Sprintf("move %s: set exactly one of to or into", move.From))
+			continue
+		}
+		if seenFrom[move.From] {
+			violations = append(violations, fmt.Sprintf("move %s: duplicate source", move.From))
+		}
+		seenFrom[move.From] = true
+		dest := move.To
+		if dest == "" {
+			dest = move.Into
+		}
+		if _, ok := t.Packages[dest]; !ok {
+			violations = append(violations, fmt.Sprintf("move %s: destination %q is not a target package", move.From, dest))
+		}
+		if _, ok := t.Packages[move.From]; ok {
+			violations = append(violations, fmt.Sprintf("move %s: source is also a target package", move.From))
 		}
 	}
 

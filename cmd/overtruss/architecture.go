@@ -133,7 +133,17 @@ func architecturePlan(stdout, stderr io.Writer, args []string) int {
 	if err != nil {
 		return fail(err)
 	}
-	plan := arch.PlanGraph(tree.DependencyGraph(), target)
+	if violations := target.Validate(); len(violations) > 0 {
+		for _, violation := range violations {
+			say(stderr, "architecture plan: %s\n", violation)
+		}
+		return exitCommandError
+	}
+	graph := tree.DependencyGraph()
+	if graph.Module != target.Module {
+		return fail(fmt.Errorf("architecture plan: target module %q does not match graph module %q", target.Module, graph.Module))
+	}
+	plan := arch.PlanGraph(graph, target)
 	var buf bytes.Buffer
 	if err := plan.Write(&buf); err != nil {
 		return fail(err)

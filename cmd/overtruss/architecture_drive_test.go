@@ -36,7 +36,6 @@ func TestJudgeUsesTargetAsImportAllowlist(t *testing.T) {
 	}}}
 	b := newBindings(root, reg)
 
-	// A target with no edges declares every current edge undeclared.
 	writeTarget(t, root, &arch.Target{
 		Schema:   arch.SchemaTarget,
 		Module:   "example.test/m",
@@ -46,7 +45,6 @@ func TestJudgeUsesTargetAsImportAllowlist(t *testing.T) {
 	require.Equal(t, 1, out.NewCount)
 	require.Equal(t, engine.StatusViolation, out.Status)
 
-	// A target that declares the edge converges to zero drift.
 	writeTarget(t, root, &arch.Target{
 		Schema:   arch.SchemaTarget,
 		Module:   "example.test/m",

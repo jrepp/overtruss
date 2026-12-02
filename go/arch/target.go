@@ -24,6 +24,7 @@ type Target struct {
 	Layers   []string           `yaml:"layers,omitempty"`
 	Packages map[string]Package `yaml:"packages,omitempty"`
 	Edges    []Edge             `yaml:"edges,omitempty"`
+	Moves    []Relocation       `yaml:"moves,omitempty"`
 }
 
 // Package places one package directory in a layer and names its owner.
@@ -36,6 +37,14 @@ type Package struct {
 type Edge struct {
 	From string `yaml:"from"`
 	To   string `yaml:"to"`
+}
+
+// Relocation declares how one current package reaches its target location: a
+// rename when To is set, or a merge when Into is set. Exactly one is set.
+type Relocation struct {
+	From string `yaml:"from"`
+	To   string `yaml:"to,omitempty"`
+	Into string `yaml:"into,omitempty"`
 }
 
 // Parse reads a target file. It rejects a missing or unexpected schema and a

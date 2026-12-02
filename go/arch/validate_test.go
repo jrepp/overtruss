@@ -80,6 +80,28 @@ func TestValidateReportsCycles(t *testing.T) {
 	}, target.Validate())
 }
 
+func TestValidateReportsRelocationProblems(t *testing.T) {
+	target := &Target{
+		Schema: SchemaTarget,
+		Module: "example.test/m",
+		Packages: map[string]Package{
+			"b":  {},
+			"b2": {},
+		},
+		Moves: []Relocation{
+			{From: "a", To: "b"},
+			{From: "c"},
+			{From: "d", Into: "missing"},
+			{From: "b", To: "b2"},
+		},
+	}
+	require.ElementsMatch(t, []string{
+		"move c: set exactly one of to or into",
+		`move d: destination "missing" is not a target package`,
+		"move b: source is also a target package",
+	}, target.Validate())
+}
+
 func TestValidateSkipsLayerChecksWithoutLayers(t *testing.T) {
 	target := &Target{
 		Schema: SchemaTarget,

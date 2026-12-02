@@ -37,17 +37,38 @@ type Move struct {
 }
 
 // PlanGraph diffs the current graph against the target and returns the moves
-// that converge one into the other, ordered safe-first: remove edges, add
-// edges, create packages, then merge the current packages the target no longer
-// places. A merged package's destination is not derivable from the target yet,
-// so its Into is left empty until a richer target declares it.
+// that converge one into the other. The target's relocations rename or merge
+// current packages; the plan remaps the current graph through them before
+// diffing edges and packages, then orders moves so a tool applies them safely:
+// create packages, relocate code, then adjust edges. A current package with no
+// declared destination is emitted as a merge-package with an empty Into and a
+// review flag.
 func PlanGraph(graph scan.DependencyGraph, target *Target) *Plan {
-	currentPackages := make(map[string]bool, len(graph.Packages))
+	relocate := make(map[string]string, len(target.Moves))
+	moveSource := make(map[string]bool, len(target.Moves))
+	for _, move := range target.Moves {
+		dest := move.To
+		if dest == "" {
+			dest = move.Into
+		}
+		relocate[move.From] = dest
+		moveSource[move.From] = true
+	}
+	remap := func(dir string) string {
+		if to, ok := relocate[dir]; ok {
+			return to
+		}
+		return dir
+	}
+
+	originalDirs := make(map[string]bool, len(graph.Packages))
+	remappedDirs := make(map[string]bool, len(graph.Packages))
 	currentEdges := make(map[[2]string]bool)
 	for _, pkg := range graph.Packages {
-		currentPackages[pkg.Directory] = true
+		originalDirs[pkg.Directory] = true
+		remappedDirs[remap(pkg.Directory)] = true
 		for _, imp := range pkg.Imports {
-			currentEdges[[2]string{pkg.Directory, imp}] = true
+			currentEdges[[2]string{remap(pkg.Directory), remap(imp)}] = true
 		}
 	}
 	targetEdges := make(map[[2]string]bool, len(target.Edges))
@@ -56,6 +77,28 @@ func PlanGraph(graph scan.DependencyGraph, target *Target) *Plan {
 	}
 
 	plan := &Plan{Schema: SchemaPlan, Module: graph.Module}
+
+	var creates []Move
+	for dir, pkg := range target.Packages {
+		if !remappedDirs[dir] {
+			creates = append(creates, Move{Kind: "create-package", Dir: dir, Layer: pkg.Layer})
+		}
+	}
+	sortMoves(creates)
+
+	var renames, merges []Move
+	for _, move := range target.Moves {
+		if !originalDirs[move.From] {
+			continue
+		}
+		if move.To != "" {
+			renames = append(renames, Move{Kind: "move-package", From: move.From, To: move.To})
+		} else {
+			merges = append(merges, Move{Kind: "merge-package", From: move.From, Into: move.Into})
+		}
+	}
+	sortMoves(renames)
+	sortMoves(merges)
 
 	var removes []Move
 	for edge := range currentEdges {
@@ -73,26 +116,21 @@ func PlanGraph(graph scan.DependencyGraph, target *Target) *Plan {
 	}
 	sortMoves(adds)
 
-	var creates []Move
-	for dir, pkg := range target.Packages {
-		if !currentPackages[dir] {
-			creates = append(creates, Move{Kind: "create-package", Dir: dir, Layer: pkg.Layer})
+	var unplaced []Move
+	for dir := range originalDirs {
+		_, inTarget := target.Packages[dir]
+		if !moveSource[dir] && !inTarget {
+			unplaced = append(unplaced, Move{Kind: "merge-package", From: dir, Review: boolPtr(true)})
 		}
 	}
-	sortMoves(creates)
+	sortMoves(unplaced)
 
-	var merges []Move
-	for dir := range currentPackages {
-		if _, ok := target.Packages[dir]; !ok {
-			merges = append(merges, Move{Kind: "merge-package", From: dir})
-		}
-	}
-	sortMoves(merges)
-
+	plan.Moves = append(plan.Moves, creates...)
+	plan.Moves = append(plan.Moves, renames...)
+	plan.Moves = append(plan.Moves, merges...)
 	plan.Moves = append(plan.Moves, removes...)
 	plan.Moves = append(plan.Moves, adds...)
-	plan.Moves = append(plan.Moves, creates...)
-	plan.Moves = append(plan.Moves, merges...)
+	plan.Moves = append(plan.Moves, unplaced...)
 	return plan
 }
 
