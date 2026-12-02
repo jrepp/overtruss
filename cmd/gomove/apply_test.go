@@ -40,7 +40,7 @@ func TestApplyPlanMovesPackage(t *testing.T) {
 	plan := &arch.Plan{
 		Schema: arch.SchemaPlan,
 		Module: testModule,
-		Moves:  []arch.Move{{Kind: "move-package", From: "a", To: "b"}},
+		Moves:  []arch.Move{{Kind: arch.KindMovePackage, From: "a", To: "b"}},
 	}
 	notes, err := applyPlan(fs, root, plan, false)
 	require.NoError(t, err)
@@ -57,7 +57,7 @@ func TestApplyPlanStopsOnReview(t *testing.T) {
 		Schema: arch.SchemaPlan,
 		Module: testModule,
 		Moves: []arch.Move{
-			{Kind: "add-edge", From: "a", To: "b", Review: ptr(true)},
+			{Kind: arch.KindAddEdge, From: "a", To: "b", Review: ptr(true)},
 		},
 	}
 	_, err := applyPlan(fs, root, plan, false)
@@ -74,7 +74,7 @@ func TestApplyPlanIsIdempotent(t *testing.T) {
 	plan := &arch.Plan{
 		Schema: arch.SchemaPlan,
 		Module: testModule,
-		Moves:  []arch.Move{{Kind: "move-package", From: "a", To: "b"}},
+		Moves:  []arch.Move{{Kind: arch.KindMovePackage, From: "a", To: "b"}},
 	}
 	_, err := applyPlan(fs, root, plan, false)
 	require.NoError(t, err)
@@ -91,7 +91,7 @@ func TestApplyPlanRejectsMergeWithoutDestination(t *testing.T) {
 	plan := &arch.Plan{
 		Schema: arch.SchemaPlan,
 		Module: testModule,
-		Moves:  []arch.Move{{Kind: "merge-package", From: "a", Review: ptr(true)}},
+		Moves:  []arch.Move{{Kind: arch.KindMergePackage, From: "a", Review: ptr(true)}},
 	}
 	_, err := applyPlan(fs, root, plan, true)
 	require.Error(t, err)
