@@ -53,6 +53,10 @@ const (
 	artifactDefault = ".overtruss/result.json"
 	auditDefault    = ".overtruss/audit.json"
 	pointEnv        = "OVERTRUSS_POINT"
+
+	architectureDir    = "truss"
+	architectureTarget = "truss/architecture.yml"
+	architectureGraph  = "truss/graph.json"
 )
 
 // producerVersion records the installed module version in evidence artifacts.
@@ -90,6 +94,8 @@ func main() {
 		code = mapCmdWithConfig(ctx, os.Stdout, os.Stderr, args, config)
 	case "graph":
 		code = graphCmd(os.Stdout, os.Stderr, args)
+	case "architecture":
+		code = architectureCmd(os.Stdout, os.Stderr, args)
 	case "allowances":
 		code = allowancesCmd(ctx, os.Stdout, os.Stderr, args)
 	case "findings":
@@ -129,6 +135,8 @@ func usage() {
                                  --sample N samples history for change locality
   overtruss map [--out FILE]    audit the module and write the interactive Truss Map
   overtruss graph [--root DIR]  export a module-wide Go import graph as JSON
+  overtruss architecture init [--root DIR]
+                                 write truss/graph.json and seed truss/architecture.yml
   overtruss allowances BASE_COMMIT CANDIDATE_COMMIT
                                  compare ratchet baselines and enforced policy from local commits
                                  exit 0: no growth; exit 1: baseline growth;

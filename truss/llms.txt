@@ -18,6 +18,8 @@ For Go enforcement, run `overtruss init` to generate a project registry with def
 
 Run `overtruss graph --root DIR` to export versioned package and dependency facts for a custom whole-module analysis. See [the extension guide](https://github.com/jrepp/overtruss/blob/main/docs/extensions.md) for the scope and a runnable impact check.
 
+Run `overtruss architecture init` to snapshot the current dependency graph as truss/graph.json and seed a reviewable truss/architecture.yml that declares the target packages, layers and allowed edges. The file drives refactoring and clean findings; see [RFC-002](https://github.com/jrepp/overtruss/blob/main/docs-cms/rfcs/rfc-002-architecture-target.md).
+
 ## Repository guide
 
 - [CLI and adoption](https://github.com/jrepp/overtruss/blob/main/docs/dev/trusses.md)

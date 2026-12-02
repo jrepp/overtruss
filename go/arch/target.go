@@ -28,7 +28,7 @@ type Target struct {
 
 // Package places one package directory in a layer and names its owner.
 type Package struct {
-	Layer string `yaml:"layer"`
+	Layer string `yaml:"layer,omitempty"`
 	Owner string `yaml:"owner,omitempty"`
 }
 
