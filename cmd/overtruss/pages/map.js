@@ -62,7 +62,7 @@ document.querySelector('#compare').onchange=async function(){
 
 function svgNode(parent, tag, attributes, label) {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  for (const [key, value] of Object.entries(attributes || {})) node.setAttribute(key, value);
   if (label !== undefined) node.textContent = label;
   parent.append(node);
   return node;
@@ -82,10 +82,12 @@ function drawFamilies() {
     const x = Math.cos(angle), y = Math.sin(angle);
     const share = clean / (clean + findings);
     points.push([100 * share * x, 100 * share * y].join(','));
-    svgNode(svg, 'line', {x1: 0, y1: 0, x2: 100*x, y2: 100*y});
+    const axis = svgNode(svg, 'line', {x1: 0, y1: 0, x2: 100*x, y2: 100*y});
     const link = svgNode(svg, 'a', {href: '#trusses'});
     svgNode(link, 'title', {}, family + ': ' + clean + ' of ' + (clean + findings) + ' clean');
     svgNode(link, 'text', {x: 108*x, y: 108*y, 'text-anchor': Math.abs(x)<.1 ? 'middle' : x>0 ? 'start' : 'end'}, family);
+    link.addEventListener('pointerenter', () => { axis.classList.add('active'); link.classList.add('active'); });
+    link.addEventListener('pointerleave', () => { axis.classList.remove('active'); link.classList.remove('active'); });
     link.addEventListener('click', () => {
       query.value = family;
       statusFilter.value = 'All';
@@ -96,57 +98,221 @@ function drawFamilies() {
 }
 drawFamilies();
 
-const fileRows = [...document.querySelectorAll('tr[data-file]')];
+const mapData = JSON.parse(document.querySelector('#map-data').textContent);
 const coverage = JSON.parse(document.querySelector('#package-coverage').textContent) || {};
+
 const occurrences = new Map();
 for (const item of document.querySelectorAll('.rule[data-status="Findings"] li[data-source]')) {
   const path = item.dataset.source;
   occurrences.set(path, (occurrences.get(path) || 0) + 1);
 }
-const files = fileRows.map(row => {
-  const {file, package: pkg, lines} = row.dataset;
-  const path = pkg === '.' ? file : pkg + '/' + file;
-  return {row, path, lines: Number(lines), coverage: coverage[pkg], count: occurrences.get(path) || 0};
-}).filter(file => file.lines > 0).sort((a, b) => a.path.localeCompare(b.path));
+
+function dirOf(dir) {
+  return dir === '.' ? '.' : dir.split('/')[0];
+}
+
+// Package summaries join the import graph with the file measurements the
+// heatmap uses. Occurrence counts roll up from the reported findings.
+const packages = mapData.packages.map(pkg => {
+  const files = (pkg.files || []).map(file => {
+    const path = pkg.dir === '.' ? file.name : pkg.dir + '/' + file.name;
+    return {name: file.name, path, lines: file.lines, count: occurrences.get(path) || 0};
+  });
+  return {
+    dir: pkg.dir,
+    imports: pkg.imports || [],
+    files,
+    lines: files.reduce((n, file) => n + file.lines, 0),
+    count: files.reduce((n, file) => n + file.count, 0),
+    coverage: coverage[pkg.dir],
+  };
+});
+
+// Directory summaries are one level above packages: the first path segment.
+// Coverage is a line-weighted average; a directory is unmeasured only when
+// nothing in it is measured.
+const directories = [];
+{
+  const byDir = new Map();
+  for (const pkg of packages) {
+    const dir = dirOf(pkg.dir);
+    if (!byDir.has(dir)) byDir.set(dir, {dir, lines: 0, count: 0, weighted: 0, covered: 0, imports: new Set()});
+    const entry = byDir.get(dir);
+    entry.lines += pkg.lines;
+    entry.count += pkg.count;
+    if (pkg.coverage !== undefined) { entry.weighted += pkg.lines * pkg.coverage; entry.covered += pkg.lines; }
+    for (const imp of pkg.imports) {
+      const target = dirOf(imp);
+      if (target !== dir) entry.imports.add(target);
+    }
+  }
+  for (const entry of byDir.values()) {
+    directories.push({
+      dir: entry.dir,
+      lines: entry.lines,
+      count: entry.count,
+      coverage: entry.covered > 0 ? Math.round(entry.weighted / entry.covered) : undefined,
+      imports: [...entry.imports].sort(),
+    });
+  }
+  directories.sort((a, b) => a.dir.localeCompare(b.dir));
+}
+
+let heatScope = '';
+
+function heatTiles() {
+  const zoom = document.querySelector('#heat-zoom').value;
+  if (zoom === 'directory') {
+    return directories.filter(dir => dir.lines > 0).map(dir => ({
+      label: dir.dir, name: dir.dir, lines: dir.lines, count: dir.count, coverage: dir.coverage,
+      expandZoom: 'package', expandScope: dir.dir,
+    })).sort((a, b) => a.label.localeCompare(b.label));
+  }
+  if (zoom === 'package') {
+    const list = heatScope ? packages.filter(pkg => dirOf(pkg.dir) === heatScope) : packages;
+    return list.filter(pkg => pkg.lines > 0).map(pkg => ({
+      label: pkg.dir, name: pkg.dir, lines: pkg.lines, count: pkg.count, coverage: pkg.coverage,
+      expandZoom: 'file', expandScope: pkg.dir,
+    })).sort((a, b) => a.label.localeCompare(b.label));
+  }
+  let list;
+  if (!heatScope) {
+    list = packages;
+  } else {
+    const direct = packages.filter(pkg => pkg.dir === heatScope);
+    list = direct.length ? direct : packages.filter(pkg => dirOf(pkg.dir) === heatScope);
+  }
+  return list.flatMap(pkg => pkg.files.map(file => ({
+    label: file.path, name: file.name, lines: file.lines, count: file.count, coverage: pkg.coverage,
+    href: '#' + encodeURIComponent('file-' + pkg.dir + '/' + file.name),
+  }))).filter(file => file.lines > 0).sort((a, b) => a.label.localeCompare(b.label));
+}
+
+function applyHeatNav(zoom, scope) {
+  heatScope = scope;
+  document.querySelector('#heat-zoom').value = zoom;
+  drawHeatmap();
+}
+
+function breadcrumbItems() {
+  const items = [];
+  const zoom = document.querySelector('#heat-zoom').value;
+  if (!heatScope) return items;
+  if (zoom === 'package') {
+    items.push({label: heatScope, zoom: 'package', scope: heatScope});
+    return items;
+  }
+  const parts = heatScope.split('/');
+  let prefix = '';
+  for (let i = 0; i < parts.length; i++) {
+    prefix = prefix ? prefix + '/' + parts[i] : parts[i];
+    items.push({label: prefix, zoom: i === parts.length - 1 ? 'file' : 'package', scope: prefix});
+  }
+  return items;
+}
+
+function drawBreadcrumb() {
+  const nav = document.querySelector('#heat-breadcrumb');
+  if (!nav) return;
+  nav.replaceChildren();
+  const items = breadcrumbItems();
+  nav.hidden = items.length === 0;
+  if (items.length === 0) return;
+  const all = document.createElement('a');
+  all.href = '#heatmap';
+  all.textContent = 'All';
+  all.addEventListener('click', event => { event.preventDefault(); applyHeatNav('package', ''); });
+  nav.append(all);
+  for (const item of items) {
+    const sep = document.createElement('span');
+    sep.className = 'crumb-sep';
+    sep.textContent = '›';
+    nav.append(sep);
+    if (item === items[items.length - 1]) {
+      const current = document.createElement('span');
+      current.className = 'crumb-current';
+      current.textContent = item.label;
+      nav.append(current);
+    } else {
+      const link = document.createElement('a');
+      link.href = '#heatmap';
+      link.textContent = item.label;
+      link.addEventListener('click', event => { event.preventDefault(); applyHeatNav(item.zoom, item.scope); });
+      nav.append(link);
+    }
+  }
+}
+
+function drawLegend(byCoverage) {
+  const legend = document.querySelector('#heat-legend');
+  if (!legend) return;
+  legend.replaceChildren();
+  legend.append('Less ');
+  const bar = document.createElement('span');
+  bar.className = 'heat-legend-bar';
+  legend.append(bar, ' More');
+  if (byCoverage) {
+    const gray = document.createElement('span');
+    gray.className = 'heat-legend-gray';
+    legend.append(' · ', gray, ' unmeasured');
+  }
+}
 
 function drawHeatmap() {
   const svg = document.querySelector('#file-tiles');
   const byCoverage = document.querySelector('#heat-lens').value === 'coverage';
+  const zoom = document.querySelector('#heat-zoom').value;
+  const zoomLabel = zoom === 'package' ? 'packages' : zoom === 'directory' ? 'directories' : 'files';
+  const hint = zoom === 'directory' ? 'Click a directory to see its packages.'
+    : zoom === 'package' ? 'Click a package to see its files.'
+    : 'Select a file to open it in the package tables.';
   const key = document.querySelector('#heat-key');
   const info = document.querySelector('#tile-info');
+  const items = heatTiles();
+  drawBreadcrumb();
   svg.replaceChildren();
   info.textContent = '';
-  key.textContent = byCoverage
-    ? 'Area shows file lines. Darker blue means higher package coverage. Gray means unmeasured.'
-    : 'Area shows file lines in the active build. Darker blue means more reported occurrences per line. Select a file to inspect its connections.';
+  key.textContent = (byCoverage
+    ? 'Area shows ' + zoomLabel + ' by lines. Darker blue means higher package coverage. Gray means unmeasured. '
+    : 'Area shows ' + zoomLabel + ' by lines. Darker blue means more reported occurrences per line. ') + hint;
   if (byCoverage && document.querySelector('#coverage-note')) {
     key.textContent += ' ' + document.querySelector('#coverage-note').content.textContent;
   }
-  if (!files.length) {
+  if (!items.length) {
     key.textContent = 'No active build file measurements are available for this run.';
+    const legend = document.querySelector('#heat-legend');
+    if (legend) legend.replaceChildren();
     return;
   }
-  const peak = files.reduce((value, file) => Math.max(value, file.count / file.lines), 0);
-  function tile(file, x, y, width, height) {
-    const fraction = byCoverage ? file.coverage / 100 : peak ? file.count / file.lines / peak : 0;
+  drawLegend(byCoverage);
+  const peak = items.reduce((value, item) => Math.max(value, item.count / item.lines), 0);
+  function tile(item, x, y, width, height) {
+    const fraction = byCoverage ? (item.coverage === undefined ? NaN : item.coverage / 100) : peak ? item.count / item.lines / peak : 0;
     const shade = Number.isFinite(fraction)
       ? 'color-mix(in srgb, var(--accent) ' + (12 + 80*fraction) + '%, var(--panel))' : 'var(--line)';
-    const detail = file.path + ' · ' + file.lines + ' lines · ' + (byCoverage
-      ? (file.coverage === undefined ? 'coverage unmeasured' : file.coverage + '% package coverage')
-      : file.count + ' reported occurrences');
-    const link = svgNode(svg, 'a', {href: '#' + encodeURIComponent(file.row.id), 'aria-label': detail});
-    svgNode(link, 'title', {}, detail);
+    const detail = item.label + ' · ' + item.lines + ' lines · ' + (byCoverage
+      ? (item.coverage === undefined ? 'coverage unmeasured' : item.coverage + '% package coverage')
+      : item.count + ' reported occurrences');
+    let link;
+    if (item.href) {
+      link = svgNode(svg, 'a', {href: item.href, 'aria-label': detail});
+      svgNode(link, 'title', {}, detail);
+    } else {
+      link = svgNode(svg, 'a', {href: '#heatmap', 'role': 'button', 'aria-label': 'Expand ' + detail});
+      svgNode(link, 'title', {}, detail + ' · click to expand');
+      link.addEventListener('click', event => { event.preventDefault(); applyHeatNav(item.expandZoom, item.expandScope); });
+    }
     svgNode(link, 'rect', {x, y, width, height, fill: shade});
-    if (width > 8 * file.row.dataset.file.length && height > 15) {
-      svgNode(link, 'text', {x: x+4, y: y+12}, file.row.dataset.file);
+    if (width > 8 * item.name.length && height > 15) {
+      svgNode(link, 'text', {x: x+4, y: y+12}, item.name);
     }
     for (const event of ['focus', 'pointerenter']) link.addEventListener(event, () => { info.textContent = detail; });
   }
   function partition(start, end, total, x, y, width, height) {
-    if (end-start === 1) return tile(files[start], x, y, width, height);
-    let split = start+1, left = files[start].lines;
-    while (split < end-1 && Math.abs(left + files[split].lines - total/2) < Math.abs(left - total/2)) {
-      left += files[split++].lines;
+    if (end-start === 1) return tile(items[start], x, y, width, height);
+    let split = start+1, left = items[start].lines;
+    while (split < end-1 && Math.abs(left + items[split].lines - total/2) < Math.abs(left - total/2)) {
+      left += items[split++].lines;
     }
     const ratio = left/total;
     if (width >= height) {
@@ -157,7 +323,94 @@ function drawHeatmap() {
       partition(split, end, total-left, x, y+height*ratio, width, height*(1-ratio));
     }
   }
-  partition(0, files.length, files.reduce((n,file) => n+file.lines, 0), 0, 0, 800, 320);
+  partition(0, items.length, items.reduce((n, item) => n + item.lines, 0), 0, 0, 800, 320);
 }
+
+function graphNodes() {
+  if (document.querySelector('#graph-zoom').value === 'directory') {
+    return directories.map(dir => ({id: dir.dir, label: dir.dir, imports: dir.imports}));
+  }
+  return packages.map(pkg => ({id: pkg.dir, label: pkg.dir, imports: pkg.imports}));
+}
+
+function drawGraph() {
+  const svg = document.querySelector('#import-network');
+  if (!svg) return;
+  const zoom = document.querySelector('#graph-zoom').value;
+  const labelMode = document.querySelector('#graph-labels').value;
+  const nodes = graphNodes();
+  svg.replaceChildren();
+  if (!nodes.length) {
+    svg.replaceWith('No Go packages found.');
+    return;
+  }
+  const radius = nodes.length === 1 ? 0 : 108;
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const importers = new Map(nodes.map(node => [node.id, 0]));
+  for (const node of nodes) for (const imp of node.imports) importers.set(imp, (importers.get(imp) || 0) + 1);
+  nodes.forEach((node, i) => {
+    const angle = 2 * Math.PI * i / nodes.length;
+    node.x = Math.round(radius * Math.sin(angle));
+    node.y = -Math.round(radius * Math.cos(angle));
+  });
+  const showLabels = labelMode === 'always' || (labelMode !== 'none' && nodes.length <= 16);
+  const defs = svgNode(svg, 'defs', {});
+  const arrow = svgNode(defs, 'marker', {
+    id: 'arrow', viewBox: '0 0 10 10', refX: 8, refY: 5,
+    markerWidth: 5, markerHeight: 5, orient: 'auto',
+  });
+  svgNode(arrow, 'path', {d: 'M 0 0 L 10 5 L 0 10 z', fill: 'var(--gutter)'});
+  for (const node of nodes) node.edges = [];
+  for (const node of nodes) {
+    for (const imp of node.imports) {
+      const target = byId.get(imp);
+      if (target) {
+        const line = svgNode(svg, 'line', {x1: node.x, y1: node.y, x2: target.x, y2: target.y, 'marker-end': 'url(#arrow)'});
+        node.edges.push(line);
+        target.edges.push(line);
+      }
+    }
+  }
+  function focusNode(node) {
+    svg.querySelectorAll('line').forEach(line => { line.classList.add('muted'); line.classList.remove('focus'); });
+    for (const line of node.edges) { line.classList.remove('muted'); line.classList.add('focus'); }
+  }
+  function clearFocus() {
+    svg.querySelectorAll('line').forEach(line => { line.classList.remove('muted'); line.classList.remove('focus'); });
+  }
+  for (const node of nodes) {
+    const link = zoom === 'directory'
+      ? svgNode(svg, 'g', {'aria-label': node.label + ' directory'})
+      : svgNode(svg, 'a', {href: '#' + encodeURIComponent('pkg-' + node.id), 'aria-label': node.label + ' package'});
+    svgNode(link, 'title', {}, node.label + ' · ' + node.imports.length + ' imports · ' + (importers.get(node.id) || 0) + ' imported by');
+    svgNode(link, 'circle', {cx: node.x, cy: node.y, r: 5});
+    if (showLabels) {
+      svgNode(link, 'text', {x: node.x, y: node.y, dy: -8, 'text-anchor': node.x < 0 ? 'end' : node.x > 0 ? 'start' : 'middle'}, node.label);
+    }
+    link.addEventListener('pointerenter', () => focusNode(node));
+    link.addEventListener('pointerleave', clearFocus);
+  }
+}
+
 document.querySelector('#heat-lens').addEventListener('change', drawHeatmap);
+document.querySelector('#heat-zoom').addEventListener('change', () => {
+  const zoom = document.querySelector('#heat-zoom').value;
+  if (zoom === 'directory') heatScope = '';
+  else if (zoom === 'package' && heatScope && heatScope.includes('/')) heatScope = dirOf(heatScope);
+  drawHeatmap();
+});
+document.querySelector('#graph-zoom').addEventListener('change', drawGraph);
+document.querySelector('#graph-labels').addEventListener('change', drawGraph);
+
+const theme = document.querySelector('#theme');
+if (theme) {
+  theme.value = document.documentElement.dataset.theme || 'system';
+  theme.addEventListener('change', () => {
+    if (theme.value === 'light' || theme.value === 'dark') document.documentElement.dataset.theme = theme.value;
+    else delete document.documentElement.dataset.theme;
+    try { localStorage.setItem('overtruss-theme', theme.value); } catch (_) {}
+  });
+}
+
 drawHeatmap();
+drawGraph();

@@ -37,6 +37,27 @@ type packageNode struct {
 	X, Y int
 }
 
+// mapFile is one file's tile data for the client-side map visualizations.
+type mapFile struct {
+	Name  string `json:"name"`
+	Lines int    `json:"lines"`
+}
+
+// mapPackage carries a package's directory, internal imports and files for
+// the client-side heatmap and import graph.
+type mapPackage struct {
+	Dir     string    `json:"dir"`
+	Imports []string  `json:"imports,omitempty"`
+	Files   []mapFile `json:"files,omitempty"`
+}
+
+// mapData is the JSON payload the client draws the heatmap and import graph
+// from at each zoom level.
+type mapData struct {
+	Module   string       `json:"module"`
+	Packages []mapPackage `json:"packages"`
+}
+
 type projectOverview struct {
 	Importers                 map[string][]string
 	Nodes                     map[string]packageNode
@@ -85,6 +106,7 @@ type mapPage struct {
 	Audit                  *engine.Result
 	Manual                 string
 	Registry               string
+	MapData                mapData
 	Clean, Findings, Other int
 }
 
@@ -146,6 +168,7 @@ func mapCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args []stri
 	}
 	page.Audit = res
 	page.collectRules(rf.root, src.reg, tallies)
+	page.buildMapData()
 	file := rf.inRoot(rf.out)
 	if err := page.write(file); err != nil {
 		return fail(err)
@@ -205,6 +228,22 @@ func (page *mapPage) collectRules(root string, reg *engine.Registry, tallies map
 		}
 		page.Rules = append(page.Rules, r)
 	}
+}
+
+// buildMapData assembles the client-side payload for the heatmap and import
+// graph. Package order matches Graph.Packages so layouts stay deterministic.
+func (page *mapPage) buildMapData() {
+	data := mapData{Module: page.Graph.Module}
+	for _, pkg := range page.Graph.Packages {
+		entry := mapPackage{Dir: pkg.Directory, Imports: pkg.Imports}
+		if structure, ok := page.Structure[pkg.Directory]; ok {
+			for _, file := range structure.Files {
+				entry.Files = append(entry.Files, mapFile{Name: file.Name, Lines: file.Lines})
+			}
+		}
+		data.Packages = append(data.Packages, entry)
+	}
+	page.MapData = data
 }
 
 func (page *mapPage) write(file string) error {

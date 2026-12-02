@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
+	"github.com/jrepp/overtruss/go/scan"
+	"github.com/jrepp/overtruss/go/typed"
 	"github.com/jrepp/overtruss/internal/engine"
 )
 
@@ -124,6 +126,9 @@ func TestMapRendersRecordedImports(t *testing.T) {
 		require.NoError(t, err)
 		html := string(contents)
 		require.Contains(t, html, `data-status="Review required"`)
+		require.Contains(t, html, `id="heat-zoom"`)
+		require.Contains(t, html, `id="graph-zoom"`)
+		require.Contains(t, html, `<script type="application/json" id="map-data">`)
 		_, payload, ok := strings.Cut(html, `<script type="application/json" id="audit">`)
 		require.True(t, ok)
 		payload, _, ok = strings.Cut(payload, "</script>")
@@ -136,4 +141,33 @@ func TestMapRendersRecordedImports(t *testing.T) {
 		require.Equal(t, tc.count, got.NewCount)
 		require.Equal(t, tc.recorded, got.RecordedCount)
 	}
+}
+
+func TestBuildMapDataListsPackagesAndFiles(t *testing.T) {
+	const (
+		rootDir   = "."
+		childDir  = "child"
+		libFile   = "lib.go"
+		extraFile = "extra.go"
+		childFile = "child.go"
+	)
+	page := mapPage{
+		Graph: scan.DependencyGraph{
+			Module: "example.test/map",
+			Packages: []scan.PackageDependencies{
+				{Directory: rootDir, Imports: []string{childDir}},
+				{Directory: childDir},
+			},
+		},
+		Structure: map[string]typed.PackageStructure{
+			rootDir:  {Files: []typed.FileStructure{{Name: libFile, Lines: 12}, {Name: extraFile, Lines: 3}}},
+			childDir: {Files: []typed.FileStructure{{Name: childFile, Lines: 5}}},
+		},
+	}
+	page.buildMapData()
+	require.Equal(t, "example.test/map", page.MapData.Module)
+	require.Equal(t, []mapPackage{
+		{Dir: rootDir, Imports: []string{childDir}, Files: []mapFile{{Name: libFile, Lines: 12}, {Name: extraFile, Lines: 3}}},
+		{Dir: childDir, Files: []mapFile{{Name: childFile, Lines: 5}}},
+	}, page.MapData.Packages)
 }

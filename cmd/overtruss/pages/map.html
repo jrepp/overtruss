@@ -1,9 +1,12 @@
 {{define "title"}}Truss Map · {{.Graph.Module}}{{end}}
 {{define "styles"}}{{template "map.css"}}{{end}}
 {{define "content"}}
-<header><span class="report-kind">{{.Graph.Module}}</span><h1>Truss Map</h1>
-<p class="meta">Registry <code>{{.Registry}}</code>{{with .Audit.HeadCommit}} · Commit <code>{{.}}</code>{{end}}{{if .Audit.TreeDirty}} · Includes working-tree changes{{end}}</p>
-<div class="stats"><span><strong>{{.Findings}}</strong> with findings</span><span><strong>{{.Clean}}</strong> clean</span><span><strong>{{.Other}}</strong> review or unmeasured</span></div></header>
+<header>
+<div class="header-row"><div class="header-title"><span class="report-kind">{{.Graph.Module}}</span><h1>Truss Map</h1>
+<p class="meta">Registry <code>{{.Registry}}</code>{{with .Audit.HeadCommit}} · Commit <code>{{.}}</code>{{end}}{{if .Audit.TreeDirty}} · Includes working-tree changes{{end}}</p></div>
+<label class="theme-control">Theme<select id="theme" aria-label="Color theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>
+<div class="stats"><span><strong>{{.Findings}}</strong> with findings</span><span><strong>{{.Clean}}</strong> clean</span><span><strong>{{.Other}}</strong> review or unmeasured</span></div>
+</header>
 <nav aria-label="Report sections"><a href="#overview">Overview</a><a href="#families">Families</a><a href="#heatmap">Heatmap</a><a href="#trusses">Trusses ({{len .Rules}})</a><a href="#packages">Packages ({{len .Graph.Packages}})</a><a href="#profile">Audit profile</a></nav>
 <main><section id="overview" class="module-overview" aria-labelledby="scope-title">
 <div><h2 id="scope-title">Project scope</h2>
@@ -16,16 +19,15 @@
 <div><dt>Most importers of one package</dt><dd>{{.Overview.MaxImporters}}</dd></div>
 </dl>
 <p class="meta">Physical lines in scanned Go files include tests, comments and blank lines. Connections count distinct package-to-package imports from non-test files within this module.</p></div>
-<figure class="import-network"><figcaption>Package import graph</figcaption>
-{{if .Graph.Packages}}<svg viewBox="-190 -132 380 264" aria-label="Internal imports. Select a package to see its dependencies.">
-{{range .Graph.Packages}}{{$from := index $.Overview.Nodes .Directory}}{{range .Imports}}{{$to := index $.Overview.Nodes .}}<line x1="{{$from.X}}" y1="{{$from.Y}}" x2="{{$to.X}}" y2="{{$to.Y}}"/>{{end}}{{end}}
-{{range .Graph.Packages}}{{$node := index $.Overview.Nodes .Directory}}<a href="#pkg-{{.Directory}}" aria-label="{{.Directory}} package"><title>{{.Directory}} · {{len .Imports}} imports · {{len (index $.Overview.Importers .Directory)}} imported by</title><circle cx="{{$node.X}}" cy="{{$node.Y}}" r="5"/>{{if le (len $.Graph.Packages) 16}}<text x="{{$node.X}}" y="{{$node.Y}}" dy="-8" text-anchor="{{if lt $node.X 0}}end{{else if gt $node.X 0}}start{{else}}middle{{end}}">{{.Directory}}</text>{{end}}</a>{{end}}
-</svg>{{else}}<p>No Go packages found.</p>{{end}}</figure>
+<figure class="import-network"><figcaption>Import graph · arrows point to imported packages</figcaption>
+<div class="graph-controls"><label>Zoom level<select id="graph-zoom" aria-label="Import graph zoom level"><option value="package" selected>Package</option><option value="directory">Directory</option></select></label><label>Labels<select id="graph-labels" aria-label="Import graph label visibility"><option value="auto">Auto</option><option value="always">Always</option><option value="none">None</option></select></label></div>
+{{if .Graph.Packages}}<svg id="import-network" viewBox="-190 -132 380 264" aria-label="Internal imports. Select a node to see its dependencies."></svg>{{else}}<p>No Go packages found.</p>{{end}}</figure>
 <figure id="families" class="family-chart"><figcaption>Rule families · clean share of measured checks</figcaption><svg id="family-radar" viewBox="-155 -155 310 310" aria-label="Clean checks by family"></svg><p class="meta">Outer ring = 100% clean.</p></figure></section>
 <details class="family-table"><summary>Results by family</summary><table><thead><tr><th>Family</th><th>Clean</th><th>With findings</th><th>Review or unmeasured</th></tr></thead><tbody id="familyRows"></tbody></table></details>
-<section id="heatmap"><h2>File heatmap</h2>
-<label>Shade files by<select id="heat-lens"><option value="findings">Reported occurrences</option><option value="coverage">Package statement coverage</option></select></label>
-<p class="meta" id="heat-key"></p><svg id="file-tiles" viewBox="0 0 800 320" aria-label="Active build files sized by physical lines"></svg><p id="tile-info" aria-live="polite"></p></section>
+<section id="heatmap"><h2>Heatmap</h2>
+<div class="controls"><label>Zoom level<select id="heat-zoom"><option value="directory">Directory</option><option value="package" selected>Package</option><option value="file">File</option></select></label><label>Shade by<select id="heat-lens"><option value="findings">Reported occurrences</option><option value="coverage">Package statement coverage</option></select></label></div>
+<nav id="heat-breadcrumb" aria-label="Heatmap scope" hidden></nav>
+<p class="meta" id="heat-key"></p><div id="heat-legend" aria-hidden="true"></div><svg id="file-tiles" viewBox="0 0 800 320" aria-label="Active build files sized by physical lines"></svg><p id="tile-info" aria-live="polite"></p></section>
 <section id="trusses"><h2>Trusses</h2>
 
 <div class="controls"><label>Find a truss<input id="query" type="search" placeholder="Title, family or code"></label><label>Result<select id="status"><option>All</option><option>Findings</option><option>Clean</option><option>Review required</option><option>Not measured</option></select></label><span id="matches" aria-live="polite"></span></div>
@@ -56,6 +58,7 @@
 {{range index $.Sites $dir}}<p><a href="#{{.Code}}">{{.Title}}</a> · {{.Count}}</p>{{end}}</article></details>{{end}}</section>
 <section id="profile"><h2>Audit profile</h2><p>Save this run’s JSON for remediation planning or compare it with a previous whole-module audit.</p><div class="controls"><button id="save">Download audit JSON</button><label>Compare with an audit or policy profile<input type="file" id="compare" accept=".json"></label></div><p id="comparison" role="status"></p><ul id="changes"></ul></section></main>
 <script type="application/json" id="package-coverage">{{.PackageCoverage}}</script>
+<script type="application/json" id="map-data">{{.MapData}}</script>
 {{with .CoverageNote}}<template id="coverage-note">{{.}}</template>{{end}}
 <script type="application/json" id="audit">{{.Audit}}</script>
 <script type="application/json" id="manual-data">{{.Manual}}</script>
