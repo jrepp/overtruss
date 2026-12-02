@@ -1,0 +1,66 @@
+build:
+    go build -o bin/overtruss ./cmd/overtruss
+
+test:
+    OVERTRUSS_REGRESSION_CODE= OVERTRUSS_ACCEPTANCE=1 go test -count=1 ./...
+
+[positional-arguments]
+map *args:
+    go run ./cmd/overtruss map "$@"
+
+[positional-arguments]
+regression code:
+    #!/usr/bin/env bash
+    set -eu
+    export OVERTRUSS_REGRESSION_CODE="$1"
+    case "$1" in
+      go.*) OVERTRUSS_ACCEPTANCE=1 go test -count=1 -v ./cmd/overtruss -run '^Test(TrussAcceptance|AcceptanceIndexCoversEveryTruss)$' ;;
+      rust.*) cargo test --locked -p overtruss-rust --test acceptance every_native_truss_runs_against_both_workspaces ;;
+      *) echo "expected a Go or Rust truss code" >&2; exit 2 ;;
+    esac
+
+[positional-arguments]
+allowances base candidate:
+    go build -o bin/overtruss ./cmd/overtruss
+    bin/overtruss allowances "$1" "$2"
+
+truss-acceptance:
+    OVERTRUSS_REGRESSION_CODE= OVERTRUSS_ACCEPTANCE=1 go test -count=1 ./cmd/overtruss -run '^(TestAcceptanceIndexCoversEveryTruss|TestTrussAcceptance)$'
+
+truss-manual:
+    OVERTRUSS_REGRESSION_CODE= OVERTRUSS_ACCEPTANCE=1 OVERTRUSS_MANUAL=update go test -count=1 ./cmd/overtruss -run '^TestTrussAcceptance$/^manual$'
+
+go-unit:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    artifacts=$(mktemp -d)
+    trap 'rm -rf "$artifacts"' EXIT
+    go test -coverprofile="$artifacts/cover.out" -count=1 -skip '^(TestTrussAcceptance|TestAcceptanceIndexCoversEveryTruss)$' ./...
+    go run ./cmd/overtruss audit --coverage "$artifacts/cover.out" --out "$artifacts/audit.json"
+
+self-check:
+    python3 -B -m unittest discover -s test-support -p test_pr_allowances.py
+    python3 -B -m unittest discover -s examples/import-impact
+    result=$(mktemp); trap 'rm -f "$result"' EXIT; go run ./cmd/overtruss check --strict --point ci --out "$result" .
+    go run ./cmd/overtruss llms | cmp - truss/llms.txt
+
+journeys:
+    bash test-support/overtruss-journeys.sh
+
+rust-test:
+    cargo fmt --all --check
+    OVERTRUSS_REGRESSION_CODE= cargo test --workspace --locked
+    cargo run --quiet --locked -p overtruss-rust -- check rust.workspace.path-dependencies-are-members
+    cargo run --quiet --locked -p overtruss-rust -- check rust.workspace.registry-dependencies-have-version-constraints
+    cargo run --quiet --locked -p overtruss-rust -- check rust.workspace.git-dependencies-pin-commits
+    cargo run --quiet --locked -p overtruss-rust -- llms | cmp - truss/llms.txt
+
+vendored-consumer:
+    bash test-support/vendored-consumer.sh
+
+site-test:
+    npm --prefix site ci --no-audit --no-fund
+    npm --prefix site test
+
+[parallel]
+ci: go-unit truss-acceptance self-check rust-test site-test journeys vendored-consumer

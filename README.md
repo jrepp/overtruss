@@ -1,0 +1,59 @@
+# OverTruss
+
+OverTruss shows how packages depend on each other and where code breaks a structural rule. Each rule has a stable code, such as `go.architecture.declared-import-edges`, that connects a finding to its explanation and a worked example.
+
+## Try it in your Go module
+
+Run this from the directory containing your project's `go.mod`.
+
+```sh
+go run github.com/jrepp/overtruss/cmd/overtruss@latest map
+```
+
+Open `.overtruss/map.html` to explore the Truss Map. Select a package to follow its imports and importers, a family on the radar to inspect its checks, or a heatmap tile to open a file and its sibling dependencies. Go downloads the tool on the first run. The command leaves your module's dependencies alone. If your project has no OverTruss registry, it uses the built-in catalog of 67 Go rules.
+
+Use Go 1.27.4 or newer. Lint checks also need `golangci-lint` 2.14.0 on your `PATH`. The report identifies checks that need more configuration or evidence. To include test coverage, pass `map --coverage cover.out` with a profile from your module.
+
+## Use it with your team
+
+Generate a project-owned registry with the default checks and thresholds. Mechanical checks start in observe mode, OverTruss-specific paths and baselines are removed, ordering is stable, and an existing registry is never overwritten.
+
+```sh
+go get -tool github.com/jrepp/overtruss/cmd/overtruss@latest
+go tool overtruss init
+go tool overtruss audit
+```
+
+Review `truss/registry.yml`, set project thresholds and choose which checks to enforce. Commit the resolved tool version in `go.mod` and `go.sum`.
+
+```sh
+go tool overtruss check --strict --point ci .
+```
+
+`go get -tool` records the resolved version. Teammates and CI run `go tool overtruss` with that version. If your project vendors its dependencies, run `go mod vendor` after adding or updating the tool. Use `go tool overtruss baseline CODE` to record existing findings as a shrink-only allowance; `freeze` remains an alias.
+
+When you're ready to enforce rules, select them in your own `truss/registry.yml` and configure their lint rules and allowances. Then use `go tool overtruss check --strict --point ci .` in CI to check the whole module. [Adoption guide](docs/dev/trusses.md#using-the-cli)
+
+## Agent quickstart
+
+For a repository with OverTruss pinned, add this paragraph to its agent instructions.
+
+> Run `go tool overtruss llms` for the guide that matches this repository's tool version. Run `go tool overtruss audit` to find issues, then `go tool overtruss findings TRUSS_CODE` with a code from the audit. Inspect the reported source and cite the code and location when proposing a fix.
+
+The guide is also available as [llms.txt](truss/llms.txt). For custom checks, `go tool overtruss graph` exports the module's package dependencies as JSON. [Extension example](docs/extensions.md)
+
+## Rust workspaces
+
+From a Cargo workspace, install the experimental Rust checker, list its three dependency checks and run one.
+
+```sh
+cargo install --git https://github.com/jrepp/overtruss --locked overtruss-rust
+overtruss-rust list
+overtruss-rust check rust.workspace.path-dependencies-are-members
+```
+
+See the [Rust guide](rust/README.md) for the other checks and their exit codes.
+
+## Contributing
+
+In an OverTruss checkout, run `just ci` for the full suite or `just regression TRUSS_CODE` to replay one rule's acceptance cases. The CI lanes use Go 1.27.4, golangci-lint 2.14.0, stable Rust with rustfmt, and Node 26. [Contributor instructions](AGENTS.md) · [Recording a regression](docs/dev/trusses.md#recording-a-regression) · [Engineering documents](docs-cms/README.md) · [MIT license](LICENSE)

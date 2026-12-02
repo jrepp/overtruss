@@ -1,0 +1,6 @@
+version = "2"
+
+[linters.settings.depguard.rules.layered-imports]
+list-mode = "lax"
+files = ["$all"]
+deny = [{ pkg = "fmt", desc = "consumer layering rule" }]

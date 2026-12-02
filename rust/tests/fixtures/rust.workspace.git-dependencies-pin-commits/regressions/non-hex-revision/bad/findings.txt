@@ -1,0 +1,1 @@
+rust.workspace.git-dependencies-pin-commits app -> library (git dependency lacks a full commit pin)

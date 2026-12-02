@@ -1,0 +1,64 @@
+name: Verify and publish
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go / ${{ matrix.lane }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [go-unit, truss-acceptance, self-check, journeys, vendored-consumer]
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00
+        with:
+          go-version-file: go.mod
+      - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b
+      - name: Install golangci-lint
+        run: |
+          release=https://github.com/golangci/golangci-lint/releases/download/v2.14.0
+          archive=golangci-lint-2.14.0-linux-amd64.tar.gz
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "$release/$archive"
+          echo "ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab  $archive" | sha256sum --check -
+          tar -xzf "$archive"
+          echo "$RUNNER_TEMP/golangci-lint-2.14.0-linux-amd64" >> "$GITHUB_PATH"
+      - run: just "${{ matrix.lane }}"
+
+  rust:
+    name: Rust / native acceptance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b
+      - run: just rust-test
+
+  site:
+    name: Astro / static site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci && npm test
+        working-directory: site
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: site/dist
+
+  publish:
+    needs: [go, rust, site]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

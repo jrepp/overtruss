@@ -1,0 +1,16 @@
+# go.architecture.declared-import-edges: Declared import surface
+# Every import between two packages of the module is listed in a shrink-only allowlist; a new edge is a reviewed diff.
+# Recorded at 54c690eee402 by `overtruss baseline go.architecture.declared-import-edges`. This list may only shrink.
+# Format: <count> <key> or quoted <count> <Go double-quoted key>
+# Grown at 54c690eee402: shared project threshold settings live in internal/limits (go/scan -> internal/limits: 1, allowed 0; go/typed -> internal/limits: 1, allowed 0; internal/engine -> internal/limits: 1, allowed 0) # pragma: allowlist secret
+1 cmd/overtruss -> go/coverage
+1 cmd/overtruss -> go/reach
+1 cmd/overtruss -> go/scan
+1 cmd/overtruss -> go/typed
+1 cmd/overtruss -> internal/engine
+1 cmd/overtruss -> internal/reviewverdict
+1 cmd/overtruss -> truss
+1 go/scan -> internal/limits
+1 go/typed -> internal/limits
+1 internal/engine -> internal/limits
+1 internal/testguard -> internal/testgit

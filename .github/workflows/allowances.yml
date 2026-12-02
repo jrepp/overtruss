@@ -1,0 +1,57 @@
+name: Review allowance changes
+on:
+  workflow_run:
+    workflows: ["Verify and publish"]
+    types: [completed]
+  issue_comment:
+    types: [created, edited, deleted]
+
+permissions: {}
+jobs:
+  resolve:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' ||
+      (github.event.issue.pull_request &&
+      (startsWith(github.event.comment.body, '/overtruss approve ') ||
+      startsWith(github.event.changes.body.from, '/overtruss approve ')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pulls: ${{ steps.resolve.outputs.pulls }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      - id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pulls=$(python3 scripts/pr_allowances.py resolve)
+          echo "pulls=$pulls" >> "$GITHUB_OUTPUT"
+
+  compare:
+    needs: resolve
+    if: needs.resolve.outputs.pulls != '[]'
+    strategy:
+      matrix:
+        pull: ${{ fromJSON(needs.resolve.outputs.pulls) }}
+    concurrency:
+      group: allowance-review-${{ matrix.pull }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go build -o "$RUNNER_TEMP/overtruss" ./cmd/overtruss
+      - env:
+          PR_NUMBER: ${{ matrix.pull }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/pr_allowances.py "$PR_NUMBER"

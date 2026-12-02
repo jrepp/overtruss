@@ -1,0 +1,21 @@
+[
+  {
+    "system": "acceptance",
+    "pr": "1",
+    "head_sha": "1111111111111111111111111111111111111111",
+    "tier": "triage",
+    "reviewer_session": "triage-reviewer",
+    "outcome": "blocking",
+    "findings_ref": "unregistered scope picker needs a gallery specimen",
+    "created_at": "2026-11-20T10:00:00Z"
+  },
+  {
+    "system": "acceptance",
+    "pr": "1",
+    "head_sha": "1111111111111111111111111111111111111111",
+    "tier": "gate",
+    "reviewer_session": "gate-reviewer",
+    "outcome": "non_blocking",
+    "created_at": "2026-11-20T11:00:00Z"
+  }
+]
