@@ -54,6 +54,25 @@ func main() { _, _ = a.A(), sub.S() }
 	}
 }
 
+// TestMovePackageIsIdempotent replays a completed move and asserts the second
+// run changes nothing.
+func TestMovePackageIsIdempotent(t *testing.T) {
+	w := testworkspace.New("example.com/demo", "1.27")
+	w.WriteFile(t, "pkg/a/a.go", "package a\n\nfunc A() int { return 1 }\n")
+	w.WriteFile(t, "cmd/main/main.go", "package main\n\nimport \"example.com/demo/pkg/a\"\n\nfunc main() { _ = a.A() }\n")
+
+	if _, err := MovePackage(w.Fs(), "/", "pkg/a", "internal/a"); err != nil {
+		t.Fatal(err)
+	}
+	second, err := MovePackage(w.Fs(), "/", "pkg/a", "internal/a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(second.Moved) != 0 || len(second.Rewritten) != 0 {
+		t.Fatalf("second run moved %d and rewrote %d files, want a no-op", len(second.Moved), len(second.Rewritten))
+	}
+}
+
 func TestMovePackageRefusesBadTargets(t *testing.T) {
 	w := testworkspace.New("example.com/demo", "1.27")
 	w.WriteFile(t, "pkg/a/a.go", "package a\n")
@@ -67,8 +86,8 @@ func TestMovePackageRefusesBadTargets(t *testing.T) {
 	}{
 		{"same directory", "pkg/a", "pkg/a", "same directory"},
 		{"module root", ".", "internal/a", "module root"},
-		{"destination exists", "pkg/a", "internal/b", "already exists"},
-		{"missing source", "pkg/missing", "internal/a", ""},
+		{"source and destination exist", "pkg/a", "internal/b", "both source and destination exist"},
+		{"missing source", "pkg/missing", "internal/missing", "source directory does not exist"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

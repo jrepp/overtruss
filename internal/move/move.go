@@ -32,6 +32,10 @@ type Result struct {
 // rewrites every import of that package and its subpackages across the module.
 // root is an absolute directory holding go.mod; fromDir and toDir are
 // slash-separated, module-relative directories, neither the module root.
+//
+// MovePackage is idempotent: a second run after the files have already moved
+// relocates nothing and rewrites nothing, so a plan can be replayed after a
+// partial run.
 func MovePackage(fsys afero.Fs, root, fromDir, toDir string) (*Result, error) {
 	module, err := modulePath(fsys, root)
 	if err != nil {
@@ -48,19 +52,58 @@ func MovePackage(fsys afero.Fs, root, fromDir, toDir string) (*Result, error) {
 
 	fromAbs := filepath.Join(root, filepath.FromSlash(fromDir))
 	toAbs := filepath.Join(root, filepath.FromSlash(toDir))
-	if _, err := fsys.Stat(toAbs); err == nil {
-		return nil, fmt.Errorf("move-package: destination already exists: %s", toDir)
-	}
-
-	moved, err := relocate(fsys, fromAbs, toAbs)
+	srcHasFiles, err := dirHasFiles(fsys, fromAbs)
 	if err != nil {
 		return nil, err
+	}
+	dstExists := pathExists(fsys, toAbs)
+	if srcHasFiles && dstExists {
+		return nil, fmt.Errorf("move-package: both source and destination exist: %s and %s", fromDir, toDir)
+	}
+	if !srcHasFiles && !dstExists {
+		return nil, fmt.Errorf("move-package: source directory does not exist: %s", fromDir)
+	}
+
+	var moved []string
+	if srcHasFiles {
+		moved, err = relocate(fsys, fromAbs, toAbs)
+		if err != nil {
+			return nil, err
+		}
 	}
 	rewritten, err := rewriteImports(fsys, root, module+"/"+fromDir, module+"/"+toDir)
 	if err != nil {
 		return nil, err
 	}
 	return &Result{Module: module, Moved: moved, Rewritten: rewritten}, nil
+}
+
+// pathExists reports whether dir exists in fsys.
+func pathExists(fsys afero.Fs, dir string) bool {
+	_, err := fsys.Stat(dir)
+	return err == nil
+}
+
+// dirHasFiles reports whether dir exists and contains at least one file. A
+// missing directory is not an error: it simply has no files.
+func dirHasFiles(fsys afero.Fs, dir string) (bool, error) {
+	if !pathExists(fsys, dir) {
+		return false, nil
+	}
+	count := 0
+	err := afero.Walk(fsys, dir, func(path string, info fs.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			count++
+		}
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
 }
 
 // cleanDir normalizes a module-relative directory to slash form with no
@@ -127,6 +170,10 @@ func relocate(fsys afero.Fs, fromAbs, toAbs string) ([]string, error) {
 	sort.Strings(files)
 	if len(files) == 0 {
 		return nil, fmt.Errorf("move-package: source directory has no files: %s", fromAbs)
+	}
+	// Remove the now-empty source tree so a replay sees the move as complete.
+	if err := fsys.RemoveAll(fromAbs); err != nil {
+		return nil, fmt.Errorf("clean %s: %w", fromAbs, err)
 	}
 	return files, nil
 }
