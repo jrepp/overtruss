@@ -7,12 +7,12 @@ flow runs through GitHub Actions; nothing is tagged from a laptop.
 
 ## Flow
 
-1. Merge the change to `main` and let CI (`.github/workflows/test.yml`)
-   pass.
-2. Cut a candidate. Run the **Release** workflow with the base version
-   (for example `1.2.3`) and `candidate`. It picks the next candidate
-   number, tags `main` with `v1.2.3-rc.N`, builds the four binaries with
-   the version embedded, and publishes them as a GitHub **pre-release**.
+1. Open a pull request with a conventional-commit title. CI and the
+   fast PR gate must pass and a reviewer must approve. Merging to `main`
+   is blocked except through a pull request.
+2. release-please opens a **release PR** from the merged conventional
+   commits with the version bump and changelog. Merging it tags the
+   **candidate** automatically (a pre-release).
 3. Preview the candidate on one or more consuming repositories:
 
    ```sh
@@ -22,11 +22,10 @@ flow runs through GitHub Actions; nothing is tagged from a laptop.
    ```
 
    or, in one step, `just preview v1.2.3-rc.N /path/to/consuming/repo`.
-4. If the preview is clean, approve it. Run the **Release** workflow again
-   with the same base version and `release`. It tags `main` with `v1.2.3`
-   and publishes the full GitHub **release**. If the preview surfaces a
-   problem, fix it on `main` and cut another candidate for the same
-   version (`v1.2.3-rc.N+1`).
+4. If the preview is clean, approve it: run the **Release** workflow with
+   the base version and `release`. It tags the full release. If the
+   preview surfaces a problem, fix it on `main` and let release-please cut
+   another candidate.
 
 ## Installing a release
 
