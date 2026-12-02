@@ -1,6 +1,14 @@
 build:
     go build -o bin/overtruss ./cmd/overtruss
 
+# Install the Go CLI from this checkout into ~/.local/bin.
+install:
+    GOBIN="$HOME/.local/bin" go install ./cmd/overtruss
+
+# Install the experimental Rust CLI into the same directory.
+install-rust:
+    cargo install --locked --path rust --root "$HOME/.local"
+
 test:
     OVERTRUSS_REGRESSION_CODE= OVERTRUSS_ACCEPTANCE=1 go test -count=1 ./...
 

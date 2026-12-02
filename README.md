@@ -14,6 +14,18 @@ Open `.overtruss/map.html` to explore the Truss Map. Select a package to follow 
 
 Use Go 1.27.4 or newer. Lint checks also need `golangci-lint` 2.14.0 on your `PATH`. The report identifies checks that need more configuration or evidence. To include test coverage, pass `map --coverage cover.out` with a profile from your module.
 
+## Install locally
+
+From an OverTruss checkout, run `just install` to build or update `~/.local/bin/overtruss`. For the experimental `overtruss-rust` CLI, run `just install-rust`.
+
+If `~/.local/bin` is missing from your `PATH`, add this line to your shell profile and reload it:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Run `overtruss help` to verify the installation.
+
 ## Use it with your team
 
 Generate a project-owned registry with the default checks and thresholds. Mechanical checks start in observe mode, OverTruss-specific paths and baselines are removed, ordering is stable, and an existing registry is never overwritten.
