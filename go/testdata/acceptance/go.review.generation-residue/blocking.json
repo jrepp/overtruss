@@ -1,0 +1,12 @@
+[
+  {
+    "system": "acceptance",
+    "pr": "1",
+    "head_sha": "1111111111111111111111111111111111111111",
+    "tier": "triage",
+    "reviewer_session": "triage-reviewer",
+    "outcome": "blocking",
+    "findings_ref": "speculative abstraction with one caller",
+    "created_at": "2026-11-20T10:00:00Z"
+  }
+]

@@ -1,0 +1,92 @@
+package main
+
+import (
+	"fmt"
+	"path"
+	"strings"
+
+	"github.com/jrepp/overtruss/go/scan"
+	"github.com/jrepp/overtruss/internal/engine"
+)
+
+func (b bindings) judgeAll(spec engine.WorkerSpec, tallies map[engine.Code]tally) []engine.TrussOutcome {
+	outcomes := make([]engine.TrussOutcome, 0, len(spec.Trusses))
+	for _, id := range spec.Trusses {
+		outcomes = append(outcomes, b.judge(spec.Run, id, tallies[id]))
+	}
+	return outcomes
+}
+
+// judge preserves the raw tally for findings and freeze. Debt audits measure
+// every occurrence. A declaration or waiver inventory measures only entries
+// missing from its allowlist and reports the recorded occurrences separately.
+func (b bindings) judge(run engine.RunKind, id engine.Code, t tally) engine.TrussOutcome {
+	if b.record != nil {
+		b.record(id, t)
+	}
+	out := engine.TrussOutcome{TrussCode: id, Status: engine.StatusPass, Sites: sortedSites(t.sites), Detail: strings.Join(t.samples, "; "), CoverageScope: t.coverageScope}
+	p := trussByID(b.reg, id)
+	switch {
+	case p.Mode == engine.ModeRatchet:
+		base, err := readBaseline(b.root, p.Baseline)
+		inventory := usesAllowlist(p)
+		if run == engine.KindAudit {
+			out.RatchetBaseline = base.Evidence(err)
+		}
+		if err != nil && (run != engine.KindAudit || inventory) {
+			out.Status = engine.StatusNotRun
+			out.Detail = fmt.Sprintf("no readable baseline at %s; record one with `overtruss freeze %s`", p.Baseline, id)
+			return out
+		}
+		if run == engine.KindAudit && !inventory {
+			out.ExistingCount = t.total()
+			break
+		}
+		out.NewCount, out.ExistingCount = base.Split(t.counts)
+		if inventory {
+			out.RecordedCount, out.ExistingCount = out.ExistingCount, 0
+			out.Detail = ""
+			out.Sites = inventoryGrowthSites(base, t.counts, p.Control.Check)
+		}
+		if grown := base.Grown(t.counts); len(grown) > 0 {
+			out.Detail = "over the baseline: " + strings.Join(grown[:min(baselineExampleLimit, len(grown))], "; ")
+		}
+		if b.scope.Whole {
+			if stale := base.Stale(t.counts); len(stale) > 0 {
+				out.StaleCount = len(stale)
+				out.Detail = strings.TrimPrefix(out.Detail+"; stale baseline rows: "+strings.Join(stale[:min(baselineExampleLimit, len(stale))], "; "), "; ")
+			}
+		}
+	case run == engine.KindAudit:
+		out.ExistingCount = t.total()
+	default:
+		out.NewCount = t.total()
+	}
+	if out.NewCount+out.ExistingCount > 0 {
+		out.Status = engine.StatusViolation
+	}
+	return out
+}
+
+// usesAllowlist identifies ratchets whose recorded rows declare permitted occurrences.
+func usesAllowlist(p *engine.Truss) bool {
+	return p.Mode == engine.ModeRatchet && p.Control.Tool == engine.ToolScan && (p.Control.Check == "import-edges" || p.Control.Check == "suppressions")
+}
+
+// inventoryGrowthSites attributes each undeclared edge to its importer and
+// each unrecorded suppression to the package containing its source file.
+func inventoryGrowthSites(base engine.Baseline, counts map[string]int, check string) []engine.Site {
+	sites := map[string]int{}
+	for key, n := range counts {
+		if over := n - base[key]; over > 0 {
+			site, _, _ := strings.Cut(key, " -> ")
+			if check == "suppressions" {
+				if file, ok := scan.SuppressionSourceFile(key); ok {
+					site = path.Dir(file)
+				}
+			}
+			sites[site] += over
+		}
+	}
+	return sortedSites(sites)
+}

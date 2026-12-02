@@ -1,0 +1,4 @@
+rust.workspace.git-dependencies-pin-commits app -> branch_dep (git dependency lacks a full commit pin)
+rust.workspace.git-dependencies-pin-commits app -> default_dep (git dependency lacks a full commit pin)
+rust.workspace.git-dependencies-pin-commits app -> library (git dependency lacks a full commit pin)
+rust.workspace.git-dependencies-pin-commits app -> short_dep (git dependency lacks a full commit pin)

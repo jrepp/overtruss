@@ -1,0 +1,26 @@
+# OverTruss
+
+> OverTruss measures structural properties of a codebase and reports evidence under language-specific truss codes.
+
+## Start here
+
+In a Go module, run `overtruss` for registry status and `overtruss map` to explore audit findings, baselines, acceptance examples and package structure in .overtruss/map.html. Run `overtruss audit` for the text inventory. The executable can use its embedded catalog before the repository adopts a registry. Run `overtruss findings go.architecture.declared-import-edges` to see internal package import edges. Run `overtruss manual --out manual.html` for the rules, examples and actual reports. With a vendored Go tool, prefix commands with `go tool`.
+
+In a Cargo workspace, the experimental native executable is `overtruss-rust`. Run `overtruss-rust list` for its implemented checks, then `overtruss-rust check rust.workspace.path-dependencies-are-members` from the workspace root. This check reports local path dependencies outside workspace membership. Use rust.workspace.registry-dependencies-have-version-constraints for unrestricted registry requirements and rust.workspace.git-dependencies-pin-commits for Git dependencies without a full revision pin.
+
+## Read the evidence
+
+A code has the form language.family.rule-name. Retain the complete code when referring to a finding. Inspect the named file, package or dependency and its acceptance example before proposing a fix. A structural signal can be intentional. For example, a widely imported package can be an appropriate owner of a shared contract.
+
+For Go enforcement, adopt truss/registry.yml, configure project-specific controls and use block mode for zero tolerance. Record an allowance with `overtruss freeze CODE` when adopting existing debt. Use `overtruss allowances BASE_SHA HEAD_SHA` to review changes between commits. Reproduce contributed acceptance cases with `just regression TRUSS_CODE`. Run `overtruss check -point ci .` for the entire Go module. To investigate a held change, inspect .overtruss/result.json. Use `overtruss plan` on an audit artifact for remediation groups.
+
+## Extension inputs
+
+Run `overtruss graph --root DIR` to export versioned package and dependency facts for a custom whole-module analysis. See [the extension guide](https://github.com/jrepp/overtruss/blob/main/docs/extensions.md) for the scope and a runnable impact check.
+
+## Repository guide
+
+- [CLI and adoption](https://github.com/jrepp/overtruss/blob/main/docs/dev/trusses.md)
+- [Go acceptance index](https://github.com/jrepp/overtruss/blob/main/go/acceptance.yml)
+- [Native Rust implementation and fixtures](https://github.com/jrepp/overtruss/tree/main/rust)
+- [Contributor instructions and skills](https://github.com/jrepp/overtruss/blob/main/AGENTS.md)

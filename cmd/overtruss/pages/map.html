@@ -1,0 +1,39 @@
+{{define "title"}}{{.Graph.Module}} · OverTruss map{{end}}
+{{define "styles"}}{{template "map.css"}}{{end}}
+{{define "content"}}
+<header><span class="report-kind">OverTruss / Go module map</span><h1>{{.Graph.Module}}</h1>
+<p class="meta">Registry <code>{{.Registry}}</code>{{with .Audit.HeadCommit}} · Commit <code>{{.}}</code>{{end}}{{if .Audit.TreeDirty}} · Includes working-tree changes{{end}}</p>
+<div class="stats"><span><strong>{{.Findings}}</strong> with findings</span><span><strong>{{.Clean}}</strong> clean</span><span><strong>{{.Other}}</strong> review or unmeasured</span></div></header>
+<nav aria-label="Report sections"><a href="#trusses">Trusses ({{len .Rules}})</a><a href="#packages">Packages ({{len .Graph.Packages}})</a><a href="#profile">Audit profile</a></nav>
+<main><section id="trusses"><h2>Trusses</h2>
+<details><summary>Results by family</summary><table><thead><tr><th>Family</th><th>Clean</th><th>With findings</th><th>Review or unmeasured</th></tr></thead><tbody id="familyRows"></tbody></table></details>
+<div class="controls"><label>Find a truss<input id="query" type="search" placeholder="Title, family or code"></label><label>Result<select id="status"><option>All</option><option>Findings</option><option>Clean</option><option>Review required</option><option>Not measured</option></select></label><span id="matches" aria-live="polite"></span></div>
+<div class="rule-columns" aria-hidden="true"><span>Truss</span><span>Result</span><span>Mode</span></div>
+{{range .Rules}}<details class="rule" id="{{.ID}}" data-family="{{.Family}}" data-status="{{.Status}}"><summary class="rule-summary">
+  <span class="rule-name"><strong>{{.Title}}</strong> <code>{{.ID}}</code></span>
+  <span class="result">{{.Status}}{{if .Outcome.RecordedCount}} ({{.Outcome.RecordedCount}} recorded){{end}}{{if .Outcome.NewCount}} ({{.Outcome.NewCount}} new){{end}}{{if .Outcome.ExistingCount}} ({{.Outcome.ExistingCount}}){{end}}</span>
+  <span class="rule-mode">{{.Mode}}</span>
+</summary>
+<article class="rule-detail">
+  <dl class="rule-facts">
+    <dt>Rule</dt><dd>{{.Rule}}</dd>
+    {{with .Fix}}<dt>How to fix</dt><dd>{{.}}</dd>{{end}}
+    <dt>Control</dt><dd><code>{{.Control.Tool}} {{.Control.Check}}{{range .Control.Linters}} {{.}}{{end}}</code></dd>
+    <dt>Enforced at</dt><dd>{{range .Points}}{{.}} {{end}}</dd>
+  </dl>
+{{with .Outcome.Detail}}<p>{{.}}</p>{{end}}{{with .Outcome.CoverageScope}}<p>Coverage profile · {{if .Complete}}Complete{{else}}Partial{{end}} · {{len .Packages}} packages {{.Detail}}</p>{{end}}
+{{if .Outcome.RatchetBaseline}}<p>Baseline <code>{{.Baseline}}</code> · {{with .Outcome.RatchetBaseline.Error}}{{.}}{{else}}{{.Allowed}} allowed · {{len .Growth}} growing keys · {{len .Stale}} stale keys{{end}}</p>{{end}}
+{{range .Growth}}<div>Growth · <code>{{.}}</code></div>{{end}}{{range .Stale}}<div>Stale · <code>{{.}}</code></div>{{end}}
+{{if .Lines}}<details><summary>Measured occurrences ({{len .Lines}})</summary><ul>{{range .Lines}}<li><code>{{.Text}}</code></li>{{end}}</ul></details>{{end}}
+<details class="example" hidden><summary>Built-in acceptance example</summary><div></div></details>
+</article></details>{{end}}</section>
+<section id="packages"><h2>Packages and imports</h2>{{range .Graph.Packages}}{{$dir := .Directory}}<details id="pkg-{{.Directory}}"><summary><strong>{{.Directory}}</strong> {{len .Imports}} direct internal imports</summary><article>
+{{if .Imports}}<p>Imports {{range .Imports}}<a href="#pkg-{{.}}"><code>{{.}}</code></a> {{end}}</p>{{end}}
+{{with index $.Structure .Directory}}<table><caption>Files in the active build</caption><thead><tr><th>File</th><th>Lines</th><th>Uses sibling files</th></tr></thead><tbody>{{range .Files}}<tr><td>{{.Name}}</td><td>{{.Lines}}</td><td>{{range .Uses}}{{.}} {{end}}</td></tr>{{end}}</tbody></table>
+{{if .Components}}<details><summary>Connected declaration groups ({{len .Components}})</summary><ul>{{range .Components}}<li>{{.}}</li>{{end}}</ul></details>{{end}}{{else}}<p>Typed file structure unavailable for this package.</p>{{end}}
+{{range index $.Sites $dir}}<p><a href="#{{.Code}}">{{.Title}}</a> · {{.Count}}</p>{{end}}</article></details>{{end}}</section>
+<section id="profile"><h2>Audit profile</h2><p>Save this run’s JSON for remediation planning or compare it with a previous whole-module audit.</p><div class="controls"><button id="save">Download audit JSON</button><label>Compare with an audit or policy profile<input type="file" id="compare" accept=".json"></label></div><p id="comparison" role="status"></p><ul id="changes"></ul></section></main>
+<script type="application/json" id="audit">{{.Audit}}</script>
+<script type="application/json" id="manual-data">{{.Manual}}</script>
+<script>{{template "map.js"}}</script>
+{{end}}

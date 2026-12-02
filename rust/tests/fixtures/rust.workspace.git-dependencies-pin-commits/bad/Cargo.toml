@@ -1,0 +1,20 @@
+[workspace]
+
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+path = "lib.rs"
+
+[workspace.dependencies]
+upstream = { git = "https://example.invalid/library.git", tag = "v1.0", package = "library" }
+
+[build-dependencies]
+upstream.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+branch_dep = { git = "https://example.invalid/branch.git", branch = "main" }
+default_dep = { git = "https://example.invalid/default.git" }
+short_dep = { git = "https://example.invalid/short.git", rev = "a1b2c3d" }

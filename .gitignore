@@ -1,0 +1,7 @@
+.overtruss/
+/bin/
+
+/site/node_modules/
+/site/.astro/
+/site/dist/
+/target/

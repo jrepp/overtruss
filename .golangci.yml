@@ -1,0 +1,105 @@
+version: "2"
+
+run:
+  timeout: 5m
+  modules-download-mode: readonly
+
+linters:
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - ineffassign
+    - unused
+    - misspell
+    - gosec
+    - gocritic
+    - nilerr
+    - nilnesserr
+    - durationcheck
+    - copyloopvar
+    - fatcontext
+    - reassign
+    - makezero
+    - nosprintfhostport
+    # Source integrity
+    - bidichk
+    - asciicheck
+    - gocheckcompilerdirectives
+    # Layering
+    - depguard
+    # Complexity checks
+    - gocognit
+    - gocyclo
+    - funlen
+  settings:
+    govet:
+      enable-all: true
+      disable:
+        - shadow          # Too noisy — redeclaring err in test helpers is idiomatic Go
+        - fieldalignment  # Struct padding optimization; not a correctness issue
+    staticcheck:
+      checks:
+        - all
+        - -SA1019  # Ignore deprecation warnings
+        - -ST1021  # Comment form on exported types (too strict for re-exports)
+        - -ST1013  # Use http.StatusXxx constants (minor style)
+        - -QF1001  # De Morgan's law rewrites (readability preference)
+        - -QF1011  # Omit type from declaration (readability preference)
+        - -S1039   # Unnecessary fmt.Sprintf (minor style)
+    misspell:
+      locale: US
+    gocognit:
+      min-complexity: 60
+    gocyclo:
+      min-complexity: 30
+    funlen:
+      lines: 135
+      statements: 85
+    # Each depguard list is named after the truss that owns it (truss/registry.yml), so findings attribute themselves.
+    depguard:
+      rules:
+        layered-imports:
+          list-mode: lax
+          files:
+            - "**/go/scan/**"
+            - "**/go/typed/**"
+            - "**/go/reach/**"
+            - "**/go/coverage/**"
+            - "**/coordination/**"
+            - "**/internal/hubfederation/**"
+          deny:
+            - pkg: github.com/jrepp/overtruss/internal/engine
+              desc: "go.architecture.layered-imports: language analyzers must not depend on gate decisions"
+    nolintlint:
+      require-specific: true
+      require-explanation: true
+    gosec:
+      excludes:
+        - G404  # Weak RNG — used only for jitter/backoff, not crypto
+        - G304  # File path variable — controlled internal paths (pidfile, etc.)
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+          - gosec
+          - funlen
+          - gocognit
+          - gocyclo
+      - path: cmd/.*main\.go$
+        linters:
+          - funlen
+          - gocognit
+          - gocyclo
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    gofmt:
+      simplify: true
+    goimports:
+      local-prefixes:
+        - github.com/jrepp/overtruss

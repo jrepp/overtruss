@@ -1,0 +1,35 @@
+{{define "title"}}Code truss manual{{end}}
+{{define "styles"}}{{template "manual.css"}}{{end}}
+{{define "prose"}}{{range $index, $part := parts .}}{{if odd $index}}<code>{{$part}}</code>{{else}}{{$part}}{{end}}{{end}}{{end}}
+{{define "file"}}<figure class="file"><figcaption>{{.Name}}</figcaption><pre><code>{{range .Lines}}<span{{if .Class}} class="{{.Class}}"{{end}}><i>{{.Gutter}}</i>{{.Text}}
+</span>{{end}}</code></pre></figure>{{end}}
+{{define "content"}}
+<div class="page">
+<nav aria-label="Trusses">
+{{range .Families}}<h2>{{.Title}}</h2>
+{{range .Entries}}<a href="#{{.Truss.ID}}"><b>{{.Truss.ID}}</b> {{.Truss.Title}}</a>
+{{end}}{{end}}</nav>
+<main>
+<h1>Code truss manual</h1>
+<p class="lead">{{.Count}} trusses. Each section states the rule, what the gate reports when code breaks it, and example code before and after the fix. The examples are small programs written for this page, not code from a product; each is run through the gate every time the page is generated, so the reports are the gate's own words.</p>
+<p>To see where a rule is broken in a repository, run <code>overtruss findings TRUSS_CODE</code> in it. A <b>block</b> truss fails the gate on any finding. A <b>ratchet</b> truss fails on a finding that is not in its recorded baseline. A <b>review</b> truss is decided by recorded review verdicts. An <b>observe</b> truss is counted and never fails the gate.</p>
+{{range .Families}}{{if .Entries}}<h2 class="family">{{.Title}}</h2>
+{{range .Entries}}<section id="{{.Truss.ID}}">
+<h3><a href="#{{.Truss.ID}}">{{.Truss.ID}}</a> {{.Truss.Title}} <span class="mode {{.Truss.Mode}}">{{.Truss.Mode}}</span></h3>
+<p>{{template "prose" .Truss.Rule}}</p>
+<dl><dt>How to fix</dt><dd>{{template "prose" .Truss.Fix}}</dd><dt>Checked by</dt><dd><code>{{control .Truss}}</code></dd><dt>At the gate</dt><dd>{{template "prose" (decision .Truss)}}</dd></dl>
+{{with .Note}}<p>{{template "prose" .}}</p>{{end}}
+<h4>The gate reports</h4>
+<pre class="report">{{join .Reports "\n"}}</pre>
+{{if .Before}}<div class="sides">
+{{range sides .}}<div><h4>{{.Title}}</h4>
+{{range .Files}}{{template "file" .}}
+{{end}}</div>{{end}}
+</div>{{end}}
+{{if .Regressions}}<h4>Recorded regressions</h4>
+<ul>{{range .Regressions}}<li><code>{{.Name}}</code> &mdash; expected measurement {{.Count}} before the fix and 0 after.</li>{{end}}</ul>
+<p>Replay with <code>just regression {{.Truss.ID}}</code>.</p>{{end}}
+</section>
+{{end}}{{end}}{{end}}</main>
+</div>
+{{end}}

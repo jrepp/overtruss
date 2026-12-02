@@ -1,0 +1,308 @@
+# Truss acceptance matrix: one case per truss in truss/registry.yml. Each
+# case names a negative (code the truss must reject) and a positive (code it
+# must accept), run through the same control the gate runs.
+# `go test ./cmd/overtruss -run TestTrussAcceptance` executes the matrix,
+# one parallel subtest per truss over shared tool runs; TestAcceptanceIndexCoversEveryTruss fails
+# when a truss has no case here.
+#
+# Kinds:
+#   lint         negative and positive are fixture packages under `fixtures`.
+#                Every claim of the truss must report a finding in the
+#                negative package, and the truss must report nothing in the
+#                positive package. One real golangci-lint run covers them all.
+#   scan         negative and positive are directories under `fixtures`,
+#                each scanned as a tree of its own. The truss's counter must
+#                count something in the negative tree and nothing in the
+#                positive one; the gate must hold on the first and pass on the
+#                second, and must pass debt that is already in a baseline.
+#                generate: package-files builds the two trees in a temporary
+#                directory instead: one file past the limit, and one at it.
+#   typed        negative and positive are fixture packages of this module,
+#                type-checked once by the typed worker. The truss's check
+#                must report in the negative package and not in the positive.
+#   review       negative and positive are recorded review verdicts; the
+#                review worker must hold on the first and pass on the second.
+#   coverage     negative and positive are coverage profiles; the coverage
+#                worker must count a shortfall in the first and none in the
+#                second.
+#   unvalidated  the truss is planned: it has no control to accept or
+#                reject anything. reason says what is missing.
+
+schema: truss-acceptance/v1
+language: go
+fixtures: go/testdata/acceptance
+
+cases:
+  - truss: go.architecture.layered-imports
+    kind: lint
+    negative: go.architecture.layered-imports/bad
+    positive: go.architecture.layered-imports/good
+  - truss: go.architecture.declared-import-edges
+    kind: scan
+    negative: go.architecture.declared-import-edges/bad
+    positive: go.architecture.declared-import-edges/good
+  - truss: go.architecture.package-file-limit
+    kind: scan
+    generate: package-files
+  - truss: go.architecture.typed-store-access
+    kind: scan
+    negative: go.architecture.typed-store-access/bad
+    positive: go.architecture.typed-store-access/good
+  - truss: go.architecture.owned-api-types
+    kind: typed
+    negative: go.architecture.owned-api-types/bad
+    positive: go.architecture.owned-api-types/good
+  - truss: go.types.named-data-shapes
+    kind: typed
+    negative: go.types.named-data-shapes/bad
+    positive: go.types.named-data-shapes/good
+  - truss: go.types.named-identifiers
+    kind: typed
+    negative: go.types.named-identifiers/bad
+    positive: go.types.named-identifiers/good
+  - truss: go.types.named-map-keys
+    kind: typed
+    negative: go.types.named-map-keys/bad
+    positive: go.types.named-map-keys/good
+  - truss: go.types.generic-round-trips
+    kind: typed
+    negative: go.types.generic-round-trips/bad
+    positive: go.types.generic-round-trips/good
+  - truss: go.architecture.package-cohesion
+    kind: typed
+    negative: go.architecture.package-cohesion/bad
+    positive: go.architecture.package-cohesion/good
+  - truss: go.architecture.type-size-limits
+    kind: typed
+    negative: go.architecture.type-size-limits/bad
+    positive: go.architecture.type-size-limits/good
+  - truss: go.architecture.file-size-limit
+    kind: typed
+    negative: go.architecture.file-size-limit/bad
+    positive: go.architecture.file-size-limit/good
+  - truss: go.architecture.no-reexports
+    kind: typed
+    negative: go.architecture.no-reexports/bad
+    positive: go.architecture.no-reexports/good
+  - truss: go.architecture.package-contracts
+    kind: typed
+    negative: go.architecture.package-contracts/bad
+    positive: go.architecture.package-contracts/good
+  - truss: go.context.roots-at-entrypoints
+    regressions:
+      - name: swapped-forwarding-arguments
+        count: 1
+    kind: typed
+    negative: go.context.roots-at-entrypoints/bad
+    positive: go.context.roots-at-entrypoints/good
+  - truss: go.context.propagate-caller-context
+    kind: lint
+    negative: go.context.propagate-caller-context/bad
+    positive: go.context.propagate-caller-context/good
+  - truss: go.context.requests-carry-context
+    kind: lint
+    negative: go.context.requests-carry-context/bad
+    positive: go.context.requests-carry-context/good
+  - truss: go.context.pass-context-as-argument
+    kind: lint
+    negative: go.context.pass-context-as-argument/bad
+    positive: go.context.pass-context-as-argument/good
+  - truss: go.context.no-context-growth-in-loops
+    kind: lint
+    negative: go.context.no-context-growth-in-loops/bad
+    positive: go.context.no-context-growth-in-loops/good
+  - truss: go.errors.wrap-at-boundaries
+    kind: typed
+    negative: go.errors.wrap-at-boundaries/bad
+    positive: go.errors.wrap-at-boundaries/good
+  - truss: go.errors.check-returned-errors
+    kind: lint
+    negative: go.errors.check-returned-errors/bad
+    positive: go.errors.check-returned-errors/good
+  - truss: go.errors.no-panic-control-flow
+    kind: scan
+    negative: go.errors.no-panic-control-flow/bad
+    positive: go.errors.no-panic-control-flow/good
+  - truss: go.errors.preserve-error-identity
+    kind: lint
+    negative: go.errors.preserve-error-identity/bad
+    positive: go.errors.preserve-error-identity/good
+  - truss: go.errors.no-swallowed-errors
+    kind: lint
+    negative: go.errors.no-swallowed-errors/bad
+    positive: go.errors.no-swallowed-errors/good
+  - truss: go.errors.consistent-error-returns
+    kind: lint
+    negative: go.errors.consistent-error-returns/bad
+    positive: go.errors.consistent-error-returns/good
+  - truss: go.concurrency.owned-goroutines
+    kind: scan
+    negative: go.concurrency.owned-goroutines/bad
+    positive: go.concurrency.owned-goroutines/good
+  - truss: go.lifecycle.exit-only-from-main
+    kind: scan
+    negative: go.lifecycle.exit-only-from-main/bad
+    positive: go.lifecycle.exit-only-from-main/good
+  - truss: go.state.no-mutable-package-globals
+    kind: lint
+    negative: go.state.no-mutable-package-globals/bad
+    positive: go.state.no-mutable-package-globals/good
+  - truss: go.concurrency.no-redundant-loop-copies
+    kind: lint
+    negative: go.concurrency.no-redundant-loop-copies/bad
+    positive: go.concurrency.no-redundant-loop-copies/good
+  - truss: go.state.no-foreign-variable-reassignment
+    kind: lint
+    negative: go.state.no-foreign-variable-reassignment/bad
+    positive: go.state.no-foreign-variable-reassignment/good
+  - truss: go.determinism.injected-clock
+    kind: typed
+    negative: go.determinism.injected-clock/bad
+    positive: go.determinism.injected-clock/good
+  - truss: go.configuration.read-at-entrypoints
+    kind: typed
+    negative: go.configuration.read-at-entrypoints/bad
+    positive: go.configuration.read-at-entrypoints/good
+  - truss: go.testing.cover-exported-api
+    kind: typed
+    negative: go.testing.cover-exported-api/bad
+    positive: go.testing.cover-exported-api/good
+  - truss: go.testing.package-coverage-target
+    kind: coverage
+    negative: go.testing.package-coverage-target/low.out
+    positive: go.testing.package-coverage-target/met.out
+  - truss: go.correctness.vet-diagnostics
+    kind: lint
+    negative: go.correctness.vet-diagnostics/bad
+    positive: go.correctness.vet-diagnostics/good
+  - truss: go.security.justified-exclusions
+    kind: lint
+    negative: go.security.justified-exclusions/bad
+    positive: go.security.justified-exclusions/good
+  - truss: go.resources.close-on-all-paths
+    kind: lint
+    negative: go.resources.close-on-all-paths/bad
+    positive: go.resources.close-on-all-paths/good
+  - truss: go.security.unambiguous-source-text
+    kind: lint
+    negative: go.security.unambiguous-source-text/bad
+    positive: go.security.unambiguous-source-text/good
+  - truss: go.output.use-assigned-streams
+    kind: scan
+    negative: go.output.use-assigned-streams/bad
+    positive: go.output.use-assigned-streams/good
+  - truss: go.complexity.function-budgets
+    kind: lint
+    negative: go.complexity.function-budgets/bad
+    positive: go.complexity.function-budgets/good
+  - truss: go.readability.explicit-long-function-returns
+    kind: lint
+    negative: go.readability.explicit-long-function-returns/bad
+    positive: go.readability.explicit-long-function-returns/good
+  - truss: go.maintenance.resolve-debt-markers
+    kind: lint
+    negative: go.maintenance.resolve-debt-markers/bad
+    positive: go.maintenance.resolve-debt-markers/good
+  - truss: go.correctness.staticcheck-diagnostics
+    kind: lint
+    negative: go.correctness.staticcheck-diagnostics/bad
+    positive: go.correctness.staticcheck-diagnostics/good
+  - truss: go.correctness.duration-arithmetic
+    kind: lint
+    negative: go.correctness.duration-arithmetic/bad
+    positive: go.correctness.duration-arithmetic/good
+  - truss: go.correctness.compiles
+    kind: lint
+    negative: go.correctness.compiles/bad
+    positive: go.correctness.compiles/good
+  - truss: go.correctness.safe-slice-and-address-construction
+    kind: lint
+    negative: go.correctness.safe-slice-and-address-construction/bad
+    positive: go.correctness.safe-slice-and-address-construction/good
+  - truss: go.correctness.exhaustive-switches
+    kind: lint
+    negative: go.correctness.exhaustive-switches/bad
+    positive: go.correctness.exhaustive-switches/good
+  - truss: go.types.checked-type-assertions
+    kind: lint
+    negative: go.types.checked-type-assertions/bad
+    positive: go.types.checked-type-assertions/good
+  - truss: go.governance.record-suppressions
+    kind: scan
+    negative: go.governance.record-suppressions/bad
+    positive: go.governance.record-suppressions/good
+    regressions:
+      - name: gosec-disable-directive
+        count: 1
+  - truss: go.governance.explain-suppressions
+    kind: lint
+    negative: go.governance.explain-suppressions/bad
+    positive: go.governance.explain-suppressions/good
+  - truss: go.reachability.unused-declarations
+    kind: lint
+    negative: go.reachability.unused-declarations/bad
+    positive: go.reachability.unused-declarations/good
+  - truss: go.correctness.no-wasted-assignments
+    kind: lint
+    negative: go.correctness.no-wasted-assignments/bad
+    positive: go.correctness.no-wasted-assignments/good
+  - truss: go.maintenance.no-duplicate-code
+    kind: lint
+    negative: go.maintenance.no-duplicate-code/bad
+    positive: go.maintenance.no-duplicate-code/good
+  - truss: go.documentation.comment-quality
+    kind: lint
+    negative: go.documentation.comment-quality/bad
+    positive: go.documentation.comment-quality/good
+  - truss: go.documentation.spelling
+    kind: lint
+    negative: go.documentation.spelling/bad
+    positive: go.documentation.spelling/good
+  - truss: go.readability.name-repeated-literals
+    kind: lint
+    negative: go.readability.name-repeated-literals/bad
+    positive: go.readability.name-repeated-literals/good
+  - truss: go.style.avoid-needless-conversions
+    kind: lint
+    negative: go.style.avoid-needless-conversions/bad
+    positive: go.style.avoid-needless-conversions/good
+  - truss: go.testing.test-conventions
+    kind: lint
+    negative: go.testing.test-conventions/bad
+    positive: go.testing.test-conventions/good
+  - truss: go.style.idiomatic-code
+    kind: lint
+    negative: go.style.idiomatic-code/bad
+    positive: go.style.idiomatic-code/good
+  - truss: go.style.consistent-loop-expressions
+    kind: lint
+    negative: go.style.consistent-loop-expressions/bad
+    positive: go.style.consistent-loop-expressions/good
+  - truss: go.reachability.unused-parameters-and-results
+    kind: lint
+    negative: go.reachability.unused-parameters-and-results/bad
+    positive: go.reachability.unused-parameters-and-results/good
+  - truss: go.reachability.unreachable-code
+    kind: typed
+    negative: go.reachability.unreachable-code/bad
+    positive: go.reachability.unreachable-code/good
+  - truss: go.testing.table-driven-cases
+    kind: scan
+    negative: go.testing.table-driven-cases/bad
+    positive: go.testing.table-driven-cases/good
+  - truss: go.documentation.declaration-comments
+    kind: scan
+    negative: go.documentation.declaration-comments/bad
+    positive: go.documentation.declaration-comments/good
+  - truss: go.review.generation-residue
+    kind: review
+    negative: go.review.generation-residue/blocking.json
+    positive: go.review.generation-residue/unlocked.json
+  - truss: go.review.shared-design-patterns
+    kind: review
+    negative: go.review.shared-design-patterns/blocking.json
+    positive: go.review.shared-design-patterns/unlocked.json
+  - truss: go.types.named-domain-values
+    kind: typed
+    negative: go.types.named-domain-values/bad
+    positive: go.types.named-domain-values/good

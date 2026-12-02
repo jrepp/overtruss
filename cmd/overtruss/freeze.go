@@ -1,0 +1,152 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/jrepp/overtruss/internal/engine"
+)
+
+// freezeCmd records ratchet baselines: the freeze step of remediation. It
+// counts each named truss over the whole module with the truss's own
+// control and writes the counts down, so what is frozen is exactly what the
+// gate later compares. It prints the registry diff that promotes an observe
+// truss and does not edit the registry: a mode change is a reviewed diff.
+func freezeCmdWithConfig(ctx context.Context, args []string, config processConfig) int {
+	fs := flag.NewFlagSet("freeze", flag.ContinueOnError)
+	var rf runFlags
+	rf.register(fs, "", config)
+	growReason := fs.String("grow-reason", "", "why recorded debt may grow, and who decided it; written into the baseline for review (required when a count would rise)")
+	if err := fs.Parse(args); err != nil {
+		return exitCommandError
+	}
+	if fs.NArg() == 0 {
+		return fail(errors.New("freeze needs at least one truss code: overtruss freeze TRUSS_CODE"))
+	}
+	src, err := rf.loadRegistry()
+	if err != nil {
+		return fail(err)
+	}
+	if src.builtin {
+		return fail(errNeedsOwnRegistry("freeze"))
+	}
+	reg := src.reg
+	codes := make([]engine.Code, 0, fs.NArg())
+	for _, arg := range fs.Args() {
+		code := canonicalCode(reg, arg)
+		p := trussByID(reg, code)
+		if p.ID == "" {
+			return fail(fmt.Errorf("freeze: unknown truss code %q", arg))
+		}
+		if p.Mode == engine.ModeBlock || p.Mode == engine.ModeReview {
+			return fail(fmt.Errorf("freeze %s: mode %s has no baseline; freeze supports observe and ratchet trusses", code, p.Mode))
+		}
+		if !slices.Contains(codes, code) {
+			codes = append(codes, code)
+		}
+	}
+	head, _, err := headState(gitIn(ctx, rf.root))
+	if err != nil {
+		return fail(err)
+	}
+	b := rf.bindings(ctx, reg)
+	tallies, err := b.wholeTallies(ctx, codes)
+	if err != nil {
+		return fail(err)
+	}
+	for _, id := range codes {
+		if trussByID(reg, id).Control.Tool == engine.ToolCoverage {
+			if err := requireCompleteProfile(b.coverageEvidence(ctx, tallies[id].coveragePackages)); err != nil {
+				return fail(err)
+			}
+		}
+	}
+	credit, err := splitCredit(rf.root, reg, codes, tallies)
+	if err != nil {
+		return fail(err)
+	}
+	notes := make(map[engine.Code][]string, fs.NArg())
+	var refused []string
+	for _, id := range codes {
+		p := trussByID(reg, id)
+		var paid map[string]int
+		if isPackageFilesControl(p) {
+			paid = credit
+		}
+		grown, kept, err := baselineGrowth(rf.root, p, tallies[id], paid)
+		if err != nil {
+			return fail(err)
+		}
+		notes[id] = kept
+		switch {
+		case len(grown) == 0:
+		case strings.TrimSpace(*growReason) == "":
+			refusal := fmt.Sprintf("%s would grow at %d keys: %s", id, len(grown), summarizeKeys(grown))
+			if isPackageFilesControl(p) && credit == nil {
+				refusal += " (for a custom package-files ratchet, freeze it with the custom large-file ratchet when the new files split a recorded large file)"
+			}
+			refused = append(refused, refusal)
+		default:
+			notes[id] = append(notes[id], grownNote(head, *growReason, grown))
+		}
+	}
+	if len(refused) > 0 {
+		return fail(fmt.Errorf("freeze records debt that may only shrink; nothing was written:\n  %s\n"+
+			"Change the code so the count does not rise (each truss's fix says how). If the owner decided to take the debt, "+
+			"rerun with --grow-reason \"<why, and who decided>\"; the reason is written into the baseline for review",
+			strings.Join(refused, "\n  ")))
+	}
+	for _, id := range codes {
+		file, err := writeBaseline(rf.root, trussByID(reg, id), tallies[id], head, notes[id])
+		if err != nil {
+			return fail(err)
+		}
+		fmt.Printf("overtruss: froze %s at %d → %s\n", id, tallies[id].total(), file)
+		if trussByID(reg, id).Mode == engine.ModeObserve {
+			fmt.Printf("  next: in %s set %s to `mode: ratchet` with `baseline: %s`\n", registryDefault, id, file)
+		}
+	}
+	return 0
+}
+
+// writeBaseline writes one truss's counts as its baseline under root and
+// returns the root-relative path.
+func writeBaseline(root string, p *engine.Truss, t tally, head string, notes []string) (string, error) {
+	file := baselinePath(p)
+	header := fmt.Sprintf("%s: %s\n%s\nRecorded at %.12s by `overtruss freeze %s`. This list may only shrink.\nFormat: <count> <key> or quoted <count> <Go double-quoted key>",
+		p.ID, p.Title, p.Rule, head, p.ID)
+	if len(notes) > 0 {
+		header += "\n" + strings.Join(notes, "\n")
+	}
+	abs := filepath.Join(root, filepath.FromSlash(file))
+	if err := os.MkdirAll(filepath.Dir(abs), privateDirMode); err != nil {
+		return "", fmt.Errorf("freeze %s: %w", p.ID, err)
+	}
+	if err := os.WriteFile(abs, []byte(engine.FormatBaseline(header, engine.BaselineOf(t.counts))), privateFileMode); err != nil {
+		return "", fmt.Errorf("freeze %s: %w", p.ID, err)
+	}
+	return file, nil
+}
+
+func requireCompleteProfile(evidence engine.CoverageScope) error {
+	var reason string
+	switch {
+	case len(evidence.Missing) > 0:
+		reason = "missing active packages: " + strings.Join(evidence.Missing, ", ")
+	case len(evidence.OutsideModule) > 0:
+		reason = "profile includes packages outside the module: " + strings.Join(evidence.OutsideModule, ", ")
+	case evidence.Detail != "":
+		reason = evidence.Detail
+	case !evidence.Complete:
+		reason = "profile does not cover every active package with executable statements"
+	default:
+		return nil
+	}
+	return fmt.Errorf("coverage baseline requires a complete module profile: %s", reason)
+}

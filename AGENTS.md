@@ -1,0 +1,9 @@
+# OverTruss contributors
+
+Read [llms.txt](truss/llms.txt) for the current CLI contract. Use a truss code as the join key between a language implementation, its acceptance case, findings, and baselines. Use defined types for domain values such as truss codes, modes and phases. Decode or format text at system boundaries. Record each corrected checker regression with a named failing and passing fixture pair and its expected measurement. Follow the [regression guide](docs/dev/trusses.md#recording-a-regression) and replay it with `just regression TRUSS_CODE`. A Go implementation belongs under go and a Cargo-native implementation under rust.
+
+- For a new check or a changed rule, use [truss-author](.agents/skills/truss-author/SKILL.md).
+- For a finding, failed gate or stale baseline, use [truss-investigate](.agents/skills/truss-investigate/SKILL.md).
+- For installing OverTruss in another repository, use [truss-adopt](.agents/skills/truss-adopt/SKILL.md).
+
+Run `just ci` for the parallel verification lanes. Run `just truss-manual` after changing Go rules or their examples. The Astro site and both CLIs use truss/llms.txt directly. Update that file when bootstrap behavior changes. Follow `uvx docuchango bootstrap --guide agent` for engineering documents and validate them with `uvx docuchango validate`.

@@ -1,0 +1,1 @@
+rust.workspace.path-dependencies-are-members app -> library (path dependency outside workspace membership)

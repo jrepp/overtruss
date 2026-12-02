@@ -1,0 +1,61 @@
+---
+import "@fontsource/barlow-condensed/latin-600.css";
+import "@fontsource/dm-sans/latin-400.css";
+import "@fontsource/dm-sans/latin-600.css";
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const repo = "https://github.com/jrepp/overtruss";
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Structural checks for Go modules and Rust workspaces. Explore the truss manual, worked examples, and agent bootstrap guide." />
+    <title>OverTruss · Structural code checks</title>
+  </head>
+  <body>
+    <header><a class="brand" href={base + "/"}>OverTruss</a><nav aria-label="Project"><a href={base + "/manual.html"}>Manual</a><a href={repo}>GitHub</a></nav></header>
+    <main>
+      <section class="intro">
+        <h1>Find the load-bearing<br />parts of your code.</h1>
+        <p>Trace the boundaries between packages, inspect the evidence behind a finding, and check a codebase against its own structural rules.</p>
+        <div class="span" aria-hidden="true"></div>
+      </section>
+      <section aria-labelledby="checks">
+        <h2 id="checks">Run a structural check</h2>
+        <article>
+          <div><h3>Go</h3><p>Explore findings, baselines and package dependencies in an offline report.</p></div>
+          <div><code>overtruss map</code><a href={base + "/manual.html#go.architecture.declared-import-edges"}>Read the worked example</a></div>
+        </article>
+        <article>
+          <div><h3>Rust</h3><p>Check Cargo path dependency membership, registry version constraints, and Git commit pins.</p></div>
+          <div><code>overtruss-rust check rust.workspace.path-dependencies-are-members</code><a href={repo + "/tree/main/rust"}>Native checker and fixtures</a></div>
+        </article>
+      </section>
+    </main>
+    <footer><a href={base + "/llms.txt"}>Agent bootstrap · llms.txt</a><a href={repo + "/blob/main/LICENSE"}>MIT license</a></footer>
+  </body>
+</html>
+<style>
+  :global(*) { box-sizing: border-box; }
+  :global(body) { margin: 0 auto; max-width: 78rem; padding: 0 clamp(1.3rem,5vw,5rem); font: 1rem/1.55 "DM Sans",sans-serif; color:#152e3c; background:#f4f8fa; }
+  header, footer, nav { display:flex; align-items:center; justify-content:space-between; gap:1.5rem; }
+  header { padding:1.3rem 0; border-bottom:2px solid; }
+  a { color:inherit; text-underline-offset:.24em; }
+  a:hover { color:#a03918; }
+  a:focus-visible { outline:3px solid #b84622; outline-offset:4px; }
+  .brand, h1, h2, h3 { font-family:"Barlow Condensed",sans-serif; font-weight:600; }
+  .brand { font-size:2rem; line-height:1; text-decoration:none; }
+  nav { font-weight:600; }
+  .intro { padding-top:clamp(2.5rem,7vw,6rem); }
+  h1 { font-size:clamp(3.6rem,8.6vw,8rem); letter-spacing:-.035em; line-height:.91; margin:0; }
+  .intro p { max-width:40rem; font-size:1.22rem; margin:1.6rem 0 2.4rem; }
+  .span { height:clamp(2.5rem,6vw,4.8rem); color:#337080; border-block:3px solid; background-image:linear-gradient(40deg,transparent 48.5%,currentColor 49%,currentColor 51%,transparent 51.5%),linear-gradient(-40deg,transparent 48.5%,currentColor 49%,currentColor 51%,transparent 51.5%); background-size:clamp(6rem,14vw,11.4rem) 100%; }
+  h2 { font-size:2.5rem; margin:2.4rem 0 .75rem; }
+  article { display:grid; grid-template-columns:1fr 1fr; gap:2rem; padding:1.5rem 0; border-top:1px solid #a4b5bc; }
+  h3 { margin:0; font-size:1.8rem; }
+  article p { margin:.25rem 0 0; max-width:32rem; }
+  code { display:block; overflow-wrap:anywhere; background:#e3edf0; padding:.7rem 1rem; margin-bottom:.45rem; font-size:.91rem; }
+  footer { margin-top:2.7rem; padding:1.4rem 0 2.5rem; border-top:2px solid; flex-wrap:wrap; }
+  @media(max-width:42rem) { article { grid-template-columns:1fr; gap:.75rem; } header { gap:1rem; } }
+</style>

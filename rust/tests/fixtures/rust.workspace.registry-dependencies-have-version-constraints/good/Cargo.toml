@@ -1,0 +1,15 @@
+[workspace]
+
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+path = "lib.rs"
+
+[workspace.dependencies]
+upstream = { version = "1.*", package = "library" }
+
+[build-dependencies]
+upstream.workspace = true
