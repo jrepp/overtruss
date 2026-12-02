@@ -15,6 +15,10 @@ preview version root:
     overtruss check --strict --point ci {{root}}
     overtruss map --root {{root}}
 
+# Validate a version against the Go module conventions.
+version-check version:
+    go run ./cmd/versioncheck {{version}}
+
 # Install the experimental Rust CLI into the same directory.
 install-rust:
     cargo install --locked --path rust --root "$HOME/.local"

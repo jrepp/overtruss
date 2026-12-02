@@ -61,6 +61,13 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
 
+      - name: Validate version
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          latest=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          go run ./cmd/versioncheck "$TAG" "$latest"
+
       - name: Tag
         env:
           TAG: ${{ steps.tag.outputs.tag }}
