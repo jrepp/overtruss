@@ -5,6 +5,8 @@
 1 suppression-v3:nolint:gosec:internal%2Ftestgit%2Ftestgit.go#func:Command:bd83e8a686ac62d0
 1 suppression-v3:nolint:gosec:internal%2Ftestguard%2Fenviron.go#func:pinToolchain:587621bbd776b968
 1 suppression-v3:nosec:G204:cmd%2Fovertruss%2Finfer.go#func:gitIn:6ce97a5592a4caef
+1 suppression-v3:nosec:G204:cmd%2Fovertruss%2Fmap_preview.go#func:generateMapCoverage:655d7ca175a3296a
 1 suppression-v3:nosec:G204:cmd%2Fovertruss%2Fworkers.go#func:lintIssues:2277d9d1ea92ea1c
 1 suppression-v3:nosec:G204:cmd%2Fovertruss%2Fworkers.go#method:bindings.coverageEvidenceForTargets:1f915fa1183daae6
 1 suppression-v3:nosec:G204:go%2Ftyped%2Fload.go#func:goList:1f915fa1183daae6
+1 suppression-v3:nosec:G204:internal%2Ftestworkspace%2Ftestworkspace.go#method:Workspace.Go:2a3d9b1f005800d0

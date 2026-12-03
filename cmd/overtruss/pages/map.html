@@ -10,6 +10,7 @@
 <nav aria-label="Report sections"><a href="#overview">Overview</a><a href="#families">Families</a><a href="#heatmap">Heatmap</a><a href="#trusses">Trusses ({{len .Rules}})</a><a href="#packages">Packages ({{len .Graph.Packages}})</a><a href="#profile">Audit profile</a></nav>
 <main>{{if or .NotRun .Excluded}}<section id="measurement-gaps"><h2>Measurement gaps</h2>
 <p>These checks have no result. Resolve the cause and rerun <code>overtruss map</code>; <code>overtruss audit</code> lists the same gaps in text.</p>
+{{if .Previews}}<p>Some gaps have uncurated previews below. They are observations, not approved policy or audit results.</p>{{end}}
 {{if .NotRun}}<h3>Checks that did not run</h3><p>For Go dependency or compilation errors, run <code>go list -deps ./...</code> from the module root and check dependency access and <code>go env GOPROXY GOPRIVATE GONOPROXY</code>.</p>{{range .NotRun}}<p>{{.Detail}}<br>{{range .IDs}}<a href="#{{.}}"><code>{{.}}</code></a> {{end}}</p>{{end}}{{end}}
 {{if .Excluded}}<h3>Checks excluded from this audit</h3>{{range .Excluded}}<p>{{.Detail}}<br>{{range .IDs}}<a href="#{{.}}"><code>{{.}}</code></a> {{end}}</p>{{end}}{{end}}</section>{{end}}
 <section id="overview" class="module-overview" aria-labelledby="scope-title">
@@ -29,6 +30,7 @@
 <figure id="families" class="family-chart"><figcaption>Rule families · clean share of measured checks</figcaption><svg id="family-radar" viewBox="-155 -155 310 310" aria-label="Clean checks by family"></svg><p class="meta">Outer ring = 100% clean.</p></figure></section>
 <details class="family-table"><summary>Results by family</summary><table><thead><tr><th>Family</th><th>Clean</th><th>With findings</th><th>Review or unmeasured</th></tr></thead><tbody id="familyRows"></tbody></table></details>
 <section id="heatmap"><h2>Heatmap</h2>
+{{with .CoverageSource}}<p>{{.}}</p>{{end}}
 <div class="controls"><label>Zoom level<select id="heat-zoom"><option value="directory">Directory</option><option value="package" selected>Package</option><option value="file">File</option></select></label><label>Shade by<select id="heat-lens"><option value="findings">Reported occurrences</option><option value="coverage">Package statement coverage</option></select></label></div>
 <nav id="heat-breadcrumb" aria-label="Heatmap scope" hidden></nav>
 <p class="meta" id="heat-key"></p><div id="heat-legend" aria-hidden="true"></div><svg id="file-tiles" viewBox="0 0 800 320" aria-label="Active build files sized by physical lines"></svg><p id="tile-info" aria-live="polite"></p></section>
@@ -38,7 +40,7 @@
 <div class="rule-columns" aria-hidden="true"><span>Truss</span><span>Result</span><span>Mode</span></div>
 {{range .Rules}}<details class="rule" id="{{.ID}}" data-family="{{.Family}}" data-status="{{.Status}}"><summary class="rule-summary">
   <span class="rule-name"><strong>{{.Title}}</strong> <code>{{.ID}}</code></span>
-  <span class="result">{{.Status}}{{if .Outcome.RecordedCount}} ({{.Outcome.RecordedCount}} recorded){{end}}{{if .Outcome.NewCount}} ({{.Outcome.NewCount}} new){{end}}{{if .Outcome.ExistingCount}} ({{.Outcome.ExistingCount}}){{end}}</span>
+  <span class="result">{{.Status}}{{if .Preview}} · uncurated preview{{end}}{{if .Outcome.RecordedCount}} ({{.Outcome.RecordedCount}} recorded){{end}}{{if .Outcome.NewCount}} ({{.Outcome.NewCount}} new){{end}}{{if .Outcome.ExistingCount}} ({{.Outcome.ExistingCount}}){{end}}</span>
   <span class="rule-mode">{{.Mode}}</span>
 </summary>
 <article class="rule-detail">
@@ -49,6 +51,7 @@
     <dt>Enforced at</dt><dd>{{range .Points}}{{.}} {{end}}</dd>
   </dl>
 {{with .Outcome.Detail}}<p>{{.}}</p>{{end}}{{with .Outcome.CoverageScope}}<p>Coverage profile · {{if .Complete}}Complete{{else}}Partial{{end}} · {{len .Packages}} packages {{.Detail}}</p>{{end}}
+{{with .Preview}}<p><strong>{{.Label}} · {{.Count}} observed</strong> — {{.Detail}}</p>{{if .Lines}}<details><summary>Observed occurrences ({{len .Lines}})</summary><ul>{{range .Lines}}<li><code>{{.Text}}</code></li>{{end}}</ul></details>{{end}}{{end}}
 {{if .Outcome.RatchetBaseline}}<p>Baseline <code>{{.Baseline}}</code> · {{with .Outcome.RatchetBaseline.Error}}{{.}}{{else}}{{.Allowed}} allowed · {{len .Growth}} growing keys · {{len .Stale}} stale keys{{end}}</p>{{end}}
 {{range .Growth}}<div>Growth · <code>{{.}}</code></div>{{end}}{{range .Stale}}<div>Stale · <code>{{.}}</code></div>{{end}}
 {{if .Lines}}<details><summary>Measured occurrences ({{len .Lines}})</summary><ul>{{range .Lines}}<li data-source="{{.Path}}"><code>{{.Text}}</code></li>{{end}}</ul></details>{{end}}

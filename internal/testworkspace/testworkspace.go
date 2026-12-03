@@ -21,29 +21,22 @@ import (
 // Workspace is one synthetic Go module held in an afero in-memory filesystem.
 // Construct one with New.
 type Workspace struct {
-	fs        afero.Fs
-	module    string
-	goVersion string
+	fs afero.Fs
 }
 
 // New returns an empty in-memory Go module. goVersion is written into the
 // generated go.mod (for example "1.27"); it should not exceed the local
 // toolchain, or the go command will try to download a newer one.
-func New(module, goVersion string) *Workspace {
-	w := &Workspace{fs: afero.NewMemMapFs(), module: module, goVersion: goVersion}
-	if err := afero.WriteFile(w.fs, "/go.mod",
-		[]byte(fmt.Sprintf("module %s\n\ngo %s\n", module, goVersion)), 0o644); err != nil {
-		panic(err) // a memory filesystem never fails a root write
-	}
+func New(t *testing.T, module, goVersion string) *Workspace {
+	t.Helper()
+	w := &Workspace{fs: afero.NewMemMapFs()}
+	w.WriteFile(t, "go.mod", fmt.Sprintf("module %s\n\ngo %s\n", module, goVersion))
 	return w
 }
 
 // Fs exposes the in-memory filesystem. Code under test operates on it through
 // its own afero.Fs seam.
 func (w *Workspace) Fs() afero.Fs { return w.fs }
-
-// Module returns the module path declared in go.mod.
-func (w *Workspace) Module() string { return w.module }
 
 // WriteFile writes one file at a root-relative slash path, creating parent
 // directories. It fails the test if the write fails.
@@ -87,6 +80,7 @@ func (w *Workspace) Materialize(t *testing.T) string {
 // combined output when the command exits non-zero.
 func (w *Workspace) Go(t *testing.T, dir string, args ...string) string {
 	t.Helper()
+	// #nosec G204 -- arguments come from tests invoking the Go tool on temporary fixtures.
 	cmd := exec.Command("go", args...)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
@@ -130,9 +124,9 @@ func materialize(src afero.Fs, dir string) error {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
 		dst := filepath.Join(dir, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 			return err
 		}
-		return os.WriteFile(dst, data, 0o644)
+		return os.WriteFile(dst, data, 0o600)
 	})
 }

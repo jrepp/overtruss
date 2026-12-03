@@ -10,7 +10,7 @@ import (
 // package in memory and proves the materialized module builds, vets, and
 // tests cleanly.
 func TestMergePackageCompiles(t *testing.T) {
-	w := testworkspace.New("example.com/demo", "1.27")
+	w := testworkspace.New(t, "example.com/demo", "1.27")
 	w.WriteFile(t, "pkg/util/util.go", `package util
 
 // U returns five.

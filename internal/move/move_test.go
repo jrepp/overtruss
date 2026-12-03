@@ -8,7 +8,7 @@ import (
 )
 
 func TestMovePackageRewritesImports(t *testing.T) {
-	w := testworkspace.New("example.com/demo", "1.27")
+	w := testworkspace.New(t, "example.com/demo", "1.27")
 	w.WriteFile(t, "pkg/a/a.go", "package a\n\n// A returns one.\nfunc A() int { return 1 }\n")
 	w.WriteFile(t, "pkg/a/sub/s.go", "package sub\n\n// S returns two.\nfunc S() int { return 2 }\n")
 	w.WriteFile(t, "cmd/main/main.go", `package main
@@ -35,7 +35,6 @@ func main() { _, _ = a.A(), sub.S() }
 		t.Fatalf("rewritten %d files, want 1: %v", len(res.Rewritten), res.Rewritten)
 	}
 
-	// Files landed at the destination and the source is empty.
 	if got := w.ReadFile(t, "internal/a/a.go"); !strings.Contains(got, "func A() int") {
 		t.Fatalf("a.go not moved to internal/a:\n%s", got)
 	}
@@ -43,7 +42,6 @@ func main() { _, _ = a.A(), sub.S() }
 		t.Fatalf("sub/s.go not moved to internal/a/sub:\n%s", got)
 	}
 
-	// The importer's paths were rewritten; the package clause was not.
 	main := w.ReadFile(t, "cmd/main/main.go")
 	if !strings.Contains(main, `"example.com/demo/internal/a"`) ||
 		!strings.Contains(main, `"example.com/demo/internal/a/sub"`) {
@@ -57,7 +55,7 @@ func main() { _, _ = a.A(), sub.S() }
 // TestMovePackageIsIdempotent replays a completed move and asserts the second
 // run changes nothing.
 func TestMovePackageIsIdempotent(t *testing.T) {
-	w := testworkspace.New("example.com/demo", "1.27")
+	w := testworkspace.New(t, "example.com/demo", "1.27")
 	w.WriteFile(t, "pkg/a/a.go", "package a\n\nfunc A() int { return 1 }\n")
 	w.WriteFile(t, "cmd/main/main.go", "package main\n\nimport \"example.com/demo/pkg/a\"\n\nfunc main() { _ = a.A() }\n")
 
@@ -74,7 +72,7 @@ func TestMovePackageIsIdempotent(t *testing.T) {
 }
 
 func TestMovePackageRefusesBadTargets(t *testing.T) {
-	w := testworkspace.New("example.com/demo", "1.27")
+	w := testworkspace.New(t, "example.com/demo", "1.27")
 	w.WriteFile(t, "pkg/a/a.go", "package a\n")
 	w.WriteFile(t, "internal/b/b.go", "package b\n")
 
