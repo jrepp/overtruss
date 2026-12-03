@@ -8,7 +8,11 @@
 <div class="stats"><span><strong>{{.Findings}}</strong> with findings</span><span><strong>{{.Clean}}</strong> clean</span><span><strong>{{.Other}}</strong> review or unmeasured</span></div>
 </header>
 <nav aria-label="Report sections"><a href="#overview">Overview</a><a href="#families">Families</a><a href="#heatmap">Heatmap</a><a href="#trusses">Trusses ({{len .Rules}})</a><a href="#packages">Packages ({{len .Graph.Packages}})</a><a href="#profile">Audit profile</a></nav>
-<main><section id="overview" class="module-overview" aria-labelledby="scope-title">
+<main>{{if or .NotRun .Excluded}}<section id="measurement-gaps"><h2>Measurement gaps</h2>
+<p>These checks have no result. Resolve the cause and rerun <code>overtruss map</code>; <code>overtruss audit</code> lists the same gaps in text.</p>
+{{if .NotRun}}<h3>Checks that did not run</h3><p>For Go dependency or compilation errors, run <code>go list -deps ./...</code> from the module root and check dependency access and <code>go env GOPROXY GOPRIVATE GONOPROXY</code>.</p>{{range .NotRun}}<p>{{.Detail}}<br>{{range .IDs}}<a href="#{{.}}"><code>{{.}}</code></a> {{end}}</p>{{end}}{{end}}
+{{if .Excluded}}<h3>Checks excluded from this audit</h3>{{range .Excluded}}<p>{{.Detail}}<br>{{range .IDs}}<a href="#{{.}}"><code>{{.}}</code></a> {{end}}</p>{{end}}{{end}}</section>{{end}}
+<section id="overview" class="module-overview" aria-labelledby="scope-title">
 <div><h2 id="scope-title">Project scope</h2>
 <dl class="scope-metrics">
 <div><dt>Go lines (LOC)</dt><dd>{{.Overview.Lines}}</dd></div>

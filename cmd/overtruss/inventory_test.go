@@ -171,3 +171,53 @@ func TestBuildMapDataListsPackagesAndFiles(t *testing.T) {
 		{Dir: childDir, Files: []mapFile{{Name: childFile, Lines: 5}}},
 	}, page.MapData.Packages)
 }
+
+func TestMapHighlightsMeasurementGaps(t *testing.T) {
+	page := mapPage{
+		Audit:    &engine.Result{},
+		NotRun:   []detailGroup{{Detail: "dependency unavailable", IDs: []engine.Code{"go.types.named-identifiers", "go.types.named-map-keys"}}},
+		Excluded: []detailGroup{{Detail: "coverage profile missing", IDs: []engine.Code{"go.testing.package-coverage-target"}}},
+	}
+	file := filepath.Join(t.TempDir(), "map.html")
+	require.NoError(t, page.write(file))
+	content, err := os.ReadFile(file)
+	require.NoError(t, err)
+	html := string(content)
+	require.Contains(t, html, "Measurement gaps")
+	require.Contains(t, html, "dependency unavailable")
+	require.Contains(t, html, `href="#go.types.named-identifiers"`)
+	require.Contains(t, html, `href="#go.types.named-map-keys"`)
+	require.Contains(t, html, "coverage profile missing")
+	require.Contains(t, html, "go list -deps ./...")
+}
+
+func TestMapReportsIncompleteWorker(t *testing.T) {
+	t.Setenv("GOPROXY", "off")
+	t.Setenv("GOWORK", "off")
+	root := t.TempDir()
+	reg := builtinRegistry(t)
+	reg.Trusses = []engine.Truss{*trussByID(reg, "go.types.named-identifiers"), *trussByID(reg, "go.types.named-map-keys")}
+	data, err := yaml.Marshal(reg)
+	require.NoError(t, err)
+	for name, content := range map[string]string{
+		testRegistryFile:   string(data),
+		moduleManifestFile: "module example.test/broken\n\ngo 1.24\n\nrequire example.invalid/missing v1.0.0\n",
+		"broken.go":        "package broken\nimport _ \"example.invalid/missing\"\n",
+	} {
+		file := filepath.Join(root, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(file), privateDirMode))
+		require.NoError(t, os.WriteFile(file, []byte(content), privateFileMode))
+	}
+	var stdout, stderr bytes.Buffer
+	status := mapCmdWithConfig(t.Context(), &stdout, &stderr, []string{flagRoot, root, flagRegistry, testRegistryFile, flagOut, "report.html"}, testProcessConfig())
+	require.Equal(t, 1, status)
+	require.Contains(t, stdout.String(), "2 not run, 0 excluded")
+	require.Contains(t, stdout.String(), "Measurement gaps")
+	content, err := os.ReadFile(filepath.Join(root, "report.html"))
+	require.NoError(t, err)
+	beforeRules, _, ok := strings.Cut(string(content), `<section id="trusses">`)
+	require.True(t, ok)
+	require.Contains(t, beforeRules, "missing go.sum entry")
+	require.Contains(t, beforeRules, `href="#go.types.named-identifiers"`)
+	require.Contains(t, beforeRules, `href="#go.types.named-map-keys"`)
+}

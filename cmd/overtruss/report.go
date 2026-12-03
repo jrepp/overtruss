@@ -119,7 +119,7 @@ func writeAuditReport(w io.Writer, reg *engine.Registry, res *engine.Result, ctx
 	if len(notRun) > 0 {
 		say(w, "\nNOT RUN (%d): the inventory is incomplete\n", len(notRun))
 		for _, group := range groupByDetail(notRun) {
-			say(w, "  %s\n    %s\n", truncate(group.detail, auditDetailLimit), wrapIDs(group.ids, "    "))
+			say(w, "  %s\n    %s\n", truncate(group.Detail, auditDetailLimit), wrapIDs(group.IDs, "    "))
 		}
 	}
 	if len(res.Excluded) > 0 {
@@ -129,7 +129,7 @@ func writeAuditReport(w io.Writer, reg *engine.Registry, res *engine.Result, ctx
 			reasons = append(reasons, engine.TrussOutcome{TrussCode: e.TrussCode, Detail: e.Reason})
 		}
 		for _, group := range groupByDetail(reasons) {
-			say(w, "  %s\n    %s\n", group.detail, wrapIDs(group.ids, "    "))
+			say(w, "  %s\n    %s\n", group.Detail, wrapIDs(group.IDs, "    "))
 		}
 	}
 	if len(coverageScopes) > 0 {
@@ -283,8 +283,8 @@ func wrapIDs(ids []engine.Code, indent string) string {
 
 // detailGroup is the trusses that did not run for one stated reason.
 type detailGroup struct {
-	detail string
-	ids    []engine.Code
+	Detail string
+	IDs    []engine.Code
 }
 
 // groupByDetail gathers outcomes that share a reason, in first-seen order:
@@ -298,9 +298,9 @@ func groupByDetail(outcomes []engine.TrussOutcome) []detailGroup {
 		if !seen {
 			i = len(groups)
 			at[detail] = i
-			groups = append(groups, detailGroup{detail: detail})
+			groups = append(groups, detailGroup{Detail: detail})
 		}
-		groups[i].ids = append(groups[i].ids, o.TrussCode)
+		groups[i].IDs = append(groups[i].IDs, o.TrussCode)
 	}
 	return groups
 }

@@ -107,6 +107,7 @@ type mapPage struct {
 	Manual                 string
 	Registry               string
 	MapData                mapData
+	NotRun, Excluded       []detailGroup
 	Clean, Findings, Other int
 }
 
@@ -168,12 +169,25 @@ func mapCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args []stri
 	}
 	page.Audit = res
 	page.collectRules(rf.root, src.reg, tallies)
+	var notRun, excluded []engine.TrussOutcome
+	for _, outcome := range res.Outcomes {
+		if outcome.Status == engine.StatusNotRun {
+			notRun = append(notRun, outcome)
+		}
+	}
+	for _, exclusion := range res.Excluded {
+		excluded = append(excluded, engine.TrussOutcome{TrussCode: exclusion.TrussCode, Detail: exclusion.Reason})
+	}
+	page.NotRun, page.Excluded = groupByDetail(notRun), groupByDetail(excluded)
 	page.buildMapData()
 	file := rf.inRoot(rf.out)
 	if err := page.write(file); err != nil {
 		return fail(err)
 	}
-	say(stdout, "overtruss: %d trusses, %d with findings; Truss Map written to %s\n", len(page.Rules), page.Findings, file)
+	say(stdout, "overtruss: %d trusses, %d with findings, %d clean, %d not run, %d excluded; Truss Map written to %s\n", len(page.Rules), page.Findings, page.Clean, len(notRun), len(res.Excluded), file)
+	if len(notRun)+len(res.Excluded) > 0 {
+		say(stdout, "overtruss: see Measurement gaps in the map for reasons; run overtruss audit --root %q for a text inventory\n", rf.root)
+	}
 	return auditExit(res)
 }
 
