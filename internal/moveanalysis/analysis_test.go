@@ -1,4 +1,4 @@
-package move
+package moveanalysis
 
 import (
 	"sort"
@@ -8,7 +8,7 @@ import (
 )
 
 func TestAnalyzeCrossings(t *testing.T) {
-	w := testworkspace.New("example.com/demo", "1.27")
+	w := testworkspace.New(t, "example.com/demo", "1.27")
 	w.WriteFile(t, "pkg/a/a.go", `package a
 
 func helper() int { return 1 }
@@ -39,15 +39,11 @@ func main() { _ = a.A() }
 		t.Fatalf("SrcPath = %q, want example.com/demo/pkg/a", a.SrcPath)
 	}
 
-	// Declared by the family, used outside it.
 	assertCrossing(t, a.In, "helper", false)
 	assertCrossing(t, a.In, "A", true)
 
-	// Declared in the staying file, used by the family.
 	assertCrossing(t, a.Out, "fromKeep", false)
 
-	// fromKeep must not leak into the in-direction, and helper must not
-	// appear in the out-direction.
 	if findCrossing(a.In, "fromKeep") != nil {
 		t.Fatal("fromKeep is declared outside the family; it must not be in the in-direction")
 	}
@@ -57,7 +53,7 @@ func main() { _ = a.A() }
 }
 
 func TestAnalyzeMissingFamily(t *testing.T) {
-	w := testworkspace.New("example.com/demo", "1.27")
+	w := testworkspace.New(t, "example.com/demo", "1.27")
 	w.WriteFile(t, "pkg/a/a.go", "package a\n")
 	dir := w.Materialize(t)
 	if _, err := Analyze(dir, []string{"pkg/a/nope.go"}); err == nil {

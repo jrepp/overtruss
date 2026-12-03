@@ -1,6 +1,7 @@
 schema: overtruss/architecture-target/v1
 module: github.com/jrepp/overtruss
 packages:
+  cmd/gomove: {}
   cmd/overtruss: {}
   cmd/versioncheck: {}
   go/arch: {}
@@ -10,12 +11,21 @@ packages:
   go/typed: {}
   internal/engine: {}
   internal/limits: {}
+  internal/move: {}
+  internal/moveanalysis: {}
   internal/reviewverdict: {}
   internal/semver: {}
   internal/testgit: {}
   internal/testguard: {}
+  internal/testworkspace: {}
   truss: {}
 edges:
+  - from: cmd/gomove
+    to: go/arch
+  - from: cmd/gomove
+    to: internal/move
+  - from: cmd/gomove
+    to: internal/moveanalysis
   - from: cmd/overtruss
     to: go/arch
   - from: cmd/overtruss

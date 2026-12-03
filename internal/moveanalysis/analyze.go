@@ -1,4 +1,4 @@
-package move
+package moveanalysis
 
 import (
 	"fmt"
@@ -88,7 +88,7 @@ func analyze(l *loaded, family map[string]bool, srcPath string) *result {
 		}
 		for ident, obj := range p.TypesInfo.Uses {
 			if ident.Pos() == obj.Pos() {
-				continue // the declaration itself
+				continue
 			}
 			key, kind, exported := classify(obj)
 			if key.pkg == "" {

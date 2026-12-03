@@ -46,7 +46,6 @@ func MergePackage(fsys afero.Fs, root, fromDir, intoDir string) (*Result, error)
 		return nil, err
 	}
 	if !srcHasFiles {
-		// Already merged; a replay still repairs any unwritten import rewrites.
 		rewritten, err := rewriteImports(fsys, root, module+"/"+fromDir, module+"/"+intoDir)
 		if err != nil {
 			return nil, err

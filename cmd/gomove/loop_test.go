@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -49,6 +50,18 @@ func TestPlanMoveVerifyLoop(t *testing.T) {
 
 	_, err = applyPlan(fsys, root, plan, false)
 	require.NoError(t, err)
+}
+
+func TestAnalyzeCommandReportsCrossings(t *testing.T) {
+	root := t.TempDir()
+	writeModuleFile(t, root, "go.mod", "module example.test/m\n\ngo 1.24\n")
+	writeModuleFile(t, root, "a/a.go", "package a\nfunc Value() int { return helper() }\n")
+	writeModuleFile(t, root, "a/helper.go", "package a\nfunc helper() int { return 1 }\n")
+	cmd := exec.Command("go", "run", ".", "--root", root, "--analyze", "a/a.go")
+	output, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", output)
+	require.Contains(t, string(output), "declared outside the family, used by it")
+	require.Contains(t, string(output), "helper")
 }
 
 func scanGraph(t *testing.T, root, cache string) scan.DependencyGraph {

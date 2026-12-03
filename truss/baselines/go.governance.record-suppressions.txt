@@ -8,3 +8,4 @@
 1 suppression-v3:nosec:G204:cmd%2Fovertruss%2Fworkers.go#func:lintIssues:2277d9d1ea92ea1c
 1 suppression-v3:nosec:G204:cmd%2Fovertruss%2Fworkers.go#method:bindings.coverageEvidenceForTargets:1f915fa1183daae6
 1 suppression-v3:nosec:G204:go%2Ftyped%2Fload.go#func:goList:1f915fa1183daae6
+1 suppression-v3:nosec:G204:internal%2Ftestworkspace%2Ftestworkspace.go#method:Workspace.Go:2a3d9b1f005800d0
