@@ -46,6 +46,11 @@ allowances base candidate:
     go build -o bin/overtruss ./cmd/overtruss
     bin/overtruss allowances "$1" "$2"
 
+# Check the committed PR candidate against the trusted base, then run CI.
+[positional-arguments]
+pr-preflight *args:
+    python3 scripts/pr_preflight.py "$@"
+
 truss-acceptance:
     OVERTRUSS_REGRESSION_CODE= OVERTRUSS_ACCEPTANCE=1 go test -count=1 ./cmd/overtruss -run '^(TestAcceptanceIndexCoversEveryTruss|TestTrussAcceptance)$'
 
@@ -62,6 +67,7 @@ go-unit:
 
 self-check:
     python3 -B -m unittest discover -s test-support -p test_pr_allowances.py
+    python3 -B -m unittest discover -s test-support -p test_pr_preflight.py
     python3 -B -m unittest discover -s examples/import-impact
     result=$(mktemp); trap 'rm -f "$result"' EXIT; go run ./cmd/overtruss check --strict --point ci --out "$result" .
     go run ./cmd/overtruss llms | cmp - truss/llms.txt

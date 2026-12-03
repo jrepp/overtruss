@@ -64,6 +64,8 @@ The shipped Go registry stores two inventories. Import keys name the importer an
 
 Run `just allowances BASE_SHA HEAD_SHA` to compare two full local commit IDs. The command reads Git blobs and reports row additions, reductions and changes in enforced policy. Growth or a weakening needs review. Invalid registry or baseline inputs fail the comparison.
 
+Before pushing a committed PR branch, run `just pr-preflight` (or `just pr-preflight BASE_REF`). It compares HEAD to `origin/main` by default, builds the comparator from that trusted base, checks its workflow's declared permissions, then runs the format, vet, build, latest-tag version and `just ci` lanes. Fetch the base first. A dirty tree, invalid comparison, allowance growth or missing workflow permission is reported rather than silently passed. The permission check inspects workflow declarations; the actual Actions token and GitHub API access can only be confirmed by an Actions run.
+
 On GitHub the **Review allowance changes** workflow loads the comparator from the default branch and reads the PR tree as data. After the ordinary PR workflow completes, a comment shows the comparison and, when needed, its exact approval command. A maintainer with write access, distinct from the PR author, posts that command as a new comment. Approval is bound to both revisions. Editing or deleting an approval triggers another check.
 
 When publishing, require **OverTruss / allowances** on the default branch, require the branch to be up to date before merging, and require pull requests for changes to that branch. Install the trusted workflow on the default branch before making its status required. These repository settings are what make the comparison a merge requirement.
