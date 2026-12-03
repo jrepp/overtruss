@@ -406,7 +406,7 @@ func (b bindings) scanTallies(trusses []engine.Code) (map[engine.Code]tally, err
 			return nil, fmt.Errorf("%s: %w", id, err)
 		}
 		switch p.Control.Check {
-		case "import-edges":
+		case scan.CheckImportEdges:
 			for _, finding := range t.lines {
 				t.sites[finding.Path]++
 			}

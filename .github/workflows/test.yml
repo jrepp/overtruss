@@ -13,11 +13,11 @@ jobs:
       matrix:
         lane: [go-unit, truss-acceptance, self-check, journeys, vendored-consumer]
     steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b
+      - uses: extractions/setup-just@v4
       - name: Install golangci-lint
         run: |
           release=https://github.com/golangci/golangci-lint/releases/download/v2.14.0
@@ -33,23 +33,23 @@ jobs:
     name: Rust / native acceptance
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-      - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b
+      - uses: actions/checkout@v7
+      - uses: extractions/setup-just@v4
       - run: just rust-test
 
   site:
     name: Astro / static site
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '26'
           cache: npm
           cache-dependency-path: site/package-lock.json
       - run: npm ci && npm test
         working-directory: site
-      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b
+      - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           path: site/dist

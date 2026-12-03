@@ -53,11 +53,29 @@ const (
 	artifactDefault = ".overtruss/result.json"
 	auditDefault    = ".overtruss/audit.json"
 	pointEnv        = "OVERTRUSS_POINT"
+
+	architectureDir    = "truss"
+	architectureTarget = "truss/architecture.yml"
+	architectureGraph  = "truss/graph.json"
 )
 
-// producerVersion records the installed module version in evidence artifacts.
+// version is set at build time via -ldflags "-X main.version=vX.Y.Z". It is
+// empty for a plain go build and non-empty for a released binary.
+var version string
+
+// producerVersion records the installed version in evidence artifacts: the
+// embedded build version, else the Go module version, else "(devel)".
 func producerVersion() string {
-	if info, ok := debug.ReadBuildInfo(); ok {
+	return resolveVersion(version, debug.ReadBuildInfo)
+}
+
+// resolveVersion picks the version to report from the embedded build version,
+// then the Go module version, then the placeholder.
+func resolveVersion(embedded string, readBuildInfo func() (*debug.BuildInfo, bool)) string {
+	if embedded != "" {
+		return embedded
+	}
+	if info, ok := readBuildInfo(); ok {
 		module := &info.Main
 		if module.Replace != nil {
 			module = module.Replace
@@ -90,6 +108,8 @@ func main() {
 		code = mapCmdWithConfig(ctx, os.Stdout, os.Stderr, args, config)
 	case "graph":
 		code = graphCmd(os.Stdout, os.Stderr, args)
+	case "architecture":
+		code = architectureCmd(os.Stdout, os.Stderr, args)
 	case "allowances":
 		code = allowancesCmd(ctx, os.Stdout, os.Stderr, args)
 	case "findings":
@@ -106,6 +126,9 @@ func main() {
 		code = initCmd(os.Stdout, os.Stderr, args)
 	case "plan":
 		code = planCmd(os.Stdout, os.Stderr, args, auditDefault)
+	case "version", "--version":
+		say(os.Stdout, "overtruss %s\n", producerVersion())
+		code = 0
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -120,6 +143,7 @@ func usage() {
 	fmt.Fprint(os.Stderr, `overtruss — structural checks for a codebase
 
   overtruss                     what is enforced here, and what to do next
+  overtruss version             print the version
   overtruss init [--root DIR]   generate a project registry with default thresholds
   overtruss check [paths]       gate a change; scope defaults to changed packages
   overtruss audit [paths]       inventory debt for every mechanical truss;
@@ -129,6 +153,12 @@ func usage() {
                                  --sample N samples history for change locality
   overtruss map [--out FILE]    audit the module and write the interactive Truss Map
   overtruss graph [--root DIR]  export a module-wide Go import graph as JSON
+  overtruss architecture init [--root DIR]
+                                 write truss/graph.json and seed truss/architecture.yml
+  overtruss architecture validate [--root DIR]
+                                 check the target is sound and name each violation
+  overtruss architecture plan [--root DIR] [--out FILE]
+                                 write the current→target move plan and print it
   overtruss allowances BASE_COMMIT CANDIDATE_COMMIT
                                  compare ratchet baselines and enforced policy from local commits
                                  exit 0: no growth; exit 1: baseline growth;

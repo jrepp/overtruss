@@ -1,0 +1,45 @@
+name: PR validation
+on: [pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  fast:
+    name: Fast gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Format
+        run: |
+          files=$(gofmt -l cmd go internal truss)
+          if [[ -n "$files" ]]; then
+            echo "$files" >&2
+            exit 1
+          fi
+      - name: Vet
+        run: go vet ./...
+      - name: Build
+        run: go build ./...
+      - name: Unit tests
+        run: go test -count=1 -skip '^(TestTrussAcceptance|TestAcceptanceIndexCoversEveryTruss)$' ./...
+
+  versioning:
+    name: Versioning
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Check the latest tag
+        run: |
+          latest=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          if [[ -n "$latest" ]]; then
+            go run ./cmd/versioncheck "$latest"
+          fi

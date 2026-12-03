@@ -1,0 +1,84 @@
+{
+  "schema": "overtruss/go-import-graph/v1",
+  "module": "github.com/jrepp/overtruss",
+  "packages": [
+    {
+      "directory": "cmd/overtruss",
+      "imports": [
+        "go/arch",
+        "go/coverage",
+        "go/reach",
+        "go/scan",
+        "go/typed",
+        "internal/engine",
+        "internal/reviewverdict",
+        "truss"
+      ]
+    },
+    {
+      "directory": "cmd/versioncheck",
+      "imports": [
+        "go/scan",
+        "internal/semver"
+      ]
+    },
+    {
+      "directory": "go/arch",
+      "imports": [
+        "go/scan"
+      ]
+    },
+    {
+      "directory": "go/coverage",
+      "imports": []
+    },
+    {
+      "directory": "go/reach",
+      "imports": []
+    },
+    {
+      "directory": "go/scan",
+      "imports": [
+        "internal/limits"
+      ]
+    },
+    {
+      "directory": "go/typed",
+      "imports": [
+        "internal/limits"
+      ]
+    },
+    {
+      "directory": "internal/engine",
+      "imports": [
+        "internal/limits"
+      ]
+    },
+    {
+      "directory": "internal/limits",
+      "imports": []
+    },
+    {
+      "directory": "internal/reviewverdict",
+      "imports": []
+    },
+    {
+      "directory": "internal/semver",
+      "imports": []
+    },
+    {
+      "directory": "internal/testgit",
+      "imports": []
+    },
+    {
+      "directory": "internal/testguard",
+      "imports": [
+        "internal/testgit"
+      ]
+    },
+    {
+      "directory": "truss",
+      "imports": []
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+schema: overtruss/architecture-target/v1
+module: github.com/jrepp/overtruss
+packages:
+  cmd/overtruss: {}
+  cmd/versioncheck: {}
+  go/arch: {}
+  go/coverage: {}
+  go/reach: {}
+  go/scan: {}
+  go/typed: {}
+  internal/engine: {}
+  internal/limits: {}
+  internal/reviewverdict: {}
+  internal/semver: {}
+  internal/testgit: {}
+  internal/testguard: {}
+  truss: {}
+edges:
+  - from: cmd/overtruss
+    to: go/arch
+  - from: cmd/overtruss
+    to: go/coverage
+  - from: cmd/overtruss
+    to: go/reach
+  - from: cmd/overtruss
+    to: go/scan
+  - from: cmd/overtruss
+    to: go/typed
+  - from: cmd/overtruss
+    to: internal/engine
+  - from: cmd/overtruss
+    to: internal/reviewverdict
+  - from: cmd/overtruss
+    to: truss
+  - from: cmd/versioncheck
+    to: go/scan
+  - from: cmd/versioncheck
+    to: internal/semver
+  - from: go/arch
+    to: go/scan
+  - from: go/scan
+    to: internal/limits
+  - from: go/typed
+    to: internal/limits
+  - from: internal/engine
+    to: internal/limits
+  - from: internal/testguard
+    to: internal/testgit

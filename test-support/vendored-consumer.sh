@@ -54,7 +54,7 @@ for label, value in [("Go lines (LOC)", 2), ("Go files", 2), ("Packages", 2), ("
     assert f"<dt>{label}</dt><dd>{value}</dd>" in page, label
 assert "<h1>Truss Map</h1>" in page
 assert 'id="family-radar"' in page and 'id="file-tiles"' in page
-assert page.count("<line x1=") == 1
+assert 'id="import-network"' in page and 'id="map-data"' in page
 assert "Imported by <b>1</b>" in page and "Imports <b>1</b>" in page
 assert 'POL-ARC-10' not in page
 assert reader.result["outcomes"] and reader.result["excluded"]

@@ -28,7 +28,6 @@ func freezeCmd(ctx context.Context, args []string) int {
 	return freezeCmdWithConfig(ctx, args, testProcessConfig())
 }
 
-
 func newBindings(root string, reg *engine.Registry) bindings {
 	return newBindingsContext(context.Background(), root, reg, os.Environ())
 }

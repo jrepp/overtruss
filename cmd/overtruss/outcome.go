@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"path"
 	"strings"
@@ -31,14 +32,18 @@ func (b bindings) judge(run engine.RunKind, id engine.Code, t tally) engine.Trus
 	p := trussByID(b.reg, id)
 	switch {
 	case p.Mode == engine.ModeRatchet:
-		base, err := readBaseline(b.root, p.Baseline)
+		base, err := b.allowlistBaseline(p)
 		inventory := usesAllowlist(p)
 		if run == engine.KindAudit {
 			out.RatchetBaseline = base.Evidence(err)
 		}
 		if err != nil && (run != engine.KindAudit || inventory) {
 			out.Status = engine.StatusNotRun
-			out.Detail = fmt.Sprintf("no readable baseline at %s; record one with `overtruss baseline %s`", p.Baseline, id)
+			if p.Control.Check == scan.CheckImportEdges {
+				out.Detail = fmt.Sprintf("unreadable import-edge allowlist (truss/architecture.yml or baseline): %v", err)
+			} else {
+				out.Detail = fmt.Sprintf("no readable baseline at %s; record one with `overtruss baseline %s`", p.Baseline, id)
+			}
 			return out
 		}
 		if run == engine.KindAudit && !inventory {
@@ -71,9 +76,25 @@ func (b bindings) judge(run engine.RunKind, id engine.Code, t tally) engine.Trus
 	return out
 }
 
+// allowlistBaseline returns the allowlist a ratchet is held against: the
+// target's declared edges for import-edges when a target exists, else the
+// truss's baseline file.
+func (b bindings) allowlistBaseline(p *engine.Truss) (engine.Baseline, error) {
+	if p.Control.Check == scan.CheckImportEdges {
+		allowed, err := targetEdgeAllowlist(b.root)
+		if err != nil && !errors.Is(err, errNoTarget) {
+			return nil, err
+		}
+		if allowed != nil {
+			return allowed, nil
+		}
+	}
+	return readBaseline(b.root, p.Baseline)
+}
+
 // usesAllowlist identifies ratchets whose recorded rows declare permitted occurrences.
 func usesAllowlist(p *engine.Truss) bool {
-	return p.Mode == engine.ModeRatchet && p.Control.Tool == engine.ToolScan && (p.Control.Check == "import-edges" || p.Control.Check == "suppressions")
+	return p.Mode == engine.ModeRatchet && p.Control.Tool == engine.ToolScan && (p.Control.Check == scan.CheckImportEdges || p.Control.Check == "suppressions")
 }
 
 // inventoryGrowthSites attributes each undeclared edge to its importer and

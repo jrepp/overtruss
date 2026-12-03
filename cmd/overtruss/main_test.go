@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -678,4 +679,17 @@ func TestTruncatePreservesUTF8WithinByteLimit(t *testing.T) {
 			require.True(t, utf8.ValidString(got))
 		})
 	}
+}
+
+func TestResolveVersion(t *testing.T) {
+	require.Equal(t, "v1.2.3", resolveVersion("v1.2.3", nil))
+	require.Equal(t, "v2.0.0", resolveVersion("", func() (*debug.BuildInfo, bool) {
+		return &debug.BuildInfo{Main: debug.Module{Version: "v2.0.0"}}, true
+	}))
+	require.Equal(t, "(devel)", resolveVersion("", func() (*debug.BuildInfo, bool) {
+		return &debug.BuildInfo{}, true
+	}))
+	require.Equal(t, "(devel)", resolveVersion("", func() (*debug.BuildInfo, bool) {
+		return nil, false
+	}))
 }

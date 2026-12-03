@@ -25,7 +25,7 @@ const (
 	checkTableTests      = "table-tests"
 	checkBodyComments    = "body-comments"
 	checkPackageFiles    = "package-files"
-	checkImportEdges     = "import-edges"
+	CheckImportEdges     = "import-edges"
 )
 
 type counterSpec struct {
@@ -122,7 +122,7 @@ func (t *Tree) FindingsWithLimits(check string, include []string, configured lim
 		for dir, n := range packageFiles(t, include, configured) {
 			out = append(out, Finding{Path: dir, Text: fmt.Sprintf("%s (%d)", dir, n)})
 		}
-	case checkImportEdges:
+	case CheckImportEdges:
 		for from, tos := range t.edges(false, include) {
 			for to := range tos {
 				out = append(out, Finding{Path: from, Text: fmt.Sprintf("%s -> %s (1)", from, to)})
@@ -192,7 +192,7 @@ func countsIn(counter, rel string) bool {
 func Checks() []string {
 	names := []string{checkGoStatements, checkProcessExits, checkPanics, checkStoreAssertions,
 		checkSuppressions, checkAmbientTerminal, checkTableTests, checkBodyComments,
-		checkPackageFiles, checkImportEdges}
+		checkPackageFiles, CheckImportEdges}
 	sort.Strings(names)
 	return names
 }
@@ -202,7 +202,7 @@ func Known(name string) bool {
 	if _, ok := countersFor(name); ok {
 		return true
 	}
-	return name == checkPackageFiles || name == checkImportEdges
+	return name == checkPackageFiles || name == CheckImportEdges
 }
 
 // Count runs one check over the tree. include narrows it to matching
@@ -227,7 +227,7 @@ func (t *Tree) CountWithLimits(check string, include []string, configured limits
 	switch check {
 	case checkPackageFiles:
 		return packageFiles(t, include, configured), nil
-	case checkImportEdges:
+	case CheckImportEdges:
 		return importEdges(t, include), nil
 	default:
 		return nil, fmt.Errorf("trussscan: unknown check %q", check)
