@@ -43,7 +43,7 @@ func applyPlan(fsys afero.Fs, root string, plan *arch.Plan, force bool) ([]strin
 			}
 			notes = append(notes, "merged "+m.From+" into "+m.Into)
 		case arch.KindAddEdge, arch.KindRemoveEdge:
-			notes = append(notes, m.Kind+" "+m.From+" -> "+m.To+" (intent recorded; edit imports by hand)")
+			notes = append(notes, string(m.Kind)+" "+m.From+" -> "+m.To+" (intent recorded; edit imports by hand)")
 		default:
 			return notes, fmt.Errorf("unknown move kind %q", m.Kind)
 		}
