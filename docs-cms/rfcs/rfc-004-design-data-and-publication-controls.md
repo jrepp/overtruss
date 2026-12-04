@@ -25,7 +25,7 @@ These facts were read from the repository on 2026-12-04, before the change this 
 
 # Proposed design
 
-The design data, the build and the drift and stray-colour controls are built. The legibility control and the published-marks assertions are planned.
+The design data, the build and the drift, stray-colour and legibility controls are built. The published-marks assertions are planned.
 
 ## Design data
 
@@ -68,7 +68,7 @@ The site imports the marks directly from design/marks. After `just design` chang
 
 1. **Drift.** Built. The check generates each consumer in memory and compares it with the committed file. A hand edit inside a marker block fails.
 2. **Stray colour.** Built. The check scans the page templates, the map viewer, the site source and the marks for hexadecimal colour literals. Each one must be a value in tokens.json.
-3. **Legibility.** Planned. For each ground in the tokens, check that every hue has at least 3:1 contrast and that all pairs stay apart under simulated red-green colour blindness. The palette in ADR-002 was checked this way by hand.
+3. **Legibility.** Built. The check computes the WCAG contrast of every hue against each ground it is drawn on and of every text colour against its ground, and the OKLab distance between every pair of hues in full colour vision and under simulated protanopia and deuteranopia. The floors are in tokens.json: 3:1 for marks, 4.5:1 for text, a distance of 15 in full colour vision and 8 under simulation. `python3 scripts/design.py --legibility` prints each measurement.
 4. **Published marks.** Planned. A site test asserts that the built site contains the favicon and the mark. A map viewer test asserts that the viewer carries the generated block.
 
 # Drawbacks

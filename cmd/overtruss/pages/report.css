@@ -6,7 +6,7 @@
   --muted: light-dark(#4d6470, #9aa3ae);
   --line: light-dark(#c3d1d8, #2c3138);
   --panel: light-dark(#e3edf0, #1b1f24);
-  --accent: light-dark(#6e34b3, #9657e8);
+  --accent: light-dark(#6e34b3, #9c61e9);
   --accent-soft: light-dark(#ebe2f6, #2a2140);
   --accent-fg: light-dark(#ffffff, #121417);
   --del: light-dark(#fbe1e8, #47202a);
@@ -14,7 +14,7 @@
   --add: light-dark(#d9f2ef, #123a36);
   --addfg: light-dark(#04615a, #8fe3da);
   --gutter: light-dark(#7d919b, #6f7782);
-  --ring: light-dark(#6e34b3, #9657e8);
+  --ring: light-dark(#6e34b3, #9c61e9);
   --teal: light-dark(#059488, #07b0a2);
   --amber: light-dark(#bf8105, #d28f09);
   --crimson: light-dark(#c81e48, #ec3d5f);

@@ -17,7 +17,7 @@ The decisions and the alternatives that were rejected are recorded in [ADR-002](
 3. Run `just truss-manual`, because the manual embeds the shared styles.
 4. Run `just design-check`. It is also a lane of `just ci`.
 
-`just design-check` fails when a generated region differs from the tokens, or when a colour that is not in `tokens.json` appears in the pages, the site source or the marks. To use a new colour, add it to `tokens.json` with a job first.
+`just design-check` fails when a generated region differs from the tokens, when a colour that is not in `tokens.json` appears in the pages, the site source or the marks, or when the palette falls below the legibility floors described under Colour. To use a new colour, add it to `tokens.json` with a job first.
 
 Generated regions sit between `design:tokens` and `design:brand` marker comments in cmd/overtruss/pages/report.css, cmd/overtruss/pages/manual.html and truss/pages/map.html. The file site/src/styles/tokens.css is generated whole. Do not edit these by hand.
 
@@ -27,7 +27,7 @@ Four hues, each with a step for light grounds and a step for dark grounds. A hue
 
 | Hue | Light | Dark | Job |
 |---|---|---|---|
-| Violet | `#6e34b3` | `#9657e8` | Interactive: links, focus, selection, and the heat ramp |
+| Violet | `#6e34b3` | `#9c61e9` | Interactive: links, focus, selection, and the heat ramp |
 | Teal | `#059488` | `#07b0a2` | Added, clean, passing |
 | Crimson | `#c81e48` | `#ec3d5f` | Removed, finding, failing |
 | Amber | `#bf8105` | `#d28f09` | One panel of the mark, highlight, warning or stale |
@@ -39,7 +39,18 @@ Ink is `#152e3c` on paper `#f4f8fa`. The site's one inverted band is the same in
 - Crimson is a status colour, not a brand colour.
 - A status colour comes with a label or a sign. Colour is never the only signal.
 - Do not give a hue a second meaning in a chart. Where a chart has no status or magnitude to show, draw it in ink.
-- Check a new or changed palette for contrast and colour-blind separation on each ground it is used on before adopting it.
+- Amber is not drawn on a panel ground. It falls below 3:1 there.
+
+`just design-check` measures the palette and fails when it is not legible. `python3 scripts/design.py --legibility` prints every measurement. The floors are in `tokens.json` under `legibility`:
+
+| Measure | Floor |
+|---|---|
+| Contrast of each hue against each ground it is drawn on | 3:1 |
+| Contrast of each text colour against its ground, including link text | 4.5:1 |
+| Distance between any two hues in full colour vision | 15 |
+| Distance between any two hues under simulated protanopia and deuteranopia | 8 |
+
+Distances are OKLab distance times 100. Teal and crimson are the closest pair under deuteranopia, at about 9.5, which is why a status colour always comes with a label.
 
 ## Marks
 

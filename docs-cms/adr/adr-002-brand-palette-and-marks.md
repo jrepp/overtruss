@@ -24,13 +24,15 @@ Use four hues, each with one step for light themes and one for dark themes. Neut
 | Hue | OKLCH hue angle | Job | Light step | Dark step |
 |---|---|---|---|---|
 | Amber | 75° | One panel of the mark, highlight, warning or stale | `#bf8105` | `#d28f09` |
-| Violet | 300° | Interactive: links, focus, selection, sequential heat ramp | `#6e34b3` | `#9657e8` |
+| Violet | 300° | Interactive: links, focus, selection, sequential heat ramp | `#6e34b3` | `#9c61e9` |
 | Teal | 185° | Added, clean, passing | `#059488` | `#07b0a2` |
 | Crimson | 15° | Removed, finding, failing | `#c81e48` | `#ec3d5f` |
 
 Crimson and teal sit nearly opposite on the colour wheel and carry the bad and good polarity. Amber and violet fill the remaining gaps. Blue and rust are dropped.
 
-Both sets were measured with a palette validator across all pairs. Each passes on the light map background `#fbfcfe`, the site background `#f4f8fa` and the dark map background `#121417`: every pair stays distinguishable under simulated protanopia and deuteranopia, and every hue has at least 3:1 contrast against its background.
+Both sets are measured by `just design-check` across all pairs. Every hue has at least 3:1 contrast against each ground it is drawn on, every text colour has at least 4.5:1 against its ground, and every pair of hues stays distinguishable in full colour vision and under simulated protanopia and deuteranopia.
+
+The dark step of violet was first `#9657e8`. As link text on the dark page background `#121417` it measured 4.24:1, so it was lightened to `#9c61e9`, which measures 4.66:1.
 
 Rules for use:
 

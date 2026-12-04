@@ -115,6 +115,7 @@ design:
 
 # Fail on a stale generated region or a colour that is not in design/tokens.json.
 design-check:
+    python3 -B -m unittest discover -s test-support -p test_design.py
     python3 scripts/design.py --check
 
 # Refresh the landing page's figures from both CLIs run on this repository.
