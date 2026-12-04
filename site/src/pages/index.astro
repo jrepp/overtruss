@@ -1,61 +1,94 @@
 ---
-import "@fontsource/barlow-condensed/latin-600.css";
-import "@fontsource/dm-sans/latin-400.css";
-import "@fontsource/dm-sans/latin-600.css";
-const base = import.meta.env.BASE_URL.replace(/\/$/, "");
-const repo = "https://github.com/jrepp/overtruss";
+import Base from "../layouts/Base.astro";
+import Stats from "../components/Stats.astro";
+import Heat from "../components/Heat.astro";
+import Graph from "../components/Graph.astro";
+import Families from "../components/Families.astro";
+import Pipeline from "../components/Pipeline.astro";
+import { base, repo, snap, languages } from "../lib/map";
 ---
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Structural checks for Go modules and Rust workspaces. Explore the truss manual, worked examples, and agent bootstrap guide." />
-    <title>OverTruss · Structural code checks</title>
-  </head>
-  <body>
-    <header><a class="brand" href={base + "/"}>OverTruss</a><nav aria-label="Project"><a href={base + "/manual.html"}>Manual</a><a href={repo}>GitHub</a></nav></header>
-    <main>
-      <section class="intro">
-        <h1>Find the load-bearing<br />parts of your code.</h1>
-        <p>Trace the boundaries between packages, inspect the evidence behind a finding, and check a codebase against its own structural rules.</p>
-        <div class="span" aria-hidden="true"></div>
-      </section>
-      <section aria-labelledby="checks">
-        <h2 id="checks">Run a structural check</h2>
-        <article>
-          <div><h3>Go</h3><p>Explore findings, baselines and package dependencies in an offline report.</p></div>
-          <div><code>overtruss map</code><a href={base + "/manual.html#go.architecture.declared-import-edges"}>Read the worked example</a></div>
-        </article>
-        <article>
-          <div><h3>Rust</h3><p>Check Cargo dependency declarations, declared architecture layers, and unreachable code. Audit a workspace or write its map data.</p></div>
-          <div><code>overtruss-rust check rust.workspace.path-dependencies-are-members</code><a href={repo + "/tree/main/rust"}>Native checker and fixtures</a></div>
-        </article>
-      </section>
-    </main>
-    <footer><a href={base + "/llms.txt"}>Agent bootstrap · llms.txt</a><a href={repo + "/blob/main/LICENSE"}>MIT license</a></footer>
-  </body>
-</html>
+<Base>
+  <section class="wrap strip">
+    <div>
+      <h1>Validate the load-bearing parts of your code.</h1>
+      <p class="lead">OverTruss automates lint, type checks and structural validation across projects.</p>
+    </div>
+    <div>
+      <code class="cmd">go run github.com/jrepp/overtruss/cmd/overtruss@latest map</code>
+      <ul class="langs" aria-label="Supported languages">
+        {languages.map((l) => <li><a href={l.href}><b>{l.name}</b> {l.note}</a></li>)}
+      </ul>
+    </div>
+  </section>
+
+  <section id="validate" class="panel">
+    <div class="wrap split">
+      <div>
+        <h2><span>1</span>Validate</h2>
+        <p>Each rule is a truss: a check with a code, a threshold and a mode. Block on any finding, or record today's count as a baseline that can only shrink.</p>
+        <code class="cmd">go tool overtruss check --strict --point ci .</code>
+        <p><a href={base + "/manual.html#integrate"}>Add it to your codebase</a> · <a href={base + "/manual.html#go.architecture.declared-import-edges"}>Read a worked rule</a></p>
+      </div>
+      <div>
+        <p class="label">OverTruss checking itself · one square per check</p>
+        <Stats />
+        <div class="fam"><Families /></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="map" class="panel dark on-ink">
+    <div class="wrap">
+      <div class="head">
+        <h2><span>2</span>Map</h2>
+        <p>One self-contained HTML file: every package, what it imports, and where the findings are.</p>
+        <code class="cmd">overtruss map</code>
+      </div>
+      <div class="split wide">
+        <div><p class="label">Dependencies · {snap.units.length} packages, an edge is an import</p><Graph /></div>
+        <div><p class="label">Heatmap · sized by lines, shaded by findings</p><Heat height="21rem" /></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="refactor" class="panel tint">
+    <div class="wrap">
+      <div class="head">
+        <h2><span>3</span>Refactor</h2>
+        <p>Declare the packages, layers and allowed imports a Go module should have. OverTruss works out the moves and checks the result.</p>
+        <a href={repo + "/blob/main/docs/architecture.md"}>How the pipeline works</a>
+      </div>
+      <Pipeline as="cards" />
+    </div>
+  </section>
+</Base>
 <style>
-  :global(*) { box-sizing: border-box; }
-  :global(body) { margin: 0 auto; max-width: 78rem; padding: 0 clamp(1.3rem,5vw,5rem); font: 1rem/1.55 "DM Sans",sans-serif; color:#152e3c; background:#f4f8fa; }
-  header, footer, nav { display:flex; align-items:center; justify-content:space-between; gap:1.5rem; }
-  header { padding:1.3rem 0; border-bottom:2px solid; }
-  a { color:inherit; text-underline-offset:.24em; }
-  a:hover { color:#a03918; }
-  a:focus-visible { outline:3px solid #b84622; outline-offset:4px; }
-  .brand, h1, h2, h3 { font-family:"Barlow Condensed",sans-serif; font-weight:600; }
-  .brand { font-size:2rem; line-height:1; text-decoration:none; }
-  nav { font-weight:600; }
-  .intro { padding-top:clamp(2.5rem,7vw,6rem); }
-  h1 { font-size:clamp(3.6rem,8.6vw,8rem); letter-spacing:-.035em; line-height:.91; margin:0; }
-  .intro p { max-width:40rem; font-size:1.22rem; margin:1.6rem 0 2.4rem; }
-  .span { height:clamp(2.5rem,6vw,4.8rem); color:#337080; border-block:3px solid; background-image:linear-gradient(40deg,transparent 48.5%,currentColor 49%,currentColor 51%,transparent 51.5%),linear-gradient(-40deg,transparent 48.5%,currentColor 49%,currentColor 51%,transparent 51.5%); background-size:clamp(6rem,14vw,11.4rem) 100%; }
-  h2 { font-size:2.5rem; margin:2.4rem 0 .75rem; }
-  article { display:grid; grid-template-columns:1fr 1fr; gap:2rem; padding:1.5rem 0; border-top:1px solid #a4b5bc; }
-  h3 { margin:0; font-size:1.8rem; }
-  article p { margin:.25rem 0 0; max-width:32rem; }
-  code { display:block; overflow-wrap:anywhere; background:#e3edf0; padding:.7rem 1rem; margin-bottom:.45rem; font-size:.91rem; }
-  footer { margin-top:2.7rem; padding:1.4rem 0 2.5rem; border-top:2px solid; flex-wrap:wrap; }
-  @media(max-width:42rem) { article { grid-template-columns:1fr; gap:.75rem; } header { gap:1rem; } }
+  .strip { display:grid; grid-template-columns:1fr 1fr; gap:3rem; align-items:end; margin-top:-5.5rem; padding-bottom:3rem; }
+  .strip > div { min-width:0; }
+  .strip h1 { max-width:15ch; font-size:clamp(2.8rem,5.2vw,4.7rem); }
+  .lead { font-size:1.15rem; margin:1.4rem 0 0; max-width:30rem; }
+  .langs { list-style:none; display:flex; flex-wrap:wrap; gap:.3rem 1.6rem; margin:.9rem 0 0; padding:0; font-size:.88rem; }
+  .langs a { color:var(--ink); font-weight:400; text-decoration:none; }
+  .langs b { font-weight:600; border-bottom:2px solid var(--ink); }
+  .langs a:hover b { border-color:var(--violet); color:var(--violet); }
+
+  .panel { padding-block:2.8rem 3.2rem; border-top:.25rem solid var(--ink); scroll-margin-top:0; }
+  .panel.dark { background:var(--paper); color:var(--ink); border-top:0; }
+  .panel.dark .cmd { background:var(--well); color:var(--ink); }
+  .panel.tint { background:var(--panel); border-top:0; }
+  .panel h2 { font-size:clamp(2.4rem,4.4vw,3.6rem); margin-bottom:.6rem; }
+  .panel h2 span { opacity:.45; margin-right:.25em; }
+  .split { display:grid; grid-template-columns:5fr 7fr; gap:3rem; align-items:start; }
+  .split.wide { grid-template-columns:7fr 5fr; }
+  .split > div { min-width:0; }
+  .split .cmd { margin-block:1rem; }
+  .fam { margin-top:1.4rem; }
+  .head { display:grid; grid-template-columns:auto minmax(0,34rem) 1fr; gap:.4rem 2.5rem; align-items:end; margin-bottom:2rem; }
+  .head h2, .head p { margin-bottom:0; }
+  .head > :last-child { justify-self:end; }
+  @media(max-width:60rem) {
+    .strip, .split, .split.wide, .head { grid-template-columns:1fr; gap:1.5rem; }
+    .strip { margin-top:1.5rem; }
+    .head > :last-child { justify-self:start; }
+  }
 </style>

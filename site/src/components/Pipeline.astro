@@ -1,0 +1,20 @@
+---
+import { steps } from "../lib/map";
+const { as = "cards" } = Astro.props;
+---
+<ol class={"pipeline " + as}>
+  {steps.map((s, i) => <li><span class="numeral n">{i + 1}</span><h3>{s.verb}</h3><p>{s.text}</p><code class="cmd">{s.cmd}</code></li>)}
+</ol>
+<style>
+  .pipeline { list-style:none; margin:0; padding:0; }
+  .n { font-weight:900; font-size:1.4rem; line-height:1.1; opacity:.5; }
+  p { margin:0; font-size:.95rem; }
+  .cards { display:grid; grid-template-columns:repeat(4,1fr); gap:var(--gap); }
+  .cards li { border-top:.5rem solid var(--ink); padding-top:.7rem; display:grid; grid-template-columns:auto 1fr; grid-template-rows:auto 1fr auto; gap:.3rem .5rem; }
+  .cards p, .cards .cmd { grid-column:1/-1; }
+  .cards .cmd { margin-top:.5rem; font-size:.78rem; padding:.6rem .7rem; }
+  .rows li { display:grid; grid-template-columns:1.6rem 5.5rem 1fr minmax(0,17rem); align-items:center; gap:1rem; padding:.7rem 0; border-top:1px solid color-mix(in srgb, var(--ink) 30%, transparent); }
+  .rows li:first-child { border-top:.25rem solid var(--ink); }
+  .rows .cmd { padding:.5rem .7rem; font-size:.78rem; }
+  @media(max-width:56rem) { .cards { grid-template-columns:1fr; } .rows li { grid-template-columns:1.6rem 1fr; } .rows p, .rows .cmd { grid-column:2; } }
+</style>

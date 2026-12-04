@@ -9,7 +9,7 @@
     "test": "astro build && node --test test/site.test.mjs test/contract.test.mjs test/map.test.mjs"
   },
   "dependencies": {
-    "@fontsource/barlow-condensed": "5.3.0",
+    "@fontsource/big-shoulders-display": "5.3.0",
     "@fontsource/dm-sans": "5.3.0",
     "astro": "7.4.14"
   },

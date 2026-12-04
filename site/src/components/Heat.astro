@@ -1,0 +1,31 @@
+---
+import { heatRows, worst, num } from "../lib/map";
+const { height = "17rem" } = Astro.props;
+---
+<div class="heat" style={`height:${height}`} role="img" aria-label="Packages sized by lines and shaded by findings">
+  {heatRows.map((row, i) => (
+    <div class="row" style={`flex:${row.lines}`}>
+      {row.tiles.map((t) => (
+        <div class={"tile" + (t.mix > 50 ? " dark" : "")} style={`flex:${t.lines}; background:color-mix(in srgb, var(--violet) ${t.mix}%, var(--panel))`} title={`${t.id}: ${num(t.lines)} lines, ${t.findings} findings`}>
+          {t.share > (i ? 0.13 : 0.12) && <span>{t.id}<b>{t.findings}</b></span>}
+        </div>
+      ))}
+    </div>
+  ))}
+</div>
+<ol class="bars">{worst.map((u) => <li><span>{u.id}</span><b>{u.findings}</b><i style={`width:${u.pct}%`} /></li>)}</ol>
+<p class="key"><span>Fewer findings</span><i class="ramp" /><span>More</span></p>
+<style>
+  .heat { display:flex; flex-direction:column; gap:3px; }
+  .row { display:flex; gap:3px; min-height:0; }
+  .tile { min-width:0; overflow:hidden; padding:.45rem .55rem; font-size:.78rem; line-height:1.2; }
+  .tile span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tile b { display:block; font-size:1rem; }
+  .tile.dark { color:var(--paper); }
+  .bars { display:none; list-style:none; margin:0; padding:0; }
+  .bars li { display:grid; grid-template-columns:1fr auto; gap:.1rem 1rem; padding:.45rem 0; font-size:.9rem; }
+  .bars i { grid-column:1/-1; height:.5rem; background:var(--violet); }
+  .key { display:flex; align-items:center; gap:.5rem; font-size:.8rem; margin:.6rem 0 0; }
+  .ramp { display:inline-block; width:8rem; height:.8rem; background:linear-gradient(90deg, color-mix(in srgb, var(--violet) 10%, var(--panel)), var(--violet)); }
+  @media(max-width:40rem) { .heat, .key { display:none; } .bars { display:block; } }
+</style>
