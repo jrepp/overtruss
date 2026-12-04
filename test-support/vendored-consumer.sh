@@ -32,31 +32,34 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 
-class AuditReader(HTMLParser):
+class BundleReader(HTMLParser):
+    """Reads the overtruss/map/v1 bundle from the page's data slot."""
     def handle_starttag(self, tag, attrs):
-        self.audit = tag == "script" and dict(attrs).get("id") == "audit"
+        self.slot = tag == "script" and dict(attrs).get("id") == "overtruss-map"
 
     def handle_data(self, data):
-        if self.audit:
-            self.result = json.loads(data)
+        if self.slot:
+            self.bundle = json.loads(data)
 
     def handle_endtag(self, tag):
         if tag == "script":
-            self.audit = False
+            self.slot = False
 
 page = Path("report.html").read_text()
-reader = AuditReader()
-reader.audit = False
+reader = BundleReader()
+reader.slot = False
 reader.feed(page)
-assert reader.result["kind"] == "audit" and reader.result["scope"]["whole"]
-for label, value in [("Go lines (LOC)", 2), ("Go files", 2), ("Packages", 2), ("Internal connections", 1),
-                     ("Most imports by one package", 1), ("Most importers of one package", 1)]:
-    assert f"<dt>{label}</dt><dd>{value}</dd>" in page, label
-assert "<h1>Truss Map</h1>" in page
+bundle = reader.bundle
+assert bundle["schema"] == "overtruss/map/v1" and bundle["language"] == "go"
+result = bundle["result"]
+assert result["kind"] == "audit" and result["scope"]["whole"]
+assert bundle["totals"] == {"files": 2, "lines": 2}, bundle["totals"]
+units = {unit["id"]: unit for unit in bundle["units"]}
+assert set(units) == {".", "lib"}, sorted(units)
+assert units["."]["depends_on"] == ["lib"] and units["lib"]["depends_on"] == []
+assert bundle["vocabulary"]["unit"]["plural"] == "packages"
+assert "Truss Map" in page
 assert 'id="family-radar"' in page and 'id="file-tiles"' in page
-assert 'id="import-network"' in page and 'id="map-data"' in page
-assert "Imported by <b>1</b>" in page and "Imports <b>1</b>" in page
 assert 'POL-ARC-10' not in page
-assert reader.result["outcomes"] and reader.result["excluded"]
-assert 'id="pkg-lib"' in page and 'href="#pkg-lib"' in page
+assert result["outcomes"] and result["excluded"]
 PYTHON
