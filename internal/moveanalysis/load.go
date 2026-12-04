@@ -1,4 +1,4 @@
-package move
+package moveanalysis
 
 import (
 	"fmt"
@@ -64,7 +64,7 @@ func loadModule(root string) (*loaded, error) {
 		for _, f := range p.Syntax {
 			rel, ok := relPath(root, l.fset.Position(f.Pos()).Filename)
 			if !ok {
-				continue // cgo-generated or cache file outside the module
+				continue
 			}
 			if _, seen := l.files[rel]; !seen {
 				l.files[rel] = p
@@ -82,30 +82,6 @@ func (l *loaded) inModule(p *packages.Package) bool {
 	}
 	_, ok := l.modules[p.Module.Path]
 	return ok
-}
-
-// inWorkspace reports whether a package path belongs to the workspace.
-func (l *loaded) inWorkspace(pkgPath string) bool { return l.workspaceRel(pkgPath) != "" }
-
-// moduleOf returns the workspace module that owns pkgPath, or "".
-func (l *loaded) moduleOf(pkgPath string) string {
-	var owner string
-	for m := range l.modules {
-		if len(m) > len(owner) && (pkgPath == m || strings.HasPrefix(pkgPath, m+"/")) {
-			owner = m
-		}
-	}
-	return owner
-}
-
-// workspaceRel strips the workspace module prefix from an import path and
-// returns the root-relative directory, or "" when the path is outside it.
-func (l *loaded) workspaceRel(pkgPath string) string {
-	m := l.moduleOf(pkgPath)
-	if m == "" {
-		return ""
-	}
-	return filepath.ToSlash(filepath.Join(l.modules[m], strings.TrimPrefix(strings.TrimPrefix(pkgPath, m), "/")))
 }
 
 // isTestMain reports whether p is the generated test main package, not a

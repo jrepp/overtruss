@@ -103,7 +103,7 @@ expect_exit "status rejects arguments" 2
 expect_grep "status says why" "status takes no arguments"
 
 echo "== journey 1: a clean scoped check passes; the artifact lands where asked =="
-run "$bin" check --point pre-commit -out "$tmp/j1.json" "$good"
+run "$bin" check --root "$repo" --point pre-commit -out "$tmp/j1.json" pkg/clean
 expect_exit "check of the clean fixture exits 0" 0
 expect_grep "verdict line cites point and decision" "point=pre-commit decision=pass"
 expect_grep "gate metrics count input paths" "gate took .*scope input paths: 1$"

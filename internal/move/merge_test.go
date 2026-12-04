@@ -8,7 +8,7 @@ import (
 )
 
 func TestMergePackageSameName(t *testing.T) {
-	w := testworkspace.New("example.com/demo", "1.27")
+	w := testworkspace.New(t, "example.com/demo", "1.27")
 	w.WriteFile(t, "pkg/util/util.go", "package util\n\n// U returns five.\nfunc U() int { return 5 }\n")
 	w.WriteFile(t, "pkg/util/util_test.go", "package util\n\nimport \"testing\"\n\nfunc TestU(t *testing.T) { if U() != 5 { t.Fatal() } }\n")
 	w.WriteFile(t, "internal/util/base.go", "package util\n\n// B returns six.\nfunc B() int { return 6 }\n")
@@ -33,7 +33,6 @@ func main() { _ = util.U() }
 		t.Fatalf("util_test.go not merged:\n%s", got)
 	}
 
-	// The importer now names the merged package; the old path is gone.
 	main := w.ReadFile(t, "cmd/main/main.go")
 	if !strings.Contains(main, `"example.com/demo/internal/util"`) || strings.Contains(main, "pkg/util") {
 		t.Fatalf("main.go imports not rewritten:\n%s", main)
@@ -41,7 +40,7 @@ func main() { _ = util.U() }
 }
 
 func TestMergePackageIsIdempotent(t *testing.T) {
-	w := testworkspace.New("example.com/demo", "1.27")
+	w := testworkspace.New(t, "example.com/demo", "1.27")
 	w.WriteFile(t, "pkg/util/util.go", "package util\n\nfunc U() int { return 5 }\n")
 	w.WriteFile(t, "internal/util/base.go", "package util\n\nfunc B() int { return 6 }\n")
 
@@ -59,7 +58,7 @@ func TestMergePackageIsIdempotent(t *testing.T) {
 
 func TestMergePackageRefuses(t *testing.T) {
 	t.Run("different names", func(t *testing.T) {
-		w := testworkspace.New("example.com/demo", "1.27")
+		w := testworkspace.New(t, "example.com/demo", "1.27")
 		w.WriteFile(t, "pkg/legacy/legacy.go", "package legacy\n\nfunc L() int { return 3 }\n")
 		w.WriteFile(t, "internal/engine/engine.go", "package engine\n\nfunc E() int { return 4 }\n")
 		_, err := MergePackage(w.Fs(), "/", "pkg/legacy", "internal/engine")
@@ -69,7 +68,7 @@ func TestMergePackageRefuses(t *testing.T) {
 	})
 
 	t.Run("subdirectory", func(t *testing.T) {
-		w := testworkspace.New("example.com/demo", "1.27")
+		w := testworkspace.New(t, "example.com/demo", "1.27")
 		w.WriteFile(t, "pkg/util/util.go", "package util\n")
 		w.WriteFile(t, "pkg/util/sub/s.go", "package sub\n")
 		w.WriteFile(t, "internal/util/base.go", "package util\n")
@@ -80,7 +79,7 @@ func TestMergePackageRefuses(t *testing.T) {
 	})
 
 	t.Run("collision", func(t *testing.T) {
-		w := testworkspace.New("example.com/demo", "1.27")
+		w := testworkspace.New(t, "example.com/demo", "1.27")
 		w.WriteFile(t, "pkg/util/util.go", "package util\n\nfunc U() int { return 5 }\n")
 		w.WriteFile(t, "internal/util/util.go", "package util\n\nfunc Existing() int { return 1 }\n")
 		_, err := MergePackage(w.Fs(), "/", "pkg/util", "internal/util")

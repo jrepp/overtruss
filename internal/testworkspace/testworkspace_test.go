@@ -12,7 +12,7 @@ import (
 // memory materializes to disk and compiles, vets, and tests cleanly with the
 // standard Go toolchain.
 func TestMaterializeAndBuild(t *testing.T) {
-	w := New("example.com/demo", "1.27")
+	w := New(t, "example.com/demo", "1.27")
 
 	w.WriteFile(t, "pkg/a/a.go", `package a
 
@@ -40,7 +40,6 @@ import (
 func main() { fmt.Println(a.A()) }
 `)
 
-	// The in-memory tree is readable before materialization.
 	if got := w.ReadFile(t, "pkg/a/a.go"); !strings.Contains(got, "func A() int") {
 		t.Fatalf("in-memory read lost the source:\n%s", got)
 	}
@@ -54,7 +53,7 @@ func main() { fmt.Println(a.A()) }
 // TestMaterializePreservesTree asserts the materialized directory matches the
 // in-memory tree file for file, including nested directories.
 func TestMaterializePreservesTree(t *testing.T) {
-	w := New("example.com/nested", "1.27")
+	w := New(t, "example.com/nested", "1.27")
 	w.WriteFile(t, "a/b/c.go", "package b\n")
 	w.WriteFile(t, "a/b/c_test.go", "package b\n")
 	w.WriteFile(t, "root.go", "package nested\n")

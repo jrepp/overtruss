@@ -10,7 +10,7 @@ import (
 // materialized module builds, vets, and tests cleanly with standard Go
 // tooling.
 func TestMovePackageCompiles(t *testing.T) {
-	w := testworkspace.New("example.com/demo", "1.27")
+	w := testworkspace.New(t, "example.com/demo", "1.27")
 	w.WriteFile(t, "pkg/a/a.go", `package a
 
 // A returns one.

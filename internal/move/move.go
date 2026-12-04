@@ -171,7 +171,6 @@ func relocate(fsys afero.Fs, fromAbs, toAbs string) ([]string, error) {
 	if len(files) == 0 {
 		return nil, fmt.Errorf("move-package: source directory has no files: %s", fromAbs)
 	}
-	// Remove the now-empty source tree so a replay sees the move as complete.
 	if err := fsys.RemoveAll(fromAbs); err != nil {
 		return nil, fmt.Errorf("clean %s: %w", fromAbs, err)
 	}
@@ -227,7 +226,7 @@ func rewriteFileImports(fsys afero.Fs, path, oldImport, newImport string) (bool,
 	for _, imp := range f.Imports {
 		impPath, err := strconv.Unquote(imp.Path.Value)
 		if err != nil {
-			continue // non-literal import paths are not something a move rewrites
+			continue
 		}
 		if newPath, ok := replaceImport(impPath, oldImport, newImport); ok {
 			imp.Path.Value = strconv.Quote(newPath)
