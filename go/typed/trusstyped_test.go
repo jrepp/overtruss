@@ -86,6 +86,21 @@ func TestLoadRefusesCodeThatDoesNotCompile(t *testing.T) {
 	require.Contains(t, err.Error(), "undefined")
 }
 
+func TestLoadReportsUnderlyingDependencyError(t *testing.T) {
+	t.Setenv("GOPROXY", "off")
+	t.Setenv("GOWORK", "off")
+	root := t.TempDir()
+	for file, content := range map[string]string{
+		"go.mod":    "module example.test/broken\n\ngo 1.24\n\nrequire example.invalid/missing v1.0.0\n",
+		"broken.go": "package broken\nimport _ \"example.invalid/missing\"\n",
+	} {
+		require.NoError(t, os.WriteFile(filepath.Join(root, file), []byte(content), 0o600))
+	}
+	_, err := Load(t.Context(), root, []string{"./..."})
+	require.ErrorContains(t, err, "no export data for example.invalid/missing")
+	require.ErrorContains(t, err, "missing go.sum entry")
+}
+
 func TestStructureFollowsUsesAcrossFiles(t *testing.T) {
 	root := t.TempDir()
 	for file, contents := range map[string]string{

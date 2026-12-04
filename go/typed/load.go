@@ -112,10 +112,13 @@ func Load(ctx context.Context, root string, patterns []string) ([]*Package, erro
 		absRoot = resolved
 	}
 	exports := make(map[string]string, len(all))
+	exportErrors := make(map[string]string)
 	var targets []listed
 	for _, p := range all {
 		if p.Export != "" {
 			exports[p.ImportPath] = p.Export
+		} else if p.Error != nil {
+			exportErrors[p.ImportPath] = firstLine(p.Error.Err)
 		}
 		if p.DepOnly || p.Standard {
 			continue
@@ -135,7 +138,7 @@ func Load(ctx context.Context, root string, patterns []string) ([]*Package, erro
 	for range max(1, runtime.NumCPU()) {
 		wg.Go(func() {
 			for i := range jobs {
-				out[i], errs[i] = check(targets[i], absRoot, exports)
+				out[i], errs[i] = check(targets[i], absRoot, exports, exportErrors)
 			}
 		})
 	}
@@ -154,7 +157,7 @@ func Load(ctx context.Context, root string, patterns []string) ([]*Package, erro
 // check parses and type-checks one package from source. Its imports come
 // from export data, so no dependency is type-checked twice. It resolves the
 // package directory before making it relative to the already resolved root.
-func check(p listed, absRoot string, exports map[string]string) (*Package, error) {
+func check(p listed, absRoot string, exports, exportErrors map[string]string) (*Package, error) {
 	fset := token.NewFileSet()
 	names := append(append([]string(nil), p.GoFiles...), p.CgoFiles...)
 	files := make([]*ast.File, 0, len(names))
@@ -171,6 +174,9 @@ func check(p listed, absRoot string, exports map[string]string) (*Package, error
 		}
 		file, ok := exports[path]
 		if !ok {
+			if reason := exportErrors[path]; reason != "" {
+				return nil, fmt.Errorf("no export data for %s: %s", path, reason)
+			}
 			return nil, fmt.Errorf("no export data for %s", path)
 		}
 		return os.Open(filepath.Clean(file))
