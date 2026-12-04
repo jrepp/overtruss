@@ -37,9 +37,12 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Check the latest tag
+      # Fail the pull request, not main, when its version breaks a release rule.
+      - name: Check the version this pull request would release
         run: |
-          latest=$(git describe --tags --abbrev=0 2>/dev/null || true)
-          if [[ -n "$latest" ]]; then
-            go run ./cmd/versioncheck "$latest"
+          plan=$(bash scripts/release_plan.sh)
+          tag=$(sed -n 's/^tag=//p' <<<"$plan")
+          if [[ -n "$tag" ]]; then
+            latest=$(git describe --tags --abbrev=0 2>/dev/null || true)
+            go run ./cmd/versioncheck "$tag" "$latest"
           fi
