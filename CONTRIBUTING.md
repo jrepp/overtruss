@@ -42,6 +42,7 @@ mechanics live in `AGENTS.md` and `docs/`.
 
 ## Versions
 
-Releases follow `docs/releasing.md`. Candidates are cut automatically from
-merged conventional commits by release-please; a human previews a candidate
-on codebases and promotes it to a release. The Go module stays at `v0`/`v1`.
+Releases follow `docs/releasing.md`. The version in the root `Cargo.toml`
+is the release switch: merging `X.Y.Z-rc.N` publishes a candidate, a human
+previews it on codebases, and merging `X.Y.Z` releases it. The Go module
+stays at `v0`/`v1`.
