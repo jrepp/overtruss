@@ -1,0 +1,1 @@
+rust.concurrency.consistent-lock-order lib.rs:13 bank::Tree::child and bank::Tree::parent are taken in both orders: bank::Tree::child then bank::Tree::parent in bank::Tree::climb (lib.rs:20 -> lib.rs:25); bank::Tree::parent then bank::Tree::child in bank::Tree::attach (lib.rs:13 -> lib.rs:14) (two threads taking them in opposite orders can deadlock)

@@ -1,0 +1,8 @@
+[workspace]
+members = ["api"]
+exclude = ["vendor"]
+resolver = "3"
+
+# A prefix must own the item by whole path segments: `vend` does not own `vendor`.
+[workspace.metadata.overtruss.owned-api-types]
+allow = ["vend"]

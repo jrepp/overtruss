@@ -1,0 +1,1 @@
+rust.reachability.unreachable-code main.rs:7 tally::sample (only tests reach it)

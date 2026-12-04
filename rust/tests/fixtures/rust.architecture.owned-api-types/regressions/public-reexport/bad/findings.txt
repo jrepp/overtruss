@@ -1,0 +1,1 @@
+rust.architecture.owned-api-types api/lib.rs:2 api::Client exposes vendor::Client (type owned by another package)

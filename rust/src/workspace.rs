@@ -1,72 +1,22 @@
-use crate::Truss;
-use serde::Deserialize;
+//! Rules over the dependency declarations of workspace members.
+
+use crate::cargo::Metadata;
+use crate::catalog::{Finding, Truss};
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
-use std::process::Command;
 
-#[derive(Deserialize)]
-struct Metadata {
-    workspace_members: HashSet<String>,
-    packages: Vec<Package>,
-}
-
-#[derive(Deserialize)]
-struct Package {
-    id: String,
-    name: String,
-    manifest_path: PathBuf,
-    dependencies: Vec<Dependency>,
-}
-
-#[derive(Deserialize)]
-struct Dependency {
-    name: String,
-    path: Option<PathBuf>,
-    source: Option<String>,
-    req: String,
-}
-
-pub(crate) fn findings(truss: Truss, manifest: &Path) -> Result<Vec<String>, String> {
-    let output = Command::new("cargo")
-        .args([
-            "metadata",
-            "--offline",
-            "--no-deps",
-            "--format-version",
-            "1",
-            "--manifest-path",
-        ])
-        .arg(manifest)
-        .output()
-        .map_err(|error| format!("running cargo metadata: {error}"))?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
-    }
-    let metadata: Metadata = serde_json::from_slice(&output.stdout)
-        .map_err(|error| format!("decoding cargo metadata: {error}"))?;
-    let members: Vec<_> = metadata
-        .packages
-        .iter()
-        .filter(|package| metadata.workspace_members.contains(&package.id))
-        .collect();
-    let mut directories = HashSet::new();
-    if matches!(truss, Truss::WorkspacePathDependencies) {
-        for directory in members
-            .iter()
-            .filter_map(|member| member.manifest_path.parent())
-        {
-            directories.insert(canonical_directory(directory)?);
-        }
-    }
+pub(crate) fn findings(truss: Truss, metadata: &Metadata) -> Result<Vec<Finding>, String> {
+    let members: Vec<_> = metadata.members().collect();
+    let directories: HashSet<_> = members.iter().map(|member| &member.directory).collect();
     let mut findings = Vec::new();
     for member in members {
         for dependency in &member.dependencies {
             let source = dependency.source.as_deref().unwrap_or_default();
             let reason = match truss {
-                Truss::WorkspacePathDependencies => match &dependency.path {
-                    Some(path) if !directories.contains(&canonical_directory(path)?) => {
+                Truss::WorkspacePathDependencies => match &dependency.directory {
+                    Some(Ok(directory)) if !directories.contains(directory) => {
                         "path dependency outside workspace membership"
                     }
+                    Some(Err(unresolved)) => return Err(unresolved.clone()),
                     _ => continue,
                 },
                 Truss::RegistryVersionRequirements
@@ -80,17 +30,22 @@ pub(crate) fn findings(truss: Truss, manifest: &Path) -> Result<Vec<String>, Str
                 }
                 _ => continue,
             };
-            findings.push(format!("{} -> {} ({reason})", member.name, dependency.name));
+            let manifest = &member.manifest_path;
+            let file = manifest
+                .strip_prefix(&metadata.workspace_root)
+                .unwrap_or(manifest);
+            findings.push(Finding {
+                text: format!("{} -> {} ({reason})", member.name, dependency.name),
+                file: Some(file.to_string_lossy().replace('\\', "/")),
+                line: 0,
+                module: None,
+                key: None,
+            });
         }
     }
     findings.sort();
     findings.dedup();
     Ok(findings)
-}
-
-fn canonical_directory(path: &Path) -> Result<PathBuf, String> {
-    path.canonicalize()
-        .map_err(|error| format!("{}: {error}", path.display()))
 }
 
 fn has_commit_pin(source: &str) -> bool {
@@ -101,4 +56,73 @@ fn has_commit_pin(source: &str) -> bool {
             .filter_map(|pair| pair.strip_prefix("rev="))
             .any(|rev| rev.len() == 40 && rev.bytes().all(|byte| byte.is_ascii_hexdigit()))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cargo;
+
+    /// A workspace held in memory as `cargo metadata` would describe it.
+    fn workspace(dependencies: &str) -> Metadata {
+        let json = format!(
+            r#"{{"workspace_members": ["app"], "workspace_root": "/w", "packages": [
+                {{"id": "app", "name": "app", "manifest_path": "/w/app/Cargo.toml",
+                  "targets": [], "dependencies": [{dependencies}]}},
+                {{"id": "other", "name": "other", "manifest_path": "/w/other/Cargo.toml",
+                  "targets": [], "dependencies": []}}]}}"#
+        );
+        cargo::decode(json.as_bytes(), &|path| Ok(path.to_path_buf())).unwrap()
+    }
+
+    fn texts(truss: Truss, dependencies: &str) -> Vec<String> {
+        let found = findings(truss, &workspace(dependencies)).unwrap();
+        assert!(
+            found
+                .iter()
+                .all(|finding| finding.file.as_deref() == Some("app/Cargo.toml"))
+        );
+        found.into_iter().map(|finding| finding.text).collect()
+    }
+
+    #[test]
+    fn a_path_dependency_must_be_a_member() {
+        let dependencies = r#"
+            {"name": "app", "path": "/w/app", "source": null, "req": "*"},
+            {"name": "other", "path": "/w/other", "source": null, "req": "*"}"#;
+        assert_eq!(
+            texts(Truss::WorkspacePathDependencies, dependencies),
+            ["app -> other (path dependency outside workspace membership)"]
+        );
+    }
+
+    #[test]
+    fn a_registry_dependency_states_a_version() {
+        let dependencies = r#"
+            {"name": "any", "path": null, "source": "registry+https://example.invalid/index", "req": "*"},
+            {"name": "partial", "path": null, "source": "sparse+https://example.invalid/", "req": "1.*"},
+            {"name": "local", "path": "/w/app", "source": null, "req": "*"}"#;
+        assert_eq!(
+            texts(Truss::RegistryVersionRequirements, dependencies),
+            ["app -> any (registry dependency has unrestricted version requirement)"]
+        );
+    }
+
+    #[test]
+    fn a_git_dependency_pins_a_full_commit() {
+        let pin = "0123456789abcdef0123456789abcdef01234567";
+        let dependencies = format!(
+            r#"
+            {{"name": "branch", "path": null, "source": "git+https://example.invalid/a?branch=main", "req": "*"}},
+            {{"name": "short", "path": null, "source": "git+https://example.invalid/b?rev=0123456", "req": "*"}},
+            {{"name": "pinned", "path": null, "source": "git+https://example.invalid/c?rev={pin}#{pin}", "req": "*"}}"#
+        );
+        assert_eq!(
+            texts(Truss::GitCommitPins, &dependencies),
+            [
+                "app -> branch (git dependency lacks a full commit pin)",
+                "app -> short (git dependency lacks a full commit pin)"
+            ]
+        );
+    }
 }

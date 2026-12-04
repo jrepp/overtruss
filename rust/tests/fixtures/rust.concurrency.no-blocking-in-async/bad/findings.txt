@@ -1,0 +1,3 @@
+rust.concurrency.no-blocking-in-async lib.rs:4 shop::size blocks through shop::load -> std::fs::read_to_string (async code reaches a blocking call without offloading it)
+rust.concurrency.no-blocking-in-async lib.rs:12 shop::pause blocks through std::thread::functions::sleep (async code reaches a blocking call without offloading it)
+rust.concurrency.no-blocking-in-async lib.rs:16 shop::listen blocks through std::net::tcp::TcpStream::connect (async code reaches a blocking call without offloading it)

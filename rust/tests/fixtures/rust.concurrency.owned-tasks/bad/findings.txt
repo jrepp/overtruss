@@ -1,0 +1,3 @@
+rust.concurrency.owned-tasks lib.rs:4 shop::start drops the handle of tokio::task::spawn (nothing awaits, joins or aborts it)
+rust.concurrency.owned-tasks lib.rs:9 shop::flush drops the handle of tokio::task::spawn_blocking (nothing awaits, joins or aborts it)
+rust.concurrency.owned-tasks lib.rs:13 shop::watch drops the handle of std::thread::functions::spawn (nothing awaits, joins or aborts it)

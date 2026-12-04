@@ -1,0 +1,4 @@
+rust.errors.typed-api-errors store/lib.rs:3 store::open returns Result<_, Box<dyn Error>> (callers cannot match an erased error)
+rust.errors.typed-api-errors store/lib.rs:7 store::parse returns Result<_, String> (callers cannot match an erased error)
+rust.errors.typed-api-errors store/lib.rs:11 store::encode returns Result<_, Box<dyn Error>> (callers cannot match an erased error)
+rust.errors.typed-api-errors store/lib.rs:15 store::name returns Result<_, &str> (callers cannot match an erased error)

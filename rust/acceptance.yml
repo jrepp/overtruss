@@ -1,0 +1,129 @@
+# Truss acceptance matrix: one case per truss `overtruss-rust list` prints.
+# Each case names a negative workspace (code the truss must reject) and a
+# positive one (code it must accept), run through the released executable.
+# `cargo test -p overtruss-rust --test acceptance truss_acceptance` executes
+# the matrix; acceptance_index_covers_every_truss fails when a truss has no
+# case here, or a regression directory has no record.
+#
+# Kinds:
+#   manifest  negative and positive are Cargo workspaces under `fixtures`.
+#             The truss reads their dependency declarations from
+#             `cargo metadata`.
+#   program   negative and positive are Cargo workspaces under `fixtures`.
+#             The truss reads the resolved items, types and calls of the
+#             whole workspace, so the lane needs the rust-src component.
+#
+# The negative workspace records its exact diagnostics in findings.txt. A
+# regression is a named pair under CODE/regressions/NAME; count is the exact
+# number of findings its negative workspace contributes, and its positive
+# workspace contributes none.
+
+schema: truss-acceptance/v1
+language: rust
+fixtures: rust/tests/fixtures
+
+cases:
+  - truss: rust.workspace.path-dependencies-are-members
+    kind: manifest
+    negative: rust.workspace.path-dependencies-are-members/bad
+    positive: rust.workspace.path-dependencies-are-members/good
+  - truss: rust.workspace.registry-dependencies-have-version-constraints
+    kind: manifest
+    negative: rust.workspace.registry-dependencies-have-version-constraints/bad
+    positive: rust.workspace.registry-dependencies-have-version-constraints/good
+  - truss: rust.workspace.git-dependencies-pin-commits
+    kind: manifest
+    negative: rust.workspace.git-dependencies-pin-commits/bad
+    positive: rust.workspace.git-dependencies-pin-commits/good
+    regressions:
+      - name: non-hex-revision
+        count: 1
+  - truss: rust.architecture.declared-layers
+    kind: program
+    negative: rust.architecture.declared-layers/bad
+    positive: rust.architecture.declared-layers/good
+  - truss: rust.architecture.layered-imports
+    kind: program
+    negative: rust.architecture.layered-imports/bad
+    positive: rust.architecture.layered-imports/good
+    regressions:
+      - name: crate-visibility
+        count: 1
+  - truss: rust.architecture.acyclic-modules
+    kind: program
+    negative: rust.architecture.acyclic-modules/bad
+    positive: rust.architecture.acyclic-modules/good
+    regressions:
+      - name: test-only-import
+        count: 1
+  - truss: rust.architecture.effect-free-layers
+    kind: program
+    negative: rust.architecture.effect-free-layers/bad
+    positive: rust.architecture.effect-free-layers/good
+    regressions:
+      - name: item-initializer
+        count: 1
+      - name: fs-value-accessors
+        count: 1
+  - truss: rust.architecture.owned-api-types
+    kind: program
+    negative: rust.architecture.owned-api-types/bad
+    positive: rust.architecture.owned-api-types/good
+    regressions:
+      - name: allowed-vocabulary
+        count: 1
+      - name: impl-trait
+        count: 1
+      - name: public-reexport
+        count: 1
+      - name: allow-exported-path
+        count: 1
+  - truss: rust.reachability.unreachable-code
+    kind: program
+    negative: rust.reachability.unreachable-code/bad
+    positive: rust.reachability.unreachable-code/good
+    regressions:
+      - name: cfg-test-helper
+        count: 1
+      - name: private-module-reexport
+        count: 1
+      - name: trait-method-called-through-impl
+        count: 1
+      - name: attribute-named-function
+        count: 1
+      - name: type-received-through-signature
+        count: 1
+  - truss: rust.errors.typed-api-errors
+    kind: program
+    negative: rust.errors.typed-api-errors/bad
+    positive: rust.errors.typed-api-errors/good
+  - truss: rust.reachability.public-items-have-outside-users
+    kind: program
+    negative: rust.reachability.public-items-have-outside-users/bad
+    positive: rust.reachability.public-items-have-outside-users/good
+  - truss: rust.security.unsafe-budget
+    kind: program
+    negative: rust.security.unsafe-budget/bad
+    positive: rust.security.unsafe-budget/good
+    regressions:
+      - name: over-baseline
+        count: 3
+  - truss: rust.architecture.unsafe-in-declared-layers
+    kind: program
+    negative: rust.architecture.unsafe-in-declared-layers/bad
+    positive: rust.architecture.unsafe-in-declared-layers/good
+  - truss: rust.concurrency.no-blocking-in-async
+    kind: program
+    negative: rust.concurrency.no-blocking-in-async/bad
+    positive: rust.concurrency.no-blocking-in-async/good
+  - truss: rust.concurrency.owned-tasks
+    kind: program
+    negative: rust.concurrency.owned-tasks/bad
+    positive: rust.concurrency.owned-tasks/good
+  - truss: rust.concurrency.consistent-lock-order
+    kind: program
+    negative: rust.concurrency.consistent-lock-order/bad
+    positive: rust.concurrency.consistent-lock-order/good
+    regressions:
+      - name: drop-in-branch
+        count: 1

@@ -1,0 +1,1 @@
+rust.concurrency.consistent-lock-order lib.rs:12 bank::Bank::checking and bank::Bank::savings are taken in both orders: bank::Bank::checking then bank::Bank::savings in bank::Bank::cover (lib.rs:20 -> lib.rs:21); bank::Bank::savings then bank::Bank::checking in bank::Bank::sweep (lib.rs:12 -> lib.rs:13) (two threads taking them in opposite orders can deadlock)

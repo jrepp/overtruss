@@ -1,0 +1,1 @@
+rust.architecture.owned-api-types api/lib.rs:8 api::ok exposes http::ok (function owned by another package)

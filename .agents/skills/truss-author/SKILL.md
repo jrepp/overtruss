@@ -11,6 +11,6 @@ Define what one finding counts. For an allowlist, test the same observed key aga
 
 For Go, bind the worker in truss/registry.yml and add a case to go/acceptance.yml. Exercise the same worker the CLI runs. Put a violation and its closest clean counterpart under go/testdata/acceptance/CODE. Use `just truss-manual` to regenerate the worked example and `just truss-acceptance` to exercise the whole catalog.
 
-For Rust, register the code in the native tool, add the corresponding workspace pair to rust/tests/fixtures, and run `cargo test --workspace --locked`. Make the negative assertion identify the dependency that caused the finding.
+For Rust, register the code in the native tool, add the corresponding workspace pair to rust/tests/fixtures, add its case to `rust/acceptance.yml`, and run `cargo test --workspace --locked`. Cover the rule's edge cases with in-memory programs beside the rule in `rust/src/checks.rs` or `rust/src/workspace.rs`. Make the negative assertion identify the dependency that caused the finding.
 
-Record new counterexamples under the truss’s `regressions/NAME/` fixtures. Add the exact Go count in `go/acceptance.yml` or the expected Rust diagnostics in `bad/findings.txt`. Run `just regression TRUSS_CODE` before and after the fix. See [the fixture formats](../../../docs/dev/trusses.md#recording-a-regression).
+Record new counterexamples under the truss’s `regressions/NAME/` fixtures. Add the exact count in `go/acceptance.yml` or `rust/acceptance.yml`; a Rust pair also records its expected diagnostics in `bad/findings.txt`. Run `just regression TRUSS_CODE` before and after the fix. See [the fixture formats](../../../docs/dev/trusses.md#recording-a-regression).

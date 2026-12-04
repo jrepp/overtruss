@@ -1,0 +1,1 @@
+rust.architecture.layered-imports lib.rs:18 shop::domain -> shop::shell_name (layer domain depends outward on layer shell)
