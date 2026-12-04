@@ -1,0 +1,2 @@
+rust.architecture.declared-layers shop (module belongs to no declared layer)
+rust.architecture.declared-layers shop::adapters (module belongs to no declared layer)

@@ -1,0 +1,23 @@
+[package]
+name = "shop"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "lib.rs"
+
+[workspace]
+
+[[workspace.metadata.overtruss.architecture.layers]]
+name = "shell"
+units = ["shop"]
+
+[[workspace.metadata.overtruss.architecture.layers]]
+name = "ffi"
+units = ["shop::ffi"]
+allow-unsafe = true
+
+[[workspace.metadata.overtruss.architecture.layers]]
+name = "domain"
+units = ["shop::domain"]

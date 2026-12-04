@@ -1,0 +1,2 @@
+rust.architecture.unsafe-in-declared-layers lib.rs:12 unsafe impl Send for Order in shop::domain (layer domain does not allow unsafe)
+rust.architecture.unsafe-in-declared-layers lib.rs:16 unsafe block in shop::domain::total (layer domain does not allow unsafe)

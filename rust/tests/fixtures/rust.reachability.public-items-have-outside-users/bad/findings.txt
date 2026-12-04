@@ -1,0 +1,1 @@
+rust.reachability.public-items-have-outside-users core/lib.rs:5 core::scale (public, used only inside its own crate)

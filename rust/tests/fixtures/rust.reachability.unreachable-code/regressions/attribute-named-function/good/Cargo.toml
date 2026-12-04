@@ -1,0 +1,3 @@
+[workspace]
+members = ["config", "derive_stub"]
+resolver = "3"

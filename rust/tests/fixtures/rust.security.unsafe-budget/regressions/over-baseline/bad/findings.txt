@@ -1,0 +1,3 @@
+rust.security.unsafe-budget lib.rs:4 unsafe block in shop::first (unsafe code counts against crate shop's budget)
+rust.security.unsafe-budget lib.rs:9 unsafe block in shop::last (unsafe code counts against crate shop's budget)
+rust.security.unsafe-budget shop: 2 measured, 1 allowed by truss/baselines/rust.security.unsafe-budget.txt

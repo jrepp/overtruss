@@ -37,7 +37,7 @@ regression code:
     export OVERTRUSS_REGRESSION_CODE="$1"
     case "$1" in
       go.*) OVERTRUSS_ACCEPTANCE=1 go test -count=1 -v ./cmd/overtruss -run '^Test(TrussAcceptance|AcceptanceIndexCoversEveryTruss)$' ;;
-      rust.*) cargo test --locked -p overtruss-rust --test acceptance every_native_truss_runs_against_both_workspaces ;;
+      rust.*) cargo test --locked -p overtruss-rust --test acceptance -- acceptance_index_covers_every_truss truss_acceptance ;;
       *) echo "expected a Go or Rust truss code" >&2; exit 2 ;;
     esac
 
@@ -78,9 +78,7 @@ journeys:
 rust-test:
     cargo fmt --all --check
     OVERTRUSS_REGRESSION_CODE= cargo test --workspace --locked
-    cargo run --quiet --locked -p overtruss-rust -- check rust.workspace.path-dependencies-are-members
-    cargo run --quiet --locked -p overtruss-rust -- check rust.workspace.registry-dependencies-have-version-constraints
-    cargo run --quiet --locked -p overtruss-rust -- check rust.workspace.git-dependencies-pin-commits
+    cargo run --quiet --locked -p overtruss-rust -- check --all
     cargo run --quiet --locked -p overtruss-rust -- llms | cmp - truss/llms.txt
 
 vendored-consumer:

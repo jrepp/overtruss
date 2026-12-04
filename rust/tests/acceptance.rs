@@ -5,77 +5,198 @@ use std::process::Command;
 
 const BIN: &str = env!("CARGO_BIN_EXE_overtruss-rust");
 
-#[test]
-fn every_native_truss_runs_against_both_workspaces() {
+/// The acceptance index, in the schema the Go matrix uses.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Index {
+    schema: String,
+    language: String,
+    fixtures: String,
+    cases: Vec<Case>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Case {
+    truss: String,
+    kind: Kind,
+    negative: String,
+    positive: String,
+    #[serde(default)]
+    regressions: Vec<Regression>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum Kind {
+    Manifest,
+    Program,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Regression {
+    name: String,
+    /// The exact number of findings the negative workspace contributes.
+    count: usize,
+}
+
+fn repository() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
+}
+
+fn index() -> Index {
+    let text = fs::read_to_string(repository().join("rust/acceptance.yml")).unwrap();
+    let index: Index = serde_yaml_ng::from_str(&text).unwrap();
+    assert_eq!(index.schema, "truss-acceptance/v1");
+    assert_eq!(index.language, "rust");
+    index
+}
+
+fn listed() -> Vec<(String, String)> {
     let catalog = Command::new(BIN).arg("list").output().unwrap();
     assert!(catalog.status.success());
-    let listing = String::from_utf8(catalog.stdout).unwrap();
-    let codes: BTreeSet<_> = listing
-        .lines()
-        .map(|line| line.split_whitespace().next().unwrap())
-        .collect();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-    let fixtures: BTreeSet<_> = fs::read_dir(&root)
+    String::from_utf8(catalog.stdout)
         .unwrap()
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .collect();
-    assert!(!codes.is_empty());
-    assert_eq!(codes, fixtures.iter().map(String::as_str).collect());
-    let wanted = std::env::var("OVERTRUSS_REGRESSION_CODE").unwrap_or_default();
-    assert!(
-        wanted.is_empty() || codes.contains(wanted.as_str()),
-        "unknown Rust truss {wanted}"
+        .lines()
+        .map(|line| {
+            let (code, title) = line.split_once("  ").unwrap();
+            (code.to_owned(), title.to_owned())
+        })
+        .collect()
+}
+
+fn directories(path: &Path) -> BTreeSet<String> {
+    let Ok(entries) = fs::read_dir(path) else {
+        return BTreeSet::new();
+    };
+    entries
+        .map(|entry| entry.unwrap())
+        .filter(|entry| entry.file_type().unwrap().is_dir())
+        .map(|entry| entry.file_name().into_string().unwrap())
+        .collect()
+}
+
+/// Every truss has exactly one case, in catalog order, and every regression
+/// directory is registered: an unrecorded pair or a record without its pair
+/// fails here before the matrix runs.
+#[test]
+fn acceptance_index_covers_every_truss() {
+    let index = index();
+    let fixtures = repository().join(&index.fixtures);
+    let cases: Vec<_> = index.cases.iter().map(|case| case.truss.as_str()).collect();
+    let catalog = listed();
+    let codes: Vec<_> = catalog.iter().map(|(code, _)| code.as_str()).collect();
+    assert_eq!(cases, codes);
+    assert_eq!(
+        directories(&fixtures),
+        codes.iter().map(|code| (*code).to_owned()).collect()
     );
-    for code in codes {
-        if !wanted.is_empty() && code != wanted {
-            continue;
-        }
-        let dir = root.join(code);
-        check_pair(code, &dir);
-        let regressions = dir.join("regressions");
-        if regressions.exists() {
-            for entry in fs::read_dir(regressions).unwrap() {
-                let entry = entry.unwrap();
-                assert!(entry.file_type().unwrap().is_dir());
-                check_pair(code, &entry.path());
+    for case in &index.cases {
+        let manifest = case.truss.starts_with("rust.workspace.");
+        assert_eq!(
+            matches!(case.kind, Kind::Manifest),
+            manifest,
+            "{}",
+            case.truss
+        );
+        let recorded: BTreeSet<_> = case.regressions.iter().map(|r| r.name.clone()).collect();
+        assert_eq!(recorded.len(), case.regressions.len(), "{}", case.truss);
+        assert_eq!(
+            directories(&fixtures.join(&case.truss).join("regressions")),
+            recorded,
+            "{}",
+            case.truss
+        );
+        let mut workspaces = vec![case.negative.clone(), case.positive.clone()];
+        for regression in &case.regressions {
+            assert!(regression.count > 0, "{} {}", case.truss, regression.name);
+            for side in ["bad", "good"] {
+                let pair = format!("{}/regressions/{}/{side}", case.truss, regression.name);
+                workspaces.push(pair);
             }
+        }
+        for workspace in workspaces {
+            assert!(
+                fixtures.join(&workspace).join("Cargo.toml").is_file(),
+                "{workspace} has no Cargo.toml"
+            );
         }
     }
 }
 
-fn check_pair(code: &str, root: &Path) {
-    for (case, expected) in [("good", 0), ("bad", 1)] {
-        let dir = root.join(case);
-        let result = Command::new(BIN)
-            .args(["check", code, "--manifest-path"])
-            .arg(dir.join("Cargo.toml"))
-            .output()
-            .unwrap();
-        assert_eq!(
-            result.status.code(),
-            Some(expected),
-            "{code} at {}: {}",
-            dir.display(),
-            String::from_utf8_lossy(&result.stderr)
-        );
-        let expected_output = if expected == 1 {
-            let recorded = fs::read_to_string(dir.join("findings.txt")).unwrap();
-            assert!(
-                !recorded.trim().is_empty(),
-                "empty findings at {}",
-                dir.display()
-            );
-            recorded
-        } else {
-            String::new()
-        };
-        assert_eq!(
-            String::from_utf8(result.stdout).unwrap(),
-            expected_output,
-            "{code} at {}",
-            dir.display()
-        );
+/// Runs the matrix through the executable, one thread per truss. Set
+/// OVERTRUSS_REGRESSION_CODE to replay a single truss.
+#[test]
+fn truss_acceptance() {
+    let index = index();
+    let fixtures = repository().join(&index.fixtures);
+    let wanted = std::env::var("OVERTRUSS_REGRESSION_CODE").unwrap_or_default();
+    assert!(
+        wanted.is_empty() || index.cases.iter().any(|case| case.truss == wanted),
+        "unknown Rust truss {wanted}"
+    );
+    std::thread::scope(|scope| {
+        for case in &index.cases {
+            if !wanted.is_empty() && case.truss != wanted {
+                continue;
+            }
+            let fixtures = &fixtures;
+            scope.spawn(move || {
+                rejects(&case.truss, &fixtures.join(&case.negative), None);
+                accepts(&case.truss, &fixtures.join(&case.positive));
+                for regression in &case.regressions {
+                    let pair = fixtures
+                        .join(&case.truss)
+                        .join("regressions")
+                        .join(&regression.name);
+                    rejects(&case.truss, &pair.join("bad"), Some(regression.count));
+                    accepts(&case.truss, &pair.join("good"));
+                }
+            });
+        }
+    });
+}
+
+fn check(code: &str, workspace: &Path) -> (Option<i32>, String) {
+    let result = Command::new(BIN)
+        .args(["check", code, "--manifest-path"])
+        .arg(workspace.join("Cargo.toml"))
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        matches!(result.status.code(), Some(0 | 1)),
+        "{code} at {}: {stderr}",
+        workspace.display()
+    );
+    (
+        result.status.code(),
+        String::from_utf8(result.stdout).unwrap(),
+    )
+}
+
+/// The negative workspace reports exactly its recorded diagnostics.
+fn rejects(code: &str, workspace: &Path, count: Option<usize>) {
+    let at = workspace.display();
+    let (status, findings) = check(code, workspace);
+    assert_eq!(status, Some(1), "{code} accepts {at}");
+    let recorded = fs::read_to_string(workspace.join("findings.txt")).unwrap();
+    assert_eq!(findings, recorded, "{code} at {at}");
+    if let Some(count) = count {
+        assert_eq!(findings.lines().count(), count, "{code} at {at}");
     }
+}
+
+/// The positive workspace reports nothing.
+fn accepts(code: &str, workspace: &Path) {
+    let (status, findings) = check(code, workspace);
+    assert_eq!(
+        (status, findings.as_str()),
+        (Some(0), ""),
+        "{code} rejects {}",
+        workspace.display()
+    );
 }
 
 #[test]
@@ -104,4 +225,399 @@ fn numbered_code_emits_canonical_findings() {
         .unwrap();
     assert_eq!(result.status.code(), Some(1));
     assert_eq!(result.stdout, fs::read(dir.join("findings.txt")).unwrap());
+}
+
+#[test]
+fn a_layer_check_without_a_declaration_is_invalid_input() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/rust.architecture.acyclic-modules/good");
+    let result = Command::new(BIN)
+        .args(["check", "rust.architecture.layered-imports"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("no architecture is declared"));
+}
+
+#[test]
+fn graph_exports_resolved_call_edges() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/rust.architecture.effect-free-layers/bad");
+    let result = Command::new(BIN)
+        .arg("graph")
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(0));
+    let graph = String::from_utf8(result.stdout).unwrap();
+    assert!(graph.contains("overtruss/rust-item-graph/v1"));
+    assert!(graph.contains("std::time::Instant::now"));
+    assert!(graph.contains("std::io::stdio::_print"));
+}
+
+#[test]
+fn version_reports_the_cargo_package_version() {
+    let output = Command::new(BIN).arg("version").output().unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!("overtruss-rust v{}\n", env!("CARGO_PKG_VERSION"))
+    );
+}
+
+/// A layer check where no layers are declared does not apply: the audit
+/// lists it as excluded, with the reason, and still exits 0.
+#[test]
+fn audit_inventories_every_truss_and_fails_only_when_a_check_cannot_run() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let audit = |workspace: &str| {
+        Command::new(BIN)
+            .args(["audit", "--json", "--manifest-path"])
+            .arg(fixtures.join(workspace).join("Cargo.toml"))
+            .output()
+            .unwrap()
+    };
+    let debt = audit("rust.architecture.layered-imports/bad");
+    assert_eq!(debt.status.code(), Some(0));
+    let result: serde_json::Value = serde_json::from_slice(&debt.stdout).unwrap();
+    assert_eq!(result["schema"], "truss-result/v1");
+    assert_eq!(result["kind"], "audit");
+    let layered = result["outcomes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|outcome| outcome["truss_code"] == "rust.architecture.layered-imports")
+        .unwrap();
+    assert_eq!(layered["status"], "violation");
+    assert_eq!(layered["sites"][0]["label"], "shop");
+
+    let undeclared = audit("rust.architecture.acyclic-modules/good");
+    assert_eq!(undeclared.status.code(), Some(0));
+    let result: serde_json::Value = serde_json::from_slice(&undeclared.stdout).unwrap();
+    let outcomes = result["outcomes"].as_array().unwrap();
+    assert!(
+        outcomes
+            .iter()
+            .all(|outcome| outcome["status"] != "not_run")
+    );
+    let excluded: Vec<_> = result["excluded"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|excluded| {
+            assert!(
+                excluded["reason"]
+                    .as_str()
+                    .unwrap()
+                    .contains("no architecture is declared")
+            );
+            excluded["truss_code"].as_str().unwrap()
+        })
+        .collect();
+    let layer_checks = [
+        "rust.architecture.declared-layers",
+        "rust.architecture.layered-imports",
+        "rust.architecture.effect-free-layers",
+        "rust.architecture.unsafe-in-declared-layers",
+    ];
+    assert_eq!(excluded, layer_checks);
+    assert_eq!(outcomes.len() + excluded.len(), listed().len());
+    assert!(
+        outcomes
+            .iter()
+            .all(|outcome| !layer_checks.contains(&outcome["truss_code"].as_str().unwrap()))
+    );
+}
+
+/// `check --all` runs the trusses that apply and notes the ones left out;
+/// a declaration that is present but invalid fails before the program loads.
+#[test]
+fn check_all_leaves_out_what_does_not_apply_and_rejects_invalid_declarations() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let run = |manifest: &Path| {
+        let output = Command::new(BIN)
+            .args(["check", "--all", "--manifest-path"])
+            .arg(manifest)
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            String::from_utf8(output.stdout).unwrap(),
+            String::from_utf8(output.stderr).unwrap(),
+        )
+    };
+    let (status, stdout, stderr) =
+        run(&fixtures.join("rust.architecture.acyclic-modules/bad/Cargo.toml"));
+    assert_eq!(status, Some(1), "{stderr}");
+    assert!(
+        stdout.contains("rust.architecture.acyclic-modules "),
+        "{stdout}"
+    );
+    assert!(
+        stderr.contains("rust.architecture.layered-imports excluded: no architecture is declared"),
+        "{stderr}"
+    );
+
+    let work = std::env::temp_dir().join(format!("overtruss-invalid-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&work);
+    copy_workspace(
+        &fixtures.join("rust.architecture.acyclic-modules/good"),
+        &work,
+    );
+    let manifest = work.join("Cargo.toml");
+    let declared = fs::read_to_string(&manifest).unwrap()
+        + "\n[workspace.metadata.overtruss.architecture]\nlayers = []\n";
+    fs::write(&manifest, declared).unwrap();
+    let (status, stdout, stderr) = run(&manifest);
+    assert_eq!((status, stdout.as_str()), (Some(2), ""), "{stderr}");
+    assert!(stderr.contains("declare at least one layer"), "{stderr}");
+    fs::remove_dir_all(&work).unwrap();
+}
+
+#[test]
+fn map_writes_a_bundle_whose_sites_name_units() {
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/rust.architecture.layered-imports/bad/Cargo.toml");
+    let file = std::env::temp_dir().join(format!("overtruss-map-{}.json", std::process::id()));
+    let output = Command::new(BIN)
+        .args(["map", "--manifest-path"])
+        .arg(&workspace)
+        .arg("--data")
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let bundle: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    fs::remove_file(&file).unwrap();
+    assert_eq!(bundle["schema"], "overtruss/map/v1");
+    assert_eq!(bundle["language"], "rust");
+    assert_eq!(bundle["vocabulary"]["unit"]["singular"], "module");
+    let units: Vec<_> = bundle["units"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|unit| unit["id"].as_str().unwrap())
+        .collect();
+    for outcome in bundle["result"]["outcomes"].as_array().unwrap() {
+        for site in outcome["sites"].as_array().into_iter().flatten() {
+            assert!(units.contains(&site["label"].as_str().unwrap()));
+        }
+    }
+    assert_eq!(bundle["catalog"].as_array().unwrap().len(), 16);
+}
+
+/// Resolving names ahead on several threads changes the order the database
+/// interns items in; the exported facts must not follow it.
+#[test]
+fn the_facts_do_not_depend_on_the_job_count() {
+    let graph = |jobs: &str| {
+        let output = Command::new(BIN)
+            .args(["graph", "--jobs", jobs, "--manifest-path"])
+            .arg(repository().join("Cargo.toml"))
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0));
+        output.stdout
+    };
+    let on_demand = graph("1");
+    assert!(graph("4") == on_demand, "--jobs 4 changed the graph");
+    assert!(
+        graph("4") == on_demand,
+        "a second --jobs 4 run changed the graph"
+    );
+}
+
+#[test]
+fn an_audit_records_what_each_evidence_worker_cost() {
+    let output = Command::new(BIN)
+        .args(["audit", "--json", "--manifest-path"])
+        .arg(repository().join("Cargo.toml"))
+        .output()
+        .unwrap();
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let workers = result["metrics"]["workers"].as_array().unwrap();
+    let kinds: Vec<_> = workers.iter().map(|worker| &worker["kind"]).collect();
+    assert_eq!(kinds, ["cargo-metadata", "program-facts"]);
+    let trusses: u64 = workers.iter().map(|w| w["trusses"].as_u64().unwrap()).sum();
+    assert_eq!(trusses as usize, listed().len());
+}
+
+/// Copies a fixture workspace, so a test may write a baseline into it.
+fn copy_workspace(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_workspace(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+/// A baseline holds unsafe code to a count per crate: at its allowance the
+/// check passes, one more fails, fewer passes as stale, and recording a rise
+/// needs a reason.
+#[test]
+fn a_baseline_ratchets_the_unsafe_budget() {
+    const CODE: &str = "rust.security.unsafe-budget";
+    let work = std::env::temp_dir().join(format!("overtruss-baseline-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&work);
+    copy_workspace(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/rust.security.unsafe-budget/bad"),
+        &work,
+    );
+    let run = |args: &[&str]| {
+        let output = Command::new(BIN)
+            .args(args)
+            .arg("--manifest-path")
+            .arg(work.join("Cargo.toml"))
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            String::from_utf8(output.stdout).unwrap(),
+            String::from_utf8(output.stderr).unwrap(),
+        )
+    };
+    let file = work.join(format!("truss/baselines/{CODE}.txt"));
+    let rows = || -> Vec<String> {
+        fs::read_to_string(&file)
+            .unwrap()
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .map(str::to_owned)
+            .collect()
+    };
+    let allow = |rows: &str| {
+        let header: String = fs::read_to_string(&file)
+            .unwrap()
+            .lines()
+            .filter(|line| line.starts_with('#'))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        fs::write(&file, header + rows).unwrap();
+    };
+
+    let (status, stdout, _) = run(&["baseline", CODE]);
+    assert_eq!(status, Some(0));
+    assert!(
+        stdout.contains(&format!("truss/baselines/{CODE}.txt")),
+        "{stdout}"
+    );
+    assert_eq!(rows(), ["2 ffi", "4 shop"]);
+    assert_eq!(
+        run(&["check", CODE]),
+        (Some(0), String::new(), String::new())
+    );
+
+    // One occurrence above the allowance fails, and names only that crate.
+    allow("2 ffi\n3 shop\n");
+    let (status, stdout, _) = run(&["check", CODE]);
+    assert_eq!(status, Some(1));
+    let lines: Vec<_> = stdout.lines().collect();
+    assert_eq!(lines.len(), 5, "{stdout}");
+    assert!(
+        lines[..4]
+            .iter()
+            .all(|line| line.contains("crate shop's budget"))
+    );
+    assert_eq!(
+        lines[4],
+        format!("{CODE} shop: 4 measured, 3 allowed by truss/baselines/{CODE}.txt")
+    );
+
+    // Recording the rise is refused without a reason, and writes nothing.
+    let before = fs::read_to_string(&file).unwrap();
+    let (status, _, stderr) = run(&["baseline", CODE]);
+    assert_eq!(status, Some(2));
+    assert!(stderr.contains("shop: 4, allowed 3"), "{stderr}");
+    assert!(stderr.contains("nothing was written"), "{stderr}");
+    assert_eq!(fs::read_to_string(&file).unwrap(), before);
+    let (status, _, _) = run(&[
+        "baseline",
+        CODE,
+        "--grow-reason",
+        "raw buffer reads; owner decided",
+    ]);
+    assert_eq!(status, Some(0));
+    let text = fs::read_to_string(&file).unwrap();
+    let grown = text
+        .lines()
+        .find(|line| line.starts_with("# Grown at "))
+        .unwrap();
+    assert!(
+        grown.ends_with(
+            ": raw buffer reads; owner decided (shop: 4, allowed 3) # pragma: allowlist secret"
+        ),
+        "{grown}"
+    );
+    assert_eq!(rows(), ["2 ffi", "4 shop"]);
+
+    // Fewer occurrences than allowed pass, with a note to lower the baseline.
+    allow("2 ffi\n5 shop\n");
+    let (status, stdout, stderr) = run(&["check", CODE]);
+    assert_eq!((status, stdout.as_str()), (Some(0), ""));
+    assert!(
+        stderr.contains("stale at shop: now 4, baseline says 5"),
+        "{stderr}"
+    );
+
+    // A ratchet's bundle entry carries its allowance; the audit counts all
+    // debt. The workspace declares no layers, so the layer checks are
+    // excluded and the map exits 0.
+    let data = work.join("map.json");
+    let (status, _, _) = run(&["map", "--data", data.to_str().unwrap()]);
+    assert_eq!(status, Some(0));
+    let bundle: serde_json::Value = serde_json::from_slice(&fs::read(&data).unwrap()).unwrap();
+    let entry = bundle["catalog"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["code"] == CODE)
+        .unwrap();
+    assert_eq!(entry["mode"], "ratchet");
+    assert_eq!(
+        entry["allowance"]["path"],
+        format!("truss/baselines/{CODE}.txt")
+    );
+    assert_eq!(entry["allowance"]["allowed"], 7);
+    assert_eq!(
+        entry["allowance"]["stale"][0],
+        "shop: now 4, baseline says 5"
+    );
+    let outcome = bundle["result"]["outcomes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|outcome| outcome["truss_code"] == CODE)
+        .unwrap();
+    assert_eq!(outcome["existing_count"], 6);
+    assert_eq!(outcome["ratchet_baseline"]["entries"], 2);
+
+    // A malformed row is invalid input.
+    allow("2 ffi\nfour shop\n");
+    let (status, stdout, stderr) = run(&["check", CODE]);
+    assert_eq!((status, stdout.as_str()), (Some(2), ""));
+    assert!(stderr.contains("malformed row"), "{stderr}");
+
+    fs::remove_dir_all(&work).unwrap();
+}
+
+#[test]
+fn a_truss_without_keys_takes_no_baseline() {
+    let output = Command::new(BIN)
+        .args([
+            "baseline",
+            "rust.concurrency.owned-tasks",
+            "--manifest-path",
+            "absent.toml",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("does not count findings by key"));
 }

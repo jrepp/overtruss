@@ -1,0 +1,1 @@
+rust.architecture.acyclic-modules journal.rs:6 flags::journal -> flags::ledger -> flags::journal (module cycle)

@@ -1,0 +1,1 @@
+rust.architecture.effect-free-layers lib.rs:22 sizes::domain::load reaches fs through std::fs::read (layer domain forbids fs)

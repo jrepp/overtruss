@@ -1,0 +1,18 @@
+[package]
+name = "sizes"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+path = "lib.rs"
+
+[workspace]
+
+[[workspace.metadata.overtruss.architecture.layers]]
+name = "shell"
+units = ["sizes"]
+
+[[workspace.metadata.overtruss.architecture.layers]]
+name = "domain"
+units = ["sizes::domain"]
+forbid-effects = ["fs"]

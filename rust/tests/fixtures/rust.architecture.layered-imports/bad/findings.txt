@@ -1,0 +1,2 @@
+rust.architecture.layered-imports lib.rs:13 shop::domain -> shop::store::Db (layer domain depends outward on layer shell)
+rust.architecture.layered-imports lib.rs:16 shop::domain -> shop::store::Db::stock (layer domain depends outward on layer shell)
