@@ -6,6 +6,9 @@
 # Grown at 03c84c42e1ab: go/arch reads the scan dependency graph to seed and plan architecture targets; jrepp decided (go/arch -> go/scan: 1, allowed 0) # pragma: allowlist secret
 # Grown at 07ad6120b518: cmd/overtruss wires the architecture subcommand against go/arch; jrepp decided (cmd/overtruss -> go/arch: 1, allowed 0) # pragma: allowlist secret
 # Grown at 7d5e926a55af: cmd/versioncheck reads the scan graph and semver validation; jrepp decided (cmd/versioncheck -> go/scan: 1, allowed 0; cmd/versioncheck -> internal/semver: 1, allowed 0) # pragma: allowlist secret
+1 cmd/gomove -> go/arch
+1 cmd/gomove -> internal/move
+1 cmd/gomove -> internal/moveanalysis
 1 cmd/overtruss -> go/arch
 1 cmd/overtruss -> go/coverage
 1 cmd/overtruss -> go/reach

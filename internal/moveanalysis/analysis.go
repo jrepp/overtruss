@@ -1,4 +1,5 @@
-package move
+// Package moveanalysis reports names crossing a proposed file-family boundary.
+package moveanalysis
 
 import (
 	"fmt"
