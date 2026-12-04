@@ -1,0 +1,6 @@
+rust.security.unsafe-budget ffi/lib.rs:3 unsafe trait ffi::Zeroable (unsafe code counts against crate ffi's budget)
+rust.security.unsafe-budget ffi/lib.rs:8 unsafe impl Zeroable for u32 in ffi (unsafe code counts against crate ffi's budget)
+rust.security.unsafe-budget lib.rs:7 unsafe impl Send for Buffer in shop (unsafe code counts against crate shop's budget)
+rust.security.unsafe-budget lib.rs:21 unsafe block in shop::Buffer::first (unsafe code counts against crate shop's budget)
+rust.security.unsafe-budget lib.rs:24 unsafe fn shop::Buffer::get_unchecked (unsafe code counts against crate shop's budget)
+rust.security.unsafe-budget lib.rs:28 unsafe block in shop::Buffer::get_unchecked (unsafe code counts against crate shop's budget)

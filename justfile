@@ -23,6 +23,29 @@ version-check version:
 install-rust:
     cargo install --locked --path rust --root "$HOME/.local"
 
+# Install a released or candidate Rust CLI binary (e.g. v1.2.3-rc.1) for this host.
+install-rust-at version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    archive="overtruss-rust-$(rustc -vV | sed -n 's/^host: //p').tar.gz"
+    work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+    gh release download {{version}} --repo jrepp/overtruss --dir "$work" --pattern "$archive" --pattern SHA256SUMS
+    (cd "$work" && shasum -a 256 --ignore-missing --check SHA256SUMS)
+    mkdir -p "$HOME/.local/bin"
+    tar -xzf "$work/$archive" -C "$HOME/.local/bin" overtruss-rust
+    "$HOME/.local/bin/overtruss-rust" version
+
+# Install a Rust candidate and run every native check against a Cargo workspace.
+preview-rust version manifest:
+    @just install-rust-at {{version}}
+    overtruss-rust list | while read -r code _; do overtruss-rust check "$code" --manifest-path {{manifest}} || true; done
+
+# Set the version in the root Cargo.toml, e.g. 1.2.3-rc.1, then 1.2.3 to release it.
+release-version version:
+    sed -i.bak '/^\[workspace.package\]/,/^\[/s/^version = ".*"/version = "{{version}}"/' Cargo.toml && rm Cargo.toml.bak
+    cargo update --workspace --offline
+    bash scripts/release_plan.sh
+
 test:
     OVERTRUSS_REGRESSION_CODE= OVERTRUSS_ACCEPTANCE=1 go test -count=1 ./...
 
@@ -37,7 +60,7 @@ regression code:
     export OVERTRUSS_REGRESSION_CODE="$1"
     case "$1" in
       go.*) OVERTRUSS_ACCEPTANCE=1 go test -count=1 -v ./cmd/overtruss -run '^Test(TrussAcceptance|AcceptanceIndexCoversEveryTruss)$' ;;
-      rust.*) cargo test --locked -p overtruss-rust --test acceptance every_native_truss_runs_against_both_workspaces ;;
+      rust.*) cargo test --locked -p overtruss-rust --test acceptance -- acceptance_index_covers_every_truss truss_acceptance ;;
       *) echo "expected a Go or Rust truss code" >&2; exit 2 ;;
     esac
 
@@ -69,6 +92,7 @@ self-check:
     python3 -B -m unittest discover -s test-support -p test_pr_allowances.py
     python3 -B -m unittest discover -s test-support -p test_pr_preflight.py
     python3 -B -m unittest discover -s examples/import-impact
+    bash test-support/release-plan.sh
     result=$(mktemp); trap 'rm -f "$result"' EXIT; go run ./cmd/overtruss check --strict --point ci --out "$result" .
     go run ./cmd/overtruss llms | cmp - truss/llms.txt
 
@@ -78,9 +102,7 @@ journeys:
 rust-test:
     cargo fmt --all --check
     OVERTRUSS_REGRESSION_CODE= cargo test --workspace --locked
-    cargo run --quiet --locked -p overtruss-rust -- check rust.workspace.path-dependencies-are-members
-    cargo run --quiet --locked -p overtruss-rust -- check rust.workspace.registry-dependencies-have-version-constraints
-    cargo run --quiet --locked -p overtruss-rust -- check rust.workspace.git-dependencies-pin-commits
+    cargo run --quiet --locked -p overtruss-rust -- check --all
     cargo run --quiet --locked -p overtruss-rust -- llms | cmp - truss/llms.txt
 
 vendored-consumer:

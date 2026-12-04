@@ -1,0 +1,1 @@
+rust.architecture.acyclic-modules invoice.rs:1 shop::invoice -> shop::order -> shop::invoice (module cycle)

@@ -1,0 +1,1 @@
+rust.reachability.unreachable-code lib.rs:17 digits::u32::count (no binary or published API reaches it)

@@ -1,23 +1,32 @@
 name: Release
+# The version in the root Cargo.toml is the release switch. A push to main
+# whose version is an untagged X.Y.Z-rc.N publishes a candidate; an untagged
+# X.Y.Z publishes the release of its previewed candidate. Nothing is tagged
+# until every binary has built: the binaries collect on a draft release, and
+# publishing the draft creates the tag.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Base version to tag, e.g. 1.2.3'
-        required: true
-      prerelease:
-        description: 'Candidate (pre-release) or final release?'
-        type: choice
-        options: [candidate, release]
-        default: candidate
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
 jobs:
-  release:
-    name: Tag and publish
+  plan:
+    name: Plan
+    if: github.ref_name == 'main'
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,64 +36,47 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Check branch
-        if: github.ref_name != 'main'
-        run: |
-          echo "candidates and releases tag main, not $GITHUB_REF_NAME" >&2
-          exit 2
-
-      - name: Compute tag
-        id: tag
-        env:
-          VERSION: ${{ inputs.version }}
-          PRERELEASE: ${{ inputs.prerelease }}
-        run: |
-          set -euo pipefail
-          [[ "$VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
-            echo "version must look like 1.2.3 (optionally v-prefixed)" >&2
-            exit 2
-          }
-          version="${VERSION#v}"
-          major="${version%%.*}"
-          if [[ "$major" != '0' && "$major" != '1' ]]; then
-            echo "major version $major is not supported: OverTruss stays at v0/v1" >&2
-            exit 2
-          fi
-          if [[ "$PRERELEASE" == 'candidate' ]]; then
-            latest=$(git tag --list "v${version}-rc.*" | sort -V | tail -1)
-            if [[ -z "$latest" ]]; then
-              number=1
-            else
-              number=$(( ${latest##*-rc.} + 1 ))
-            fi
-            tag="v${version}-rc.${number}"
-            prerelease=true
-          else
-            tag="v${version}"
-            prerelease=false
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+      - name: Plan
+        id: plan
+        run: bash scripts/release_plan.sh >> "$GITHUB_OUTPUT"
 
       - name: Validate version
+        if: steps.plan.outputs.tag != ''
         env:
-          TAG: ${{ steps.tag.outputs.tag }}
+          TAG: ${{ steps.plan.outputs.tag }}
         run: |
           latest=$(git describe --tags --abbrev=0 2>/dev/null || true)
           go run ./cmd/versioncheck "$TAG" "$latest"
 
-      - name: Tag
+      - name: Open the draft release
+        if: steps.plan.outputs.tag != ''
         env:
-          TAG: ${{ steps.tag.outputs.tag }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          PRERELEASE: ${{ steps.plan.outputs.prerelease }}
         run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email 'github-actions[bot]@users.noreply.github.com'
-          git tag -a "$TAG" -m "overtruss $TAG"
-          git push origin "$TAG"
+          flags=(--draft --target "$GITHUB_SHA" --title "overtruss $TAG" --generate-notes)
+          if [[ "$PRERELEASE" == 'true' ]]; then flags+=(--prerelease); fi
+          # A draft left by a failed run points at an older commit: replace it.
+          if [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" == 'true' ]]; then
+            gh release delete "$TAG" --yes
+          fi
+          gh release create "$TAG" "${flags[@]}"
+
+  go:
+    name: Go binaries
+    needs: plan
+    if: needs.plan.outputs.tag != ''
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
 
       - name: Build
-        env:
-          TAG: ${{ steps.tag.outputs.tag }}
         run: |
           mkdir -p dist
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
@@ -95,12 +87,52 @@ jobs:
               -o "dist/overtruss-${goos}-${goarch}" ./cmd/overtruss
           done
 
-      - name: Publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.tag.outputs.tag }}
-          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+      - name: Upload
+        run: gh release upload "$TAG" dist/* --clobber
+
+  # One archive per Rust target triple, named for cargo-binstall.
+  rust:
+    name: Rust binary / ${{ matrix.target }}
+    needs: plan
+    if: needs.plan.outputs.tag != ''
+    strategy:
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-gnu, runner: ubuntu-latest }
+          - { target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm }
+          - { target: x86_64-apple-darwin, runner: macos-latest }
+          - { target: aarch64-apple-darwin, runner: macos-latest }
+    runs-on: ${{ matrix.runner }}
+    env:
+      TAG: ${{ needs.plan.outputs.tag }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: rustup target add "$TARGET"
+
+      - name: Build
+        run: cargo build --release --locked -p overtruss-rust --target "$TARGET"
+
+      - name: Upload
         run: |
-          flags=(--title "overtruss $TAG" --generate-notes)
-          if [[ "$PRERELEASE" == 'true' ]]; then flags+=(--prerelease); fi
-          gh release create "$TAG" dist/* "${flags[@]}"
+          tar -czf "overtruss-rust-$TARGET.tar.gz" -C "target/$TARGET/release" overtruss-rust
+          gh release upload "$TAG" "overtruss-rust-$TARGET.tar.gz" --clobber
+
+  publish:
+    name: Publish
+    needs: [plan, go, rust]
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.plan.outputs.tag }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checksums
+        run: |
+          gh release download "$TAG" --dir dist
+          rm -f dist/SHA256SUMS
+          (cd dist && sha256sum -- * > SHA256SUMS)
+          gh release upload "$TAG" dist/SHA256SUMS --clobber
+
+      - name: Publish and tag
+        run: gh release edit "$TAG" --draft=false

@@ -1,0 +1,1 @@
+rust.reachability.unreachable-code lib.rs:31 stream::filter::Unused::never (no binary or published API reaches it)

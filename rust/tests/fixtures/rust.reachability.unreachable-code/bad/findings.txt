@@ -1,0 +1,5 @@
+rust.reachability.unreachable-code shapes/lib.rs:26 shapes::abandoned (no binary or published API reaches it)
+rust.reachability.unreachable-code shapes/lib.rs:30 shapes::scratch (no binary or published API reaches it)
+rust.reachability.unreachable-code shapes/lib.rs:34 shapes::rounded (only tests reach it)
+rust.reachability.unreachable-code shapes/lib.rs:39 shapes::Unused::never (no binary or published API reaches it)
+rust.reachability.unreachable-code shapes/lib.rs:43 shapes::Square::never (no binary or published API reaches it)

@@ -56,7 +56,7 @@ For Go, add the pair under `go/testdata/acceptance/CODE/regressions/NAME/` and a
 
 Use `bad/` and `good/` for source checks, `bad.out` and `good.out` for coverage profiles, or `bad.json` and `good.json` for review verdicts. The count is the exact number of units the negative fixture contributes to the truss. The positive measurement must be zero. Review pairs assert one hold and one pass. CI checks record names against fixture directories and fails for an unregistered pair, a missing input or an unexpected measurement. Run `just regression go.context.roots-at-entrypoints` to reproduce that truss locally.
 
-For Rust, put another `bad/` and `good/` workspace pair under `rust/tests/fixtures/CODE/regressions/NAME/`. Record the expected diagnostic lines in `bad/findings.txt`. The Rust acceptance lane discovers each pair, runs the native executable and compares its exit code and output. Try `just regression rust.workspace.git-dependencies-pin-commits`.
+For Rust, put another `bad/` and `good/` workspace pair under `rust/tests/fixtures/CODE/regressions/NAME/` and append the same record to the truss in `rust/acceptance.yml`, which uses the schema of the Go index. Record the expected diagnostic lines in `bad/findings.txt`; the count is the number of those lines. The Rust acceptance lane fails for an unregistered pair, a record without its pair, a missing workspace or an unexpected measurement. Try `just regression rust.workspace.git-dependencies-pin-commits`.
 
 ### Reviewing allowances
 

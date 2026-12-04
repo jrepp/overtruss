@@ -1,0 +1,3 @@
+rust.architecture.effect-free-layers lib.rs:15 shop::domain::expired reaches clock through shop::support::stamp -> shop::support::started -> std::time::Instant::now (layer domain forbids clock)
+rust.architecture.effect-free-layers lib.rs:19 shop::domain::announce reaches terminal through std::io::stdio::_print (layer domain forbids terminal)
+rust.architecture.effect-free-layers lib.rs:23 shop::domain::region reaches env through std::env::var (layer domain forbids env)

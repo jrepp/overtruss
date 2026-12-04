@@ -1,0 +1,1 @@
+rust.architecture.effect-free-layers lib.rs:6 shop::domain reaches env through std::env::var in an item initializer or under an inactive cfg (layer domain forbids env)

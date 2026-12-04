@@ -1,0 +1,1 @@
+rust.reachability.unreachable-code config/lib.rs:60 config::stale (no binary or published API reaches it)

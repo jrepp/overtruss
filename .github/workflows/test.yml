@@ -35,6 +35,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: extractions/setup-just@v4
+      # Program-evidence trusses resolve calls into the standard library's sources.
+      - run: rustup component add rust-src
       - run: just rust-test
 
   site:

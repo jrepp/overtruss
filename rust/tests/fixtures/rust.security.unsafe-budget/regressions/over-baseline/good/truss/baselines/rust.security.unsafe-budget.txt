@@ -1,0 +1,3 @@
+# rust.security.unsafe-budget: Unsafe code stays within each crate's recorded budget
+# A budget that allows both reads.
+2 shop

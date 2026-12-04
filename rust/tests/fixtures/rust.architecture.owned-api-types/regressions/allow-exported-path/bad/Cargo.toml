@@ -1,0 +1,7 @@
+[workspace]
+members = ["api"]
+exclude = ["vendor"]
+resolver = "3"
+
+[workspace.metadata.overtruss.owned-api-types]
+allow = ["http::StatusCode"]
