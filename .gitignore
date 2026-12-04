@@ -1,5 +1,14 @@
 .overtruss/
+
+# Build outputs. `just build` writes Go executables to bin/, Cargo writes to
+# target/, and the release workflow stages archives in dist/.
 /bin/
+/dist/
+# A bare `go build ./cmd/NAME` drops the executable in the repository root.
+/overtruss
+/gomove
+/versioncheck
+*.exe
 
 /site/node_modules/
 /site/.astro/
