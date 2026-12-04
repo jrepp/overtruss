@@ -7,3 +7,5 @@ Read [llms.txt](truss/llms.txt) for the current CLI contract. Use a truss code a
 - For installing OverTruss in another repository, use [truss-adopt](.agents/skills/truss-adopt/SKILL.md).
 
 Run `just ci` for the parallel verification lanes. Run `just truss-manual` after changing Go rules or their examples. The Astro site and both CLIs use truss/llms.txt directly. Update that file when bootstrap behavior changes. Follow `uvx docuchango bootstrap --guide agent` for engineering documents and validate them with `uvx docuchango validate`.
+
+For any change to how the site, the map, a report or the manual looks, read [design/README.md](design/README.md) first. Colours and the mark come from design/tokens.json and design/marks. Run `just design` after changing them and `just design-check` before committing.

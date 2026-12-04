@@ -7,27 +7,32 @@
   <script> 
     (function(){try{var t=localStorage.getItem('overtruss-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(_){}})();
   </script>
-  <title>Code truss manual</title>
+  <title>OverTruss manual</title>
   <style>:root {
   color-scheme: light dark;
-  --bg: light-dark(#fbfcfe, #121417);
-  --fg: light-dark(#1a1d21, #e3e6ea);
-  --muted: light-dark(#5b6470, #9aa3ae);
-  --line: light-dark(#d8dde5, #2c3138);
-  --panel: light-dark(#f1f4f8, #1b1f24);
-  --accent: light-dark(#0b57d0, #8ab4f8);
-  --accent-soft: light-dark(#e8f0fe, #1d2b42);
-  --accent-fg: light-dark(#ffffff, #0a1524);
-  --del: light-dark(#ffe9e9, #4a1f22);
-  --delfg: light-dark(#8a1c1c, #ffb3b3);
-  --add: light-dark(#e3f6e8, #173a24);
-  --addfg: light-dark(#12602d, #a6e3b8);
-  --gutter: light-dark(#8892a0, #6f7782);
-  --ring: light-dark(#0b57d0, #8ab4f8);
+ 
+  --bg: light-dark(#f4f8fa, #121417);
+  --fg: light-dark(#152e3c, #e3e6ea);
+  --muted: light-dark(#4d6470, #9aa3ae);
+  --line: light-dark(#c3d1d8, #2c3138);
+  --panel: light-dark(#e3edf0, #1b1f24);
+  --accent: light-dark(#6e34b3, #9657e8);
+  --accent-soft: light-dark(#ebe2f6, #2a2140);
+  --accent-fg: light-dark(#ffffff, #121417);
+  --del: light-dark(#fbe1e8, #47202a);
+  --delfg: light-dark(#8f1232, #ffb3c1);
+  --add: light-dark(#d9f2ef, #123a36);
+  --addfg: light-dark(#04615a, #8fe3da);
+  --gutter: light-dark(#7d919b, #6f7782);
+  --ring: light-dark(#6e34b3, #9657e8);
+  --teal: light-dark(#059488, #07b0a2);
+  --amber: light-dark(#bf8105, #d28f09);
+  --crimson: light-dark(#c81e48, #ec3d5f);
+ 
   --shadow-color: light-dark(rgba(16, 24, 40, .12), rgba(0, 0, 0, .55));
   --shadow-sm: 0 1px 2px var(--shadow-color);
   --shadow-md: 0 8px 24px var(--shadow-color);
-  --radius: 10px;
+  --radius: 2px;
 }
 
 :root[data-theme="light"] {
@@ -53,6 +58,29 @@ body {
   font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+ 
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  color: var(--fg);
+  font-weight: 800;
+  font-size: 1.15rem;
+  letter-spacing: -.01em;
+  text-decoration: none;
+}
+
+.brand svg {
+  width: 3rem;
+  height: auto;
+}
+
+h1, h2, h3 {
+  font-weight: 800;
+  letter-spacing: -.015em;
 }
 
 ::selection {
@@ -87,7 +115,10 @@ pre {
 }
 
 pre.report {
-  padding: .5rem .75rem;
+  background: var(--fg);
+  color: var(--bg);
+  border: 0;
+  padding: .7rem .9rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -157,7 +188,7 @@ figcaption {
 .page {
   display: grid;
   grid-template-columns: 15rem minmax(0,1fr);
-  max-width: 92rem;
+  max-width: 88rem;
   margin: 0 auto;
 }
 
@@ -168,135 +199,169 @@ nav {
   height: 100vh;
   overflow-y: auto;
   padding: 1.25rem 1rem;
-  border-right: 1px solid var(--line);
   font-size: 13px;
 }
 
 nav h2 {
   font-size: 12px;
-  margin: 1rem 0 .25rem;
-  color: var(--muted);
-  font-weight: 600;
+  margin: 1.1rem 0 .25rem;
+  text-transform: uppercase;
+  letter-spacing: .05em;
 }
 
-nav a {
+nav a:not(.brand) {
   display: block;
   padding: .1rem 0;
   color: var(--fg);
   text-decoration: none;
   overflow-wrap: anywhere;
-  font: 600 12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;
+  font: 12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;
 }
 
-nav a:hover {
+nav a:not(.brand):hover {
   color: var(--accent);
 }
 
+nav a.start {
+  margin-top: 1rem;
+  font: 700 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--accent);
+}
 
 main {
-  padding: 1.5rem 2rem 6rem;
+  padding: 1.5rem 2.5rem 6rem;
   min-width: 0;
+  max-width: 62rem;
 }
 
 h1 {
-  font-size: 1.7rem;
-  margin: .2rem 0 .6rem;
+  font-size: clamp(2.4rem, 5vw, 3.8rem);
+  line-height: 1;
+  margin: .4rem 0 1.5rem;
 }
 
-h2.family {
+main h2 {
+  font-size: 1.9rem;
+  line-height: 1.1;
+  margin: 3.5rem 0 .6rem;
+  padding-top: 1rem;
+  border-top: 3px solid var(--fg);
+  text-transform: capitalize;
+}
+
+.integrate h2 {
+  margin-top: 0;
+  text-transform: none;
+}
+
+main h2.rules {
+  text-transform: none;
+}
+
+.integrate ol {
+  list-style: none;
+  counter-reset: step;
+  margin: 1rem 0;
+  padding: 0;
+}
+
+.integrate li {
+  counter-increment: step;
+  position: relative;
+  padding: 0 0 1.4rem 3.2rem;
+}
+
+.integrate li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: -.15rem;
+  font-size: 2.2rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.integrate h3 {
   font-size: 1.2rem;
-  margin: 3rem 0 0;
-  padding-bottom: .4rem;
-  border-bottom: 2px solid var(--line);
+  margin: 0 0 .2rem;
+}
+
+.integrate pre {
+  margin: .5rem 0;
 }
 
 section {
-  margin-top: 2rem;
+  margin-top: 2.6rem;
   scroll-margin-top: 1rem;
 }
 
 .check-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: .75rem;
-  margin: 0 0 .85rem;
-  padding: .85rem 1rem;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-inline-start: .25rem solid var(--accent);
-  border-radius: .25rem;
-}
-
-section:target > .check-heading {
-  border-color: var(--accent);
+  font-size: 1.35rem;
+  line-height: 1.25;
+  margin: 0;
 }
 
 .check-heading a {
   color: inherit;
   text-decoration: none;
-  font-size: 1.25rem;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
 }
 
-.check-heading a:hover { text-decoration: underline; }
+.check-heading a:hover,
+section:target .check-heading a {
+  color: var(--accent);
+}
 
-.check-heading code {
-  display: block;
-  margin-top: .2rem;
+.id {
+  margin: .15rem 0 .7rem;
   color: var(--muted);
+}
+
+.id code {
+  background: none;
+  padding: 0;
+}
+
+.mode {
+  margin-left: .5rem;
+  font: 700 11px ui-monospace,SFMono-Regular,Menlo,monospace;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--accent);
+}
+
+.mode.block {
+  color: var(--crimson);
 }
 
 h4 {
   font-size: 12px;
-  margin: .2rem 0 .3rem;
-  color: var(--muted);
-  font-weight: 600;
+  margin: 1rem 0 .3rem;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: .04em;
+  letter-spacing: .05em;
 }
 
 p {
-  margin: .35rem 0;
-  max-width: 64rem;
-}
-
-.lead {
-  color: var(--muted);
-}
-
-.mode {
-  font: 600 11px ui-monospace,SFMono-Regular,Menlo,monospace;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  padding: 0 .4rem;
-}
-
-.mode.block {
-  border-color: var(--delfg);
-  color: var(--delfg);
-}
-
-.mode.ratchet,.mode.review {
-  border-color: var(--accent);
-  color: var(--accent);
+  margin: .4rem 0;
+  max-width: 46rem;
 }
 
 dl {
-  display: grid;
-  grid-template-columns: 7rem minmax(0,1fr);
-  gap: .15rem .75rem;
-  margin: .5rem 0 .8rem;
-  font-size: 14px;
+  margin: .6rem 0;
+  max-width: 46rem;
 }
 
 dt {
-  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  margin-top: .7rem;
 }
 
 dd {
-  margin: 0;
+  margin: .1rem 0 0;
 }
 
 @media (max-width:60rem) {
@@ -306,8 +371,7 @@ dd {
   nav {
     position: static;
     height: auto;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 3px solid var(--fg);
   }
   main {
     padding: 1rem;
@@ -318,7 +382,11 @@ dd {
 <body>
 
 <div class="page">
-<nav aria-label="Trusses">
+<nav aria-label="Manual">
+
+<a class="brand" href="https://github.com/jrepp/overtruss"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 256" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round"><path d="M141.0 220.0L141.0 104.0" stroke-width="11"/><path d="M256.0 220.0L256.0 44.0" stroke-width="11"/><path d="M371.0 220.0L371.0 104.0" stroke-width="11"/><path d="M256.0 44.0L141.0 220.0" stroke-width="11"/><path d="M256.0 44.0L371.0 220.0" stroke-width="11"/><path d="M26.0 220.0L486.0 220.0" stroke-width="22"/><path d="M26.0 220.0L141.0 104.0" stroke-width="22"/><path d="M141.0 104.0L256.0 44.0" stroke-width="22"/><path d="M256.0 44.0L371.0 104.0" stroke-width="22"/><path d="M371.0 104.0L486.0 220.0" stroke-width="22"/></g><path d="M271.0 205.0L343.3 205.0L271.0 94.4Z" fill="var(--accent)" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round"/><path d="M356.0 169.6L356.0 113.1L300.0 83.9Z" fill="var(--amber)" stroke="var(--amber)" stroke-width="3" stroke-linejoin="round"/><path d="M386.0 205.0L450.0 205.0L386.0 140.4Z" fill="var(--teal)" stroke="var(--teal)" stroke-width="3" stroke-linejoin="round"/></svg><span>OverTruss</span></a>
+
+<a class="start" href="#integrate">Add OverTruss to your codebase</a>
 <h2>Architecture</h2>
 <a href="#go.architecture.layered-imports">layered-imports</a>
 <a href="#go.architecture.declared-import-edges">declared-import-edges</a>
@@ -410,15 +478,34 @@ dd {
 <a href="#go.types.named-domain-values">named-domain-values</a>
 </nav>
 <main>
-<h1>Code truss manual</h1>
-<p class="lead">Browse 67 Go rules by family. Run <code>overtruss findings TRUSS_CODE</code> to see a rule’s findings in your module.</p>
+<h1>OverTruss manual</h1>
+<section id="integrate" class="integrate">
+<h2>Add OverTruss to your codebase</h2>
+<ol>
+<li><h3>Try it</h3>
+<p>From the directory that holds your <code>go.mod</code>, write a map of your module. Nothing is added to your dependencies.</p>
+<pre class="report">go run github.com/jrepp/overtruss/cmd/overtruss@latest map</pre>
+<p>Open <code>.overtruss/map.html</code>.</p></li>
+<li><h3>Pin it and write your registry</h3>
+<p>Record the tool version in <code>go.mod</code>, generate <code>truss/registry.yml</code> with the default checks, and see what they find.</p>
+<pre class="report">go get -tool github.com/jrepp/overtruss/cmd/overtruss@latest
+go tool overtruss init
+go tool overtruss audit</pre></li>
+<li><h3>Choose what to enforce</h3>
+<p>Edit <code>truss/registry.yml</code>: set thresholds and pick the checks that block. To accept today’s findings for a rule and only allow the count to shrink, record a baseline.</p>
+<pre class="report">go tool overtruss baseline TRUSS_CODE</pre></li>
+<li><h3>Gate it in CI</h3>
+<p>Commit <code>go.mod</code>, <code>go.sum</code> and the registry, then run the check on every change.</p>
+<pre class="report">go tool overtruss check --strict --point ci .</pre></li>
+</ol>
+<p>To read one rule’s findings in your module, run <code>overtruss findings TRUSS_CODE</code>.</p>
+</section>
+<h2 class="rules">67 Go rules</h2>
 <p>Each example uses the OverTruss repository’s policy. The default configuration shows the settings that <code>overtruss init</code> writes for that rule in a new project’s <code>truss/registry.yml</code>.</p>
 <h2 class="family">Architecture</h2>
 <section id="go.architecture.layered-imports">
-<h3 class="check-heading">
-  <a href="#go.architecture.layered-imports">Layered imports<code>go.architecture.layered-imports</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.architecture.layered-imports">Layered imports</a></h3>
+<p class="id"><code>go.architecture.layered-imports</code> <span class="mode block">block</span></p>
 <p>Inner packages depend inward. Configure depguard with the module’s layer boundaries. In OverTruss, language analyzers do not depend on gate decisions.</p>
 <dl><dt>How to fix</dt><dd>Remove the import. Move what the domain package needs into the domain, or have the outer package pass it in as a value or a small interface the domain declares.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -460,10 +547,8 @@ internal/hubfederation/example.go:4 depguard: import &#39;github.com/jrepp/overt
 
 </section>
 <section id="go.architecture.declared-import-edges">
-<h3 class="check-heading">
-  <a href="#go.architecture.declared-import-edges">Declared import surface<code>go.architecture.declared-import-edges</code></a>
-  <span class="mode ratchet">ratchet</span>
-</h3>
+<h3 class="check-heading"><a href="#go.architecture.declared-import-edges">Declared import surface</a></h3>
+<p class="id"><code>go.architecture.declared-import-edges</code> <span class="mode ratchet">ratchet</span></p>
 <p>Every import between two packages of the module is listed in a shrink-only allowlist; a new edge is a reviewed diff.</p>
 <dl><dt>How to fix</dt><dd>Reach the other package through an import that already exists, or move the code to where its dependency already is. If the new dependency is intended, record it with <code>overtruss baseline go.architecture.declared-import-edges</code> so the reviewer sees the new edge.</dd><dt>Example policy</dt><dd>A finding outside the recorded baseline fails the gate. Recorded debt is allowed and may only shrink; debt taken on deliberately is re-recorded with <code>overtruss baseline go.architecture.declared-import-edges</code> in the same reviewed change.</dd></dl>
 <h4>Default configuration</h4>
@@ -517,10 +602,8 @@ control:
 
 </section>
 <section id="go.architecture.package-file-limit">
-<h3 class="check-heading">
-  <a href="#go.architecture.package-file-limit">No god packages<code>go.architecture.package-file-limit</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.architecture.package-file-limit">No god packages</a></h3>
+<p class="id"><code>go.architecture.package-file-limit</code> <span class="mode block">block</span></p>
 <p>A package directory holds at most the configured package_files limit (default 20) production Go files (tests are not counted; per-platform name variants of one file count once; a file whose build constraint requires a tag ending in _test is a test). A package over the limit is a finding, and new concerns belong in a package named for that concern.</p>
 <dl><dt>How to fix</dt><dd>Split the package by responsibility into packages a reader can name without &#34;and&#34;; do not add files to a directory already over the limit.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -540,10 +623,8 @@ control:
 <p>Replay with <code>just regression go.architecture.package-file-limit</code>.</p>
 </section>
 <section id="go.architecture.typed-store-access">
-<h3 class="check-heading">
-  <a href="#go.architecture.typed-store-access">One typed repository per kind of thing<code>go.architecture.typed-store-access</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.architecture.typed-store-access">One typed repository per kind of thing</a></h3>
+<p class="id"><code>go.architecture.typed-store-access</code> <span class="mode block">block</span></p>
 <p>Store values are accessed through concrete repository methods, not type assertions or optional interfaces.</p>
 <dl><dt>How to fix</dt><dd>Add the method to the store&#39;s interface, or pass the concrete store where it is needed, instead of asserting the store to another type to find an optional capability.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -593,10 +674,8 @@ control:
 
 </section>
 <section id="go.architecture.owned-api-types">
-<h3 class="check-heading">
-  <a href="#go.architecture.owned-api-types">Package APIs speak their own types<code>go.architecture.owned-api-types</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.architecture.owned-api-types">Package APIs speak their own types</a></h3>
+<p class="id"><code>go.architecture.owned-api-types</code> <span class="mode observe">observe</span></p>
 <p>A package&#39;s exported API does not expose another module&#39;s types; it puts a type it owns between its callers and the dependency.</p>
 <dl><dt>How to fix</dt><dd>Declare a type of your own for what the API passes and convert at the edge of the package, so importers do not depend on your dependency.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.architecture.owned-api-types</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -663,10 +742,8 @@ config.go:12 func Parse exposes yaml.Node of gopkg.in/yaml.v3; own the type at t
 
 </section>
 <section id="go.architecture.package-cohesion">
-<h3 class="check-heading">
-  <a href="#go.architecture.package-cohesion">No large disconnected declaration components<code>go.architecture.package-cohesion</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.architecture.package-cohesion">No large disconnected declaration components</a></h3>
+<p class="id"><code>go.architecture.package-cohesion</code> <span class="mode block">block</span></p>
 <p>Package-level declarations are connected when they use, or are used by, the same package-level names. A package records a cohesion finding when the configured minimum number of disconnected components each meet the configured cohesion_part_lines limit (defaults 2 components and 60 lines); both values are configurable.</p>
 <dl><dt>How to fix</dt><dd>Review each large disconnected component to decide whether it is a separate concern. If so, move it into a package named for what it provides; shared imports or aliases of names from other packages do not connect components.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -1211,10 +1288,8 @@ boundary/parts.go:1 package boundary holds 2 parts that share no names: Billing 
 
 </section>
 <section id="go.architecture.type-size-limits">
-<h3 class="check-heading">
-  <a href="#go.architecture.type-size-limits">No god types<code>go.architecture.type-size-limits</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.architecture.type-size-limits">No god types</a></h3>
+<p class="id"><code>go.architecture.type-size-limits</code> <span class="mode block">block</span></p>
 <p>A named type has at most 30 methods, and a type with 5 or more methods has at most 20 fields by default. The method, behavior, and field limits are configurable.</p>
 <dl><dt>How to fix</dt><dd>Give the new state and behavior a type of its own that owns them (a store, a runtime, a set of routes) and hold that type in a field. Do not add the field or method to the type the finding names.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -1467,10 +1542,8 @@ control:
 
 </section>
 <section id="go.architecture.file-size-limit">
-<h3 class="check-heading">
-  <a href="#go.architecture.file-size-limit">Bounded files<code>go.architecture.file-size-limit</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.architecture.file-size-limit">Bounded files</a></h3>
+<p class="id"><code>go.architecture.file-size-limit</code> <span class="mode block">block</span></p>
 <p>A Go source file over the configured file_lines limit (default 1000 lines) is a finding.</p>
 <dl><dt>How to fix</dt><dd>Split the file along responsibility boundaries, keeping each file within the limit and each package focused. If the split calls for a new package, name it for the concern it owns.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -1584,10 +1657,8 @@ control:
 
 </section>
 <section id="go.architecture.no-reexports">
-<h3 class="check-heading">
-  <a href="#go.architecture.no-reexports">One path to each name<code>go.architecture.no-reexports</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.architecture.no-reexports">One path to each name</a></h3>
+<p class="id"><code>go.architecture.no-reexports</code> <span class="mode block">block</span></p>
 <p>A package does not re-export a name another package of the module owns, by type alias or by a variable or constant set to it; importers reach each name through its owner.</p>
 <dl><dt>How to fix</dt><dd>Import the package that owns the name where it is used, and delete the alias. While moving a name between packages, mark the alias <code>//go:fix inline</code> and run <code>go fix ./...</code> in the same change, so no alias outlives the move. go fix skips embedded fields, <code>var</code> aliases and the other go.work modules: rewrite those by hand and build every module.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -1633,10 +1704,8 @@ tasks.go:12 ParseTaskID re-exports domain.ParseTaskID; import the package that o
 
 </section>
 <section id="go.architecture.package-contracts">
-<h3 class="check-heading">
-  <a href="#go.architecture.package-contracts">Packages state their contract<code>go.architecture.package-contracts</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.architecture.package-contracts">Packages state their contract</a></h3>
+<p class="id"><code>go.architecture.package-contracts</code> <span class="mode block">block</span></p>
 <p>Every package has exactly one package doc comment saying what it provides, and a name for that one thing; a name such as util, helpers, common or shared, alone or as a suffix, is refused.</p>
 <dl><dt>How to fix</dt><dd>Write one package comment: what the package provides, what it does not, and its main types. Put it in doc.go, or in an existing file where a new file would grow a package already past the go.architecture.package-file-limit file limit. Delete the other package comments. Rename a grab-bag package for what it provides, or split it so each part can be named.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -1701,10 +1770,8 @@ control:
 </section>
 <h2 class="family">Complexity</h2>
 <section id="go.complexity.function-budgets">
-<h3 class="check-heading">
-  <a href="#go.complexity.function-budgets">Complexity budgets<code>go.complexity.function-budgets</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.complexity.function-budgets">Complexity budgets</a></h3>
+<p class="id"><code>go.complexity.function-budgets</code> <span class="mode block">block</span></p>
 <p>Functions stay within gocognit 60, gocyclo 30, and 135 lines / 85 statements (tests and main excluded).</p>
 <dl><dt>How to fix</dt><dd>Extract named helpers until the function is under the budget; return early instead of nesting.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -2021,10 +2088,8 @@ complexity.go:5 gocyclo: cyclomatic complexity 91 of func `Total` is high (&gt; 
 </section>
 <h2 class="family">Concurrency</h2>
 <section id="go.concurrency.owned-goroutines">
-<h3 class="check-heading">
-  <a href="#go.concurrency.owned-goroutines">Whoever starts a goroutine owns its stop<code>go.concurrency.owned-goroutines</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.concurrency.owned-goroutines">Whoever starts a goroutine owns its stop</a></h3>
+<p class="id"><code>go.concurrency.owned-goroutines</code> <span class="mode block">block</span></p>
 <p>Long-lived owner packages start goroutines through a lifecycle owner that cancels and joins them.</p>
 <dl><dt>How to fix</dt><dd>Start workers through the configured lifecycle owner and let it cancel and join them. Bare <code>go</code> statements remain violations in the checked scope.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -2067,10 +2132,8 @@ control:
 
 </section>
 <section id="go.concurrency.no-redundant-loop-copies">
-<h3 class="check-heading">
-  <a href="#go.concurrency.no-redundant-loop-copies">No loop-variable copies<code>go.concurrency.no-redundant-loop-copies</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.concurrency.no-redundant-loop-copies">No loop-variable copies</a></h3>
+<p class="id"><code>go.concurrency.no-redundant-loop-copies</code> <span class="mode block">block</span></p>
 <p>Code does not defensively copy loop variables the compiler already scopes per iteration.</p>
 <dl><dt>How to fix</dt><dd>Delete the <code>x := x</code> copy; each loop iteration has had its own variable since Go 1.22.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -2117,10 +2180,8 @@ control:
 </section>
 <h2 class="family">Configuration</h2>
 <section id="go.configuration.read-at-entrypoints">
-<h3 class="check-heading">
-  <a href="#go.configuration.read-at-entrypoints">Config read at the composition root<code>go.configuration.read-at-entrypoints</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.configuration.read-at-entrypoints">Config read at the composition root</a></h3>
+<p class="id"><code>go.configuration.read-at-entrypoints</code> <span class="mode observe">observe</span></p>
 <p>Environment is read once at startup and passed down; code below the composition root does not call os.Getenv, os.LookupEnv or os.Environ.</p>
 <dl><dt>How to fix</dt><dd>Read the environment in func main, put the value in a config struct, and pass that down.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.configuration.read-at-entrypoints</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -2174,10 +2235,8 @@ config.go:11 os.Getenv reads the environment below the composition root; read it
 </section>
 <h2 class="family">Context</h2>
 <section id="go.context.roots-at-entrypoints">
-<h3 class="check-heading">
-  <a href="#go.context.roots-at-entrypoints">Context roots only at lifecycle roots<code>go.context.roots-at-entrypoints</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.context.roots-at-entrypoints">Context roots only at lifecycle roots</a></h3>
+<p class="id"><code>go.context.roots-at-entrypoints</code> <span class="mode block">block</span></p>
 <p>context.Background and context.TODO appear only where a lifetime begins (func main), or in an exported legacy adapter that forwards unchanged arguments to its matching Context function with Background first; everything else accepts a context.</p>
 <dl><dt>How to fix</dt><dd>Accept a <code>context.Context</code> as the first parameter and pass the caller&#39;s down. Keep a legacy API only as a one-return forwarding wrapper to the matching Context function.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -2245,10 +2304,8 @@ roots.go:21 context.Background starts a new root outside func main; accept a con
 <p>Replay with <code>just regression go.context.roots-at-entrypoints</code>.</p>
 </section>
 <section id="go.context.propagate-caller-context">
-<h3 class="check-heading">
-  <a href="#go.context.propagate-caller-context">Context threading<code>go.context.propagate-caller-context</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.context.propagate-caller-context">Context threading</a></h3>
+<p class="id"><code>go.context.propagate-caller-context</code> <span class="mode observe">observe</span></p>
 <p>A call below a context-carrying function does not silently switch to a context-less variant.</p>
 <dl><dt>How to fix</dt><dd>Pass the context the function already has to the call that takes one, instead of starting a new one or calling the variant without a context.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.context.propagate-caller-context</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -2296,10 +2353,8 @@ control:
 
 </section>
 <section id="go.context.requests-carry-context">
-<h3 class="check-heading">
-  <a href="#go.context.requests-carry-context">Outbound requests carry context<code>go.context.requests-carry-context</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.context.requests-carry-context">Outbound requests carry context</a></h3>
+<p class="id"><code>go.context.requests-carry-context</code> <span class="mode observe">observe</span></p>
 <p>Every outbound HTTP request and database call is made with a context.</p>
 <dl><dt>How to fix</dt><dd>Build the request with the context (<code>http.NewRequestWithContext</code>, <code>QueryContext</code>, <code>ExecContext</code>) so it stops when the caller does.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.context.requests-carry-context</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -2347,10 +2402,8 @@ control:
 
 </section>
 <section id="go.context.pass-context-as-argument">
-<h3 class="check-heading">
-  <a href="#go.context.pass-context-as-argument">Context is passed, not stored<code>go.context.pass-context-as-argument</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.context.pass-context-as-argument">Context is passed, not stored</a></h3>
+<p class="id"><code>go.context.pass-context-as-argument</code> <span class="mode observe">observe</span></p>
 <p>A context.Context is a parameter, never a struct field.</p>
 <dl><dt>How to fix</dt><dd>Remove the context field and take a <code>context.Context</code> parameter on each method that needs one.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.context.pass-context-as-argument</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -2398,10 +2451,8 @@ control:
 
 </section>
 <section id="go.context.no-context-growth-in-loops">
-<h3 class="check-heading">
-  <a href="#go.context.no-context-growth-in-loops">No context growth in loops<code>go.context.no-context-growth-in-loops</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.context.no-context-growth-in-loops">No context growth in loops</a></h3>
+<p class="id"><code>go.context.no-context-growth-in-loops</code> <span class="mode block">block</span></p>
 <p>A loop does not wrap its context in itself on every iteration.</p>
 <dl><dt>How to fix</dt><dd>Derive the per-iteration context into a new variable inside the loop instead of reassigning the outer one.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -2452,10 +2503,8 @@ control:
 </section>
 <h2 class="family">Correctness</h2>
 <section id="go.correctness.vet-diagnostics">
-<h3 class="check-heading">
-  <a href="#go.correctness.vet-diagnostics">Vet correctness and lock discipline<code>go.correctness.vet-diagnostics</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.correctness.vet-diagnostics">Vet correctness and lock discipline</a></h3>
+<p class="id"><code>go.correctness.vet-diagnostics</code> <span class="mode block">block</span></p>
 <p>go vet analysis passes with all checks enabled except documented exclusions (shadow, fieldalignment).</p>
 <dl><dt>How to fix</dt><dd>Fix what vet reports: it is a real bug, such as a copied lock, a wrong format verb or an unreachable statement.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -2496,10 +2545,8 @@ control:
 
 </section>
 <section id="go.correctness.staticcheck-diagnostics">
-<h3 class="check-heading">
-  <a href="#go.correctness.staticcheck-diagnostics">Staticcheck correctness and idiom<code>go.correctness.staticcheck-diagnostics</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.correctness.staticcheck-diagnostics">Staticcheck correctness and idiom</a></h3>
+<p class="id"><code>go.correctness.staticcheck-diagnostics</code> <span class="mode block">block</span></p>
 <p>staticcheck passes with all checks except the documented set (SA1019, ST1021, ST1013, QF1001, QF1011, S1039).</p>
 <dl><dt>How to fix</dt><dd>Apply the change staticcheck names; its message states the correct form.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -2536,10 +2583,8 @@ control:
 
 </section>
 <section id="go.correctness.duration-arithmetic">
-<h3 class="check-heading">
-  <a href="#go.correctness.duration-arithmetic">Duration arithmetic<code>go.correctness.duration-arithmetic</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.correctness.duration-arithmetic">Duration arithmetic</a></h3>
+<p class="id"><code>go.correctness.duration-arithmetic</code> <span class="mode block">block</span></p>
 <p>time.Duration values are not multiplied together.</p>
 <dl><dt>How to fix</dt><dd>Multiply a duration by a plain number, not by another duration: <code>time.Duration(n) * time.Second</code>.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -2580,10 +2625,8 @@ control:
 
 </section>
 <section id="go.correctness.compiles">
-<h3 class="check-heading">
-  <a href="#go.correctness.compiles">Code compiles<code>go.correctness.compiles</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.correctness.compiles">Code compiles</a></h3>
+<p class="id"><code>go.correctness.compiles</code> <span class="mode block">block</span></p>
 <p>Every package in scope type-checks; a compile error is a finding, never an unchecked package.</p>
 <dl><dt>How to fix</dt><dd>Fix the compile error; nothing else can be checked until the package builds.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -2621,10 +2664,8 @@ go/testdata/acceptance/go.correctness.compiles/bad/typecheck.go:6:9: undefined: 
 
 </section>
 <section id="go.correctness.safe-slice-and-address-construction">
-<h3 class="check-heading">
-  <a href="#go.correctness.safe-slice-and-address-construction">No slice and address construction traps<code>go.correctness.safe-slice-and-address-construction</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.correctness.safe-slice-and-address-construction">No slice and address construction traps</a></h3>
+<p class="id"><code>go.correctness.safe-slice-and-address-construction</code> <span class="mode block">block</span></p>
 <p>append is not applied to a slice made with a non-zero length, and host:port strings are built with net.JoinHostPort.</p>
 <dl><dt>How to fix</dt><dd>Create the slice with zero length and a capacity before appending (<code>make([]T, 0, n)</code>), and build host:port with <code>net.JoinHostPort</code>.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -2690,10 +2731,8 @@ nosprintfhostport.go:7 nosprintfhostport: host:port in url should be constructed
 
 </section>
 <section id="go.correctness.exhaustive-switches">
-<h3 class="check-heading">
-  <a href="#go.correctness.exhaustive-switches">Exhaustive enum switches<code>go.correctness.exhaustive-switches</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.correctness.exhaustive-switches">Exhaustive enum switches</a></h3>
+<p class="id"><code>go.correctness.exhaustive-switches</code> <span class="mode observe">observe</span></p>
 <p>A switch over a typed constant set names every member or has a default.</p>
 <dl><dt>How to fix</dt><dd>Add a case for every value of the enum, or a <code>default</code> that returns an error naming the value.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.correctness.exhaustive-switches</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -2764,10 +2803,8 @@ control:
 
 </section>
 <section id="go.correctness.no-wasted-assignments">
-<h3 class="check-heading">
-  <a href="#go.correctness.no-wasted-assignments">No wasted assignments<code>go.correctness.no-wasted-assignments</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.correctness.no-wasted-assignments">No wasted assignments</a></h3>
+<p class="id"><code>go.correctness.no-wasted-assignments</code> <span class="mode block">block</span></p>
 <p>Values assigned but never used are removed.</p>
 <dl><dt>How to fix</dt><dd>Delete the assignment whose value is never read, or use the value.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -2808,10 +2845,8 @@ control:
 </section>
 <h2 class="family">Determinism</h2>
 <section id="go.determinism.injected-clock">
-<h3 class="check-heading">
-  <a href="#go.determinism.injected-clock">Injected clock<code>go.determinism.injected-clock</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.determinism.injected-clock">Injected clock</a></h3>
+<p class="id"><code>go.determinism.injected-clock</code> <span class="mode block">block</span></p>
 <p>Production code reads time through an injected clock or a time.Time argument, not time.Now, time.Since or time.Until.</p>
 <dl><dt>How to fix</dt><dd>Take the time as a parameter (<code>now time.Time</code>) or an injected clock, and read the wall clock once at the edge.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -2861,10 +2896,8 @@ clock.go:11 time.Since reads the wall clock; take the time as an argument or rea
 </section>
 <h2 class="family">Documentation</h2>
 <section id="go.documentation.comment-quality">
-<h3 class="check-heading">
-  <a href="#go.documentation.comment-quality">Comment hygiene<code>go.documentation.comment-quality</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.documentation.comment-quality">Comment hygiene</a></h3>
+<p class="id"><code>go.documentation.comment-quality</code> <span class="mode observe">observe</span></p>
 <p>Comments end with a period and contain no duplicated words.</p>
 <dl><dt>How to fix</dt><dd>Remove the repeated word, and end the comment sentence with a period.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.documentation.comment-quality</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -2904,10 +2937,8 @@ godot.go:4 godot: Comment should end in a period</pre>
 
 </section>
 <section id="go.documentation.spelling">
-<h3 class="check-heading">
-  <a href="#go.documentation.spelling">No misspellings<code>go.documentation.spelling</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.documentation.spelling">No misspellings</a></h3>
+<p class="id"><code>go.documentation.spelling</code> <span class="mode block">block</span></p>
 <p>Source and comments are spelled correctly (US locale).</p>
 <dl><dt>How to fix</dt><dd>Correct the spelling.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -2941,10 +2972,8 @@ misspell.go:5 misspell: `Recieve` is a misspelling of `Receive`</pre>
 
 </section>
 <section id="go.documentation.declaration-comments">
-<h3 class="check-heading">
-  <a href="#go.documentation.declaration-comments">Comments are container doc comments<code>go.documentation.declaration-comments</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.documentation.declaration-comments">Comments are container doc comments</a></h3>
+<p class="id"><code>go.documentation.declaration-comments</code> <span class="mode block">block</span></p>
 <p>A comment is the doc comment of a container declaration (package, type, function or method, top-level const or var, and the fields and interface methods of a type), a compiler or tool directive (//go:, //nolint, //lint:, // &#43;build, //export, //line,</p>
 <dl><dt>How to fix</dt><dd>Delete the comment and make the code say it: a name, a smaller function, a named constant, a test. If the reason is not visible from the code, move it into the doc comment of the enclosing function or type, where it states the contract.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -3037,10 +3066,8 @@ total.go:9 comment that is not a container doc comment; put the contract in the 
 </section>
 <h2 class="family">Errors</h2>
 <section id="go.errors.wrap-at-boundaries">
-<h3 class="check-heading">
-  <a href="#go.errors.wrap-at-boundaries">Wrap with %w at boundaries<code>go.errors.wrap-at-boundaries</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.errors.wrap-at-boundaries">Wrap with %w at boundaries</a></h3>
+<p class="id"><code>go.errors.wrap-at-boundaries</code> <span class="mode observe">observe</span></p>
 <p>An exported function does not hand its caller another package&#39;s error as it received it; it wraps with %w, or translates, at the boundary.</p>
 <dl><dt>How to fix</dt><dd>Wrap the error with what this package was doing: <code>fmt.Errorf(&#34;load %s: %w&#34;, name, err)</code>.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.errors.wrap-at-boundaries</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -3102,10 +3129,8 @@ load.go:17 Remove returns the error of os.Remove unwrapped</pre>
 
 </section>
 <section id="go.errors.check-returned-errors">
-<h3 class="check-heading">
-  <a href="#go.errors.check-returned-errors">Errors are checked<code>go.errors.check-returned-errors</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.errors.check-returned-errors">Errors are checked</a></h3>
+<p class="id"><code>go.errors.check-returned-errors</code> <span class="mode block">block</span></p>
 <p>Every returned error is checked or explicitly discharged with justification.</p>
 <dl><dt>How to fix</dt><dd>Handle the returned error or return it wrapped. If it truly cannot matter, assign it to <code>_</code> with a comment saying why.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -3152,10 +3177,8 @@ control:
 
 </section>
 <section id="go.errors.no-panic-control-flow">
-<h3 class="check-heading">
-  <a href="#go.errors.no-panic-control-flow">No panic as control flow<code>go.errors.no-panic-control-flow</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.errors.no-panic-control-flow">No panic as control flow</a></h3>
+<p class="id"><code>go.errors.no-panic-control-flow</code> <span class="mode block">block</span></p>
 <p>Code returns errors; panic is for a programmer error that cannot be reported any other way.</p>
 <dl><dt>How to fix</dt><dd>Return an error instead. Keep <code>panic</code> for a broken invariant that cannot be reached by any input.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -3202,10 +3225,8 @@ control:
 
 </section>
 <section id="go.errors.preserve-error-identity">
-<h3 class="check-heading">
-  <a href="#go.errors.preserve-error-identity">Error identity preserved<code>go.errors.preserve-error-identity</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.errors.preserve-error-identity">Error identity preserved</a></h3>
+<p class="id"><code>go.errors.preserve-error-identity</code> <span class="mode observe">observe</span></p>
 <p>Callers match errors with errors.Is and errors.As, never == or a type assertion, and format them with %w.</p>
 <dl><dt>How to fix</dt><dd>Wrap with <code>%w</code>, not <code>%v</code>, and compare with <code>errors.Is</code> or <code>errors.As</code> instead of <code>==</code>, a type assertion or the message text.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.errors.preserve-error-identity</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -3249,10 +3270,8 @@ control:
 
 </section>
 <section id="go.errors.no-swallowed-errors">
-<h3 class="check-heading">
-  <a href="#go.errors.no-swallowed-errors">No nil returns after non-nil checks<code>go.errors.no-swallowed-errors</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.errors.no-swallowed-errors">No nil returns after non-nil checks</a></h3>
+<p class="id"><code>go.errors.no-swallowed-errors</code> <span class="mode block">block</span></p>
 <p>A branch that observes err != nil returns that error, not nil and not a different nil error.</p>
 <dl><dt>How to fix</dt><dd>Return the error that was checked. If success is really meant, handle the error first and say why in a comment.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -3325,10 +3344,8 @@ nilnesserr.go:13 nilnesserr: return a nil value error after check error</pre>
 
 </section>
 <section id="go.errors.consistent-error-returns">
-<h3 class="check-heading">
-  <a href="#go.errors.consistent-error-returns">Errors are named and never doubly nil<code>go.errors.consistent-error-returns</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.errors.consistent-error-returns">Errors are named and never doubly nil</a></h3>
+<p class="id"><code>go.errors.consistent-error-returns</code> <span class="mode observe">observe</span></p>
 <p>Error types and sentinels follow the Err/Error naming convention; a function does not return a nil value with a nil error.</p>
 <dl><dt>How to fix</dt><dd>Name sentinel errors <code>ErrXxx</code> and error types <code>XxxError</code>. Do not return <code>nil, nil</code>: return a value, or a sentinel error the caller can test for.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.errors.consistent-error-returns</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -3403,10 +3420,8 @@ nilnil.go:11 nilnil: return both a `nil` error and an invalid value: use a senti
 </section>
 <h2 class="family">Governance</h2>
 <section id="go.governance.record-suppressions">
-<h3 class="check-heading">
-  <a href="#go.governance.record-suppressions">Suppressions are recorded waivers<code>go.governance.record-suppressions</code></a>
-  <span class="mode ratchet">ratchet</span>
-</h3>
+<h3 class="check-heading"><a href="#go.governance.record-suppressions">Suppressions are recorded waivers</a></h3>
+<p class="id"><code>go.governance.record-suppressions</code> <span class="mode ratchet">ratchet</span></p>
 <p>Each //nolint directive and #nosec annotation has an allowance tied to its file, declaration, suppressed rules and source site. Moving the waiver to another declaration or changing its scope requires review.</p>
 <dl><dt>How to fix</dt><dd>Fix the underlying finding where possible. To request an intentional waiver, record it with <code>overtruss baseline go.governance.record-suppressions</code> and submit the allowance diff for independent approval.</dd><dt>Example policy</dt><dd>A finding outside the recorded baseline fails the gate. Recorded debt is allowed and may only shrink; debt taken on deliberately is re-recorded with <code>overtruss baseline go.governance.record-suppressions</code> in the same reviewed change.</dd></dl>
 <h4>Default configuration</h4>
@@ -3460,10 +3475,8 @@ waive.go:9 nosec annotation</pre>
 <p>Replay with <code>just regression go.governance.record-suppressions</code>.</p>
 </section>
 <section id="go.governance.explain-suppressions">
-<h3 class="check-heading">
-  <a href="#go.governance.explain-suppressions">Suppressions are specific and explained<code>go.governance.explain-suppressions</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.governance.explain-suppressions">Suppressions are specific and explained</a></h3>
+<p class="id"><code>go.governance.explain-suppressions</code> <span class="mode observe">observe</span></p>
 <p>A //nolint directive names the linter it silences, states why, and is removed when it no longer silences anything.</p>
 <dl><dt>How to fix</dt><dd>Name the linter and give the reason: <code>//nolint:errcheck // best-effort cleanup</code>. Delete a directive that no longer suppresses anything.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.governance.explain-suppressions</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -3512,10 +3525,8 @@ nolintlint.go:8 nolintlint: directive `//nolint` should provide explanation such
 </section>
 <h2 class="family">Lifecycle</h2>
 <section id="go.lifecycle.exit-only-from-main">
-<h3 class="check-heading">
-  <a href="#go.lifecycle.exit-only-from-main">Only func main ends the process<code>go.lifecycle.exit-only-from-main</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.lifecycle.exit-only-from-main">Only func main ends the process</a></h3>
+<p class="id"><code>go.lifecycle.exit-only-from-main</code> <span class="mode block">block</span></p>
 <p>Commands return errors; fatal, log.Fatal and os.Exit outside a func main body are banned.</p>
 <dl><dt>How to fix</dt><dd>Return an error and let func main decide the exit code; a function that exits skips deferred cleanup and cannot be tested.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -3567,10 +3578,8 @@ run.go:15 os.Exit ends the process outside func main</pre>
 </section>
 <h2 class="family">Maintenance</h2>
 <section id="go.maintenance.resolve-debt-markers">
-<h3 class="check-heading">
-  <a href="#go.maintenance.resolve-debt-markers">Debt markers are resolved<code>go.maintenance.resolve-debt-markers</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.maintenance.resolve-debt-markers">Debt markers are resolved</a></h3>
+<p class="id"><code>go.maintenance.resolve-debt-markers</code> <span class="mode observe">observe</span></p>
 <p>TODO, FIXME and BUG comments are resolved or moved to a tracked task before merge.</p>
 <dl><dt>How to fix</dt><dd>Do the work now, or replace the marker with a tracked task and delete the comment.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.maintenance.resolve-debt-markers</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -3608,10 +3617,8 @@ control:
 
 </section>
 <section id="go.maintenance.no-duplicate-code">
-<h3 class="check-heading">
-  <a href="#go.maintenance.no-duplicate-code">No copy-paste clones<code>go.maintenance.no-duplicate-code</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.maintenance.no-duplicate-code">No copy-paste clones</a></h3>
+<p class="id"><code>go.maintenance.no-duplicate-code</code> <span class="mode observe">observe</span></p>
 <p>Duplicated fragments above the clone threshold are extracted or justified.</p>
 <dl><dt>How to fix</dt><dd>Extract the repeated block into one function and call it from both places.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.maintenance.no-duplicate-code</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -3735,10 +3742,8 @@ dupl.go:47 dupl: 47-86 lines are duplicate of `go/testdata/acceptance/go.mainten
 </section>
 <h2 class="family">Output</h2>
 <section id="go.output.use-assigned-streams">
-<h3 class="check-heading">
-  <a href="#go.output.use-assigned-streams">The harness owns the interactive terminal<code>go.output.use-assigned-streams</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.output.use-assigned-streams">The harness owns the interactive terminal</a></h3>
+<p class="id"><code>go.output.use-assigned-streams</code> <span class="mode block">block</span></p>
 <p>Background analyzers use the output streams assigned by their caller. Direct process stdout, stderr and default print logging can overwrite the operator&#39;s draft.</p>
 <dl><dt>How to fix</dt><dd>Pass the renderer or diagnostic writer from the launcher. Send background observations through session state.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -3788,10 +3793,8 @@ worker.go:12 ambient terminal output in a managed process path</pre>
 </section>
 <h2 class="family">Reachability</h2>
 <section id="go.reachability.unused-declarations">
-<h3 class="check-heading">
-  <a href="#go.reachability.unused-declarations">No dead code<code>go.reachability.unused-declarations</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.reachability.unused-declarations">No dead code</a></h3>
+<p class="id"><code>go.reachability.unused-declarations</code> <span class="mode block">block</span></p>
 <p>Unexported symbols, fields, and functions with no callers are removed, not parked.</p>
 <dl><dt>How to fix</dt><dd>Delete the unused code.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -3828,10 +3831,8 @@ control:
 
 </section>
 <section id="go.reachability.unused-parameters-and-results">
-<h3 class="check-heading">
-  <a href="#go.reachability.unused-parameters-and-results">No unused parameters or results<code>go.reachability.unused-parameters-and-results</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.reachability.unused-parameters-and-results">No unused parameters or results</a></h3>
+<p class="id"><code>go.reachability.unused-parameters-and-results</code> <span class="mode observe">observe</span></p>
 <p>A function has no parameter it ignores and no result that is always the same value.</p>
 <dl><dt>How to fix</dt><dd>Remove the parameter or result that every caller passes or ignores the same way.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.reachability.unused-parameters-and-results</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -3876,10 +3877,8 @@ control:
 
 </section>
 <section id="go.reachability.unreachable-code">
-<h3 class="check-heading">
-  <a href="#go.reachability.unreachable-code">No unreachable code<code>go.reachability.unreachable-code</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.reachability.unreachable-code">No unreachable code</a></h3>
+<p class="id"><code>go.reachability.unreachable-code</code> <span class="mode block">block</span></p>
 <p>Every function is reached from a main package or from public API (an exported function, or exported method of an exported type, in a package other modules can import). A function reached only by tests in a production package remains unreachable. A helper reached by another package&#39;s test is test infrastructure when declared in an internal package outside the production import closure; its internal dependencies inherit that role, but its unused functions remain unreachable. A package&#39;s own tests do not make the package test infrastructure.</p>
 <dl><dt>How to fix</dt><dd>Delete unreachable product code. Put shared test helpers in a dedicated internal package imported only by tests; keep only helpers that another package&#39;s test actually reaches.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -3963,10 +3962,8 @@ main.go:16 shout: nothing calls it, not even a test</pre>
 </section>
 <h2 class="family">Readability</h2>
 <section id="go.readability.explicit-long-function-returns">
-<h3 class="check-heading">
-  <a href="#go.readability.explicit-long-function-returns">No naked returns on long functions<code>go.readability.explicit-long-function-returns</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.readability.explicit-long-function-returns">No naked returns on long functions</a></h3>
+<p class="id"><code>go.readability.explicit-long-function-returns</code> <span class="mode observe">observe</span></p>
 <p>Long functions return explicit values.</p>
 <dl><dt>How to fix</dt><dd>Return the values explicitly: <code>return result, err</code>.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.readability.explicit-long-function-returns</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -4045,10 +4042,8 @@ nakedret.go:43 nakedret: naked return in func `Sum` with 39 lines of code</pre>
 
 </section>
 <section id="go.readability.name-repeated-literals">
-<h3 class="check-heading">
-  <a href="#go.readability.name-repeated-literals">No magic strings or numbers<code>go.readability.name-repeated-literals</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.readability.name-repeated-literals">No magic strings or numbers</a></h3>
+<p class="id"><code>go.readability.name-repeated-literals</code> <span class="mode observe">observe</span></p>
 <p>Repeated literals become constants; bare magic numbers are named.</p>
 <dl><dt>How to fix</dt><dd>Give the repeated string or the number a named constant that says what it means.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.readability.name-repeated-literals</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -4117,10 +4112,8 @@ mnd.go:5 mnd: Magic number: 37, in &lt;return&gt; detected</pre>
 </section>
 <h2 class="family">Resources</h2>
 <section id="go.resources.close-on-all-paths">
-<h3 class="check-heading">
-  <a href="#go.resources.close-on-all-paths">Resources discharge on all paths<code>go.resources.close-on-all-paths</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.resources.close-on-all-paths">Resources discharge on all paths</a></h3>
+<p class="id"><code>go.resources.close-on-all-paths</code> <span class="mode observe">observe</span></p>
 <p>Response bodies, SQL rows and statements close on every path, and row iteration errors are checked.</p>
 <dl><dt>How to fix</dt><dd><code>defer</code> the Close right after the error check of the call that opened it, and check <code>rows.Err()</code> after the loop.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.resources.close-on-all-paths</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -4242,10 +4235,8 @@ sqlclosecheck.go:10 sqlclosecheck: Rows/Stmt/NamedStmt was not closed</pre>
 </section>
 <h2 class="family">Review</h2>
 <section id="go.review.generation-residue">
-<h3 class="check-heading">
-  <a href="#go.review.generation-residue">No unreviewed generation residue<code>go.review.generation-residue</code></a>
-  <span class="mode review">review</span>
-</h3>
+<h3 class="check-heading"><a href="#go.review.generation-residue">No unreviewed generation residue</a></h3>
+<p class="id"><code>go.review.generation-residue</code> <span class="mode review">review</span></p>
 <p>Narration-of-obvious comments, over-defensive guards, speculative abstraction, and gold-plating are blocked at review, not by lint.</p>
 <dl><dt>How to fix</dt><dd>Address the reviewer&#39;s finding in the code, then have the reviewer record a gate verdict at the new head commit.</dd><dt>Example policy</dt><dd>An unresolved blocking review verdict holds the gate; a gate verdict recorded at the head commit passes it.</dd></dl>
 <h4>Default configuration</h4>
@@ -4300,10 +4291,8 @@ control:
 
 </section>
 <section id="go.review.shared-design-patterns">
-<h3 class="check-heading">
-  <a href="#go.review.shared-design-patterns">Gallery review for shared design patterns<code>go.review.shared-design-patterns</code></a>
-  <span class="mode review">review</span>
-</h3>
+<h3 class="check-heading"><a href="#go.review.shared-design-patterns">Gallery review for shared design patterns</a></h3>
+<p class="id"><code>go.review.shared-design-patterns</code> <span class="mode review">review</span></p>
 <p>UI changes compose registered components. New patterns and changes to shared visual primitives have a rendered gallery specimen, a usage standard and explicit approval. Local commits accept author approval of the staged tree. Pull requests require independent review at the implementation head.</p>
 <dl><dt>How to fix</dt><dd>Reuse an existing gallery component or add its specimen and contract. Run the project’s gallery check and request review of the changed head.</dd><dt>Example policy</dt><dd>An unresolved blocking review verdict holds the gate; a gate verdict recorded at the head commit passes it.</dd></dl>
 <h4>Default configuration</h4>
@@ -4359,10 +4348,8 @@ control:
 </section>
 <h2 class="family">Security</h2>
 <section id="go.security.justified-exclusions">
-<h3 class="check-heading">
-  <a href="#go.security.justified-exclusions">Security scanning with justified exclusions<code>go.security.justified-exclusions</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.security.justified-exclusions">Security scanning with justified exclusions</a></h3>
+<p class="id"><code>go.security.justified-exclusions</code> <span class="mode block">block</span></p>
 <p>gosec passes; every exclusion (G404 jitter RNG, G304 controlled paths) is documented in the lint config.</p>
 <dl><dt>How to fix</dt><dd>Remove the insecure construct. If it is safe here, annotate the line with <code>#nosec</code> naming the rule and the reason.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -4404,10 +4391,8 @@ gosec.go:8 gosec: G401: Use of weak cryptographic primitive</pre>
 
 </section>
 <section id="go.security.unambiguous-source-text">
-<h3 class="check-heading">
-  <a href="#go.security.unambiguous-source-text">Source is what it appears to be<code>go.security.unambiguous-source-text</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.security.unambiguous-source-text">Source is what it appears to be</a></h3>
+<p class="id"><code>go.security.unambiguous-source-text</code> <span class="mode block">block</span></p>
 <p>Source holds no bidirectional control characters, no non-ASCII identifiers and no malformed compiler directives.</p>
 <dl><dt>How to fix</dt><dd>Delete the invisible, bidirectional or non-ASCII characters and write the identifier or directive in plain ASCII.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -4464,10 +4449,8 @@ gocheckcompilerdirectives.go:3 gocheckcompilerdirectives: compiler directive unr
 </section>
 <h2 class="family">State</h2>
 <section id="go.state.no-mutable-package-globals">
-<h3 class="check-heading">
-  <a href="#go.state.no-mutable-package-globals">No mutable package globals<code>go.state.no-mutable-package-globals</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.state.no-mutable-package-globals">No mutable package globals</a></h3>
+<p class="id"><code>go.state.no-mutable-package-globals</code> <span class="mode observe">observe</span></p>
 <p>Package-level state is immutable or owned by a lifecycle component; sentinel errors are the allowed exception.</p>
 <dl><dt>How to fix</dt><dd>Make it a constant, or a field of a value that is constructed and passed to what needs it.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.state.no-mutable-package-globals</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -4511,10 +4494,8 @@ control:
 
 </section>
 <section id="go.state.no-foreign-variable-reassignment">
-<h3 class="check-heading">
-  <a href="#go.state.no-foreign-variable-reassignment">No reassigning another package&#39;s variables<code>go.state.no-foreign-variable-reassignment</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.state.no-foreign-variable-reassignment">No reassigning another package&#39;s variables</a></h3>
+<p class="id"><code>go.state.no-foreign-variable-reassignment</code> <span class="mode block">block</span></p>
 <p>A package does not assign to a variable another package exports.</p>
 <dl><dt>How to fix</dt><dd>Do not assign to another package&#39;s variable. Pass the value in, or use the option or constructor the package offers.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -4557,10 +4538,8 @@ control:
 </section>
 <h2 class="family">Style</h2>
 <section id="go.style.avoid-needless-conversions">
-<h3 class="check-heading">
-  <a href="#go.style.avoid-needless-conversions">No needless conversion or formatting<code>go.style.avoid-needless-conversions</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.style.avoid-needless-conversions">No needless conversion or formatting</a></h3>
+<p class="id"><code>go.style.avoid-needless-conversions</code> <span class="mode observe">observe</span></p>
 <p>Redundant type conversions are removed; fmt.Sprintf is replaced by faster or clearer alternatives.</p>
 <dl><dt>How to fix</dt><dd>Remove the conversion to the type the value already has, and use the cheaper call the linter names (<code>strconv.Itoa</code>, <code>errors.New</code>).</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.style.avoid-needless-conversions</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -4615,10 +4594,8 @@ unconvert.go:6 unconvert: unnecessary conversion</pre>
 
 </section>
 <section id="go.style.idiomatic-code">
-<h3 class="check-heading">
-  <a href="#go.style.idiomatic-code">Idiomatic style<code>go.style.idiomatic-code</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.style.idiomatic-code">Idiomatic style</a></h3>
+<p class="id"><code>go.style.idiomatic-code</code> <span class="mode block">block</span></p>
 <p>gocritic passes; style-level findings are fixed or documented as exclusions in the lint config.</p>
 <dl><dt>How to fix</dt><dd>Rewrite the construct as the linter suggests; its message names the idiomatic form.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -4662,10 +4639,8 @@ control:
 
 </section>
 <section id="go.style.consistent-loop-expressions">
-<h3 class="check-heading">
-  <a href="#go.style.consistent-loop-expressions">Uniform loop and expression form<code>go.style.consistent-loop-expressions</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.style.consistent-loop-expressions">Uniform loop and expression form</a></h3>
+<p class="id"><code>go.style.consistent-loop-expressions</code> <span class="mode observe">observe</span></p>
 <p>Integer loops use range, stdlib constants replace literals, and blocks have no leading or trailing blank lines.</p>
 <dl><dt>How to fix</dt><dd>Use <code>for i := range n</code>, the standard library&#39;s constant (<code>http.MethodGet</code>), and drop the blank line at the start or end of the block.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.style.consistent-loop-expressions</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -4739,10 +4714,8 @@ whitespace.go:4 whitespace: unnecessary leading newline</pre>
 </section>
 <h2 class="family">Testing</h2>
 <section id="go.testing.cover-exported-api">
-<h3 class="check-heading">
-  <a href="#go.testing.cover-exported-api">Public API is tested<code>go.testing.cover-exported-api</code></a>
-  <span class="mode block">block</span>
-</h3>
+<h3 class="check-heading"><a href="#go.testing.cover-exported-api">Public API is tested</a></h3>
+<p class="id"><code>go.testing.cover-exported-api</code> <span class="mode block">block</span></p>
 <p>Every public API function (an exported function, or exported method of an exported type, in a package other modules can import) is reached by at least one test of the repository.</p>
 <dl><dt>How to fix</dt><dd>Write a test that calls the function, directly or through the API that uses it. If nothing should call it from outside, unexport it or move it under internal/.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
@@ -4788,10 +4761,8 @@ control:
 
 </section>
 <section id="go.testing.package-coverage-target">
-<h3 class="check-heading">
-  <a href="#go.testing.package-coverage-target">Packages meet the coverage target<code>go.testing.package-coverage-target</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.testing.package-coverage-target">Packages meet the coverage target</a></h3>
+<p class="id"><code>go.testing.package-coverage-target</code> <span class="mode observe">observe</span></p>
 <p>The tests of each package cover at least the target share of its statements. The target is this truss&#39;s <code>target</code>, in percent.</p>
 <dl><dt>How to fix</dt><dd>Add tests for the uncovered statements of the package; <code>go tool cover -html=.overtruss/cover.out</code> shows which they are. Code that cannot be tested is usually an effect that belongs at the edge: move the logic out of it.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.testing.package-coverage-target</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -4821,10 +4792,8 @@ control:
 
 </section>
 <section id="go.testing.test-conventions">
-<h3 class="check-heading">
-  <a href="#go.testing.test-conventions">Test hygiene<code>go.testing.test-conventions</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.testing.test-conventions">Test hygiene</a></h3>
+<p class="id"><code>go.testing.test-conventions</code> <span class="mode observe">observe</span></p>
 <p>Test assertions follow testify conventions, helpers call t.Helper, parallel usage is deliberate, and tests use the testing package for temp dirs, env and contexts.</p>
 <dl><dt>How to fix</dt><dd>Apply the form the linter names: <code>require</code> for a check the test cannot continue past, <code>t.Helper()</code> in helpers, <code>t.TempDir()</code> and <code>t.Setenv</code> instead of the os calls.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.testing.test-conventions</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -4934,10 +4903,8 @@ usetesting_test.go:9 usetesting: os.MkdirTemp() could be replaced by t.TempDir()
 
 </section>
 <section id="go.testing.table-driven-cases">
-<h3 class="check-heading">
-  <a href="#go.testing.table-driven-cases">Repeated cases are a table<code>go.testing.table-driven-cases</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.testing.table-driven-cases">Repeated cases are a table</a></h3>
+<p class="id"><code>go.testing.table-driven-cases</code> <span class="mode observe">observe</span></p>
 <p>A test that calls the same function under test at least the configured table_test_cases times (default 3) with literal inputs lists its cases as data and runs them in one loop, each as a named subtest. Calls to fixture helpers declared in the same test file do not count.</p>
 <dl><dt>How to fix</dt><dd>Move the inputs and expected values into a slice of structs with a name field, and loop over it with <code>t.Run(tc.name, ...)</code>.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.testing.table-driven-cases</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -5026,10 +4993,8 @@ control:
 </section>
 <h2 class="family">Types</h2>
 <section id="go.types.named-data-shapes">
-<h3 class="check-heading">
-  <a href="#go.types.named-data-shapes">Known shapes are typed<code>go.types.named-data-shapes</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.types.named-data-shapes">Known shapes are typed</a></h3>
+<p class="id"><code>go.types.named-data-shapes</code> <span class="mode observe">observe</span></p>
 <p>An exported API does not pass map[string]any; a shape with known keys is a struct the compiler can check.</p>
 <dl><dt>How to fix</dt><dd>Define a struct for the shape, with json tags if it crosses the wire, and pass that instead of <code>map[string]any</code>.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.types.named-data-shapes</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -5071,10 +5036,8 @@ control:
 
 </section>
 <section id="go.types.named-identifiers">
-<h3 class="check-heading">
-  <a href="#go.types.named-identifiers">Identifiers have defined types<code>go.types.named-identifiers</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.types.named-identifiers">Identifiers have defined types</a></h3>
+<p class="id"><code>go.types.named-identifiers</code> <span class="mode observe">observe</span></p>
 <p>An exported API does not pass an identifier as a bare string or integer; each kind of identifier has a defined type, so the compiler refuses one passed where another belongs.</p>
 <dl><dt>How to fix</dt><dd>Define a type for the identifier (<code>type TaskID string</code>) and use it in the signature or field; convert from the bare value once, where it enters the program.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.types.named-identifiers</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -5132,10 +5095,8 @@ assign.go:11 func Assign passes taskID as a bare string; give the identifier a d
 
 </section>
 <section id="go.types.named-map-keys">
-<h3 class="check-heading">
-  <a href="#go.types.named-map-keys">Known keys are typed<code>go.types.named-map-keys</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.types.named-map-keys">Known keys are typed</a></h3>
+<p class="id"><code>go.types.named-map-keys</code> <span class="mode observe">observe</span></p>
 <p>A map with bare string keys is not built or indexed with string literals; keys the author knows are struct fields, or constants of a defined key type.</p>
 <dl><dt>How to fix</dt><dd>Replace the map with a struct whose fields are the keys. If the map is truly open, give the keys a defined type with named constants and index by those.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.types.named-map-keys</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -5195,10 +5156,8 @@ envelope.go:9 map indexed by a string literal; give the shape a struct, or the k
 
 </section>
 <section id="go.types.generic-round-trips">
-<h3 class="check-heading">
-  <a href="#go.types.generic-round-trips">Type parameters, not any round trips<code>go.types.generic-round-trips</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.types.generic-round-trips">Type parameters, not any round trips</a></h3>
+<p class="id"><code>go.types.generic-round-trips</code> <span class="mode observe">observe</span></p>
 <p>A type is not erased to any only to be recovered; a function whose any result is asserted at once, or that switches on the type of its any parameter, declares a type parameter or an interface with methods.</p>
 <dl><dt>How to fix</dt><dd>Give the function a type parameter so its result has the caller&#39;s type, or accept an interface with the methods the function calls. Code that walks decoded JSON has no better type: leave it and say so in review.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.types.generic-round-trips</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -5270,10 +5229,8 @@ cache.go:13 describe switches on the type of its any parameter v; declare a type
 
 </section>
 <section id="go.types.checked-type-assertions">
-<h3 class="check-heading">
-  <a href="#go.types.checked-type-assertions">Checked type assertions<code>go.types.checked-type-assertions</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.types.checked-type-assertions">Checked type assertions</a></h3>
+<p class="id"><code>go.types.checked-type-assertions</code> <span class="mode observe">observe</span></p>
 <p>A type assertion uses the two-value form so a mismatch is an error path, not a panic.</p>
 <dl><dt>How to fix</dt><dd>Use the two-value form and handle the miss: <code>v, ok := x.(T)</code>.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.types.checked-type-assertions</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
@@ -5311,10 +5268,8 @@ control:
 
 </section>
 <section id="go.types.named-domain-values">
-<h3 class="check-heading">
-  <a href="#go.types.named-domain-values">Domain choices have named types<code>go.types.named-domain-values</code></a>
-  <span class="mode observe">observe</span>
-</h3>
+<h3 class="check-heading"><a href="#go.types.named-domain-values">Domain choices have named types</a></h3>
+<p class="id"><code>go.types.named-domain-values</code> <span class="mode observe">observe</span></p>
 <p>An exported struct field named Code, TrussCode, Kind, Mode, Phase, Role, State or Status uses a defined type when its underlying representation is a string. A type alias of string still permits arbitrary strings.</p>
 <dl><dt>How to fix</dt><dd>Define a type for the domain choice and named constants for its known values. Convert at input and output boundaries.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.types.named-domain-values</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
