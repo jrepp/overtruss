@@ -11,24 +11,29 @@
   <style>
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#fbfcfe, #121417);
-  --fg: light-dark(#1a1d21, #e3e6ea);
-  --muted: light-dark(#5b6470, #9aa3ae);
-  --line: light-dark(#d8dde5, #2c3138);
-  --panel: light-dark(#f1f4f8, #1b1f24);
-  --accent: light-dark(#0b57d0, #8ab4f8);
-  --accent-soft: light-dark(#e8f0fe, #1d2b42);
-  --accent-fg: light-dark(#ffffff, #0a1524);
-  --del: light-dark(#ffe9e9, #4a1f22);
-  --delfg: light-dark(#8a1c1c, #ffb3b3);
-  --add: light-dark(#e3f6e8, #173a24);
-  --addfg: light-dark(#12602d, #a6e3b8);
-  --gutter: light-dark(#8892a0, #6f7782);
-  --ring: light-dark(#0b57d0, #8ab4f8);
+/* design:tokens */
+  --bg: light-dark(#f4f8fa, #121417);
+  --fg: light-dark(#152e3c, #e3e6ea);
+  --muted: light-dark(#4d6470, #9aa3ae);
+  --line: light-dark(#c3d1d8, #2c3138);
+  --panel: light-dark(#e3edf0, #1b1f24);
+  --accent: light-dark(#6e34b3, #9c61e9);
+  --accent-soft: light-dark(#ebe2f6, #2a2140);
+  --accent-fg: light-dark(#ffffff, #121417);
+  --del: light-dark(#fbe1e8, #47202a);
+  --delfg: light-dark(#8f1232, #ffb3c1);
+  --add: light-dark(#d9f2ef, #123a36);
+  --addfg: light-dark(#04615a, #8fe3da);
+  --gutter: light-dark(#7d919b, #6f7782);
+  --ring: light-dark(#6e34b3, #9c61e9);
+  --teal: light-dark(#059488, #07b0a2);
+  --amber: light-dark(#bf8105, #d28f09);
+  --crimson: light-dark(#c81e48, #ec3d5f);
+/* /design:tokens */
   --shadow-color: light-dark(rgba(16, 24, 40, .12), rgba(0, 0, 0, .55));
   --shadow-sm: 0 1px 2px var(--shadow-color);
   --shadow-md: 0 8px 24px var(--shadow-color);
-  --radius: 10px;
+  --radius: 2px;
 }
 
 :root[data-theme="light"] {
@@ -865,6 +870,44 @@ tbody tr:hover {
   }
 }
 
+/* Brand ------------------------------------------------------------------- */
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  color: var(--fg);
+  font-weight: 800;
+  font-size: 1.15rem;
+  letter-spacing: -.01em;
+  text-decoration: none;
+}
+
+.brand svg {
+  width: 3rem;
+  height: auto;
+}
+
+h1, h2, h3 {
+  font-weight: 800;
+  letter-spacing: -.015em;
+}
+
+h1 {
+  font-size: clamp(2.2rem, 5vw, 3.6rem);
+  line-height: 1;
+}
+
+h2 {
+  font-size: 1.7rem;
+  padding-top: 1.2rem;
+  border-top: 3px solid var(--fg);
+}
+
+nav {
+  border-bottom: 3px solid var(--fg);
+}
+
 /* The same tracks keep headings and results aligned as rule titles wrap. */
 :root {
   --result-track: 10.5rem;
@@ -875,6 +918,9 @@ tbody tr:hover {
 </head>
 <body>
 <header>
+<!-- design:brand -->
+<a class="brand" href="https://github.com/jrepp/overtruss"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 256" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round"><path d="M141.0 220.0L141.0 104.0" stroke-width="11"/><path d="M256.0 220.0L256.0 44.0" stroke-width="11"/><path d="M371.0 220.0L371.0 104.0" stroke-width="11"/><path d="M256.0 44.0L141.0 220.0" stroke-width="11"/><path d="M256.0 44.0L371.0 220.0" stroke-width="11"/><path d="M26.0 220.0L486.0 220.0" stroke-width="22"/><path d="M26.0 220.0L141.0 104.0" stroke-width="22"/><path d="M141.0 104.0L256.0 44.0" stroke-width="22"/><path d="M256.0 44.0L371.0 104.0" stroke-width="22"/><path d="M371.0 104.0L486.0 220.0" stroke-width="22"/></g><path d="M271.0 205.0L343.3 205.0L271.0 94.4Z" fill="var(--accent)" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round"/><path d="M356.0 169.6L356.0 113.1L300.0 83.9Z" fill="var(--amber)" stroke="var(--amber)" stroke-width="3" stroke-linejoin="round"/><path d="M386.0 205.0L450.0 205.0L386.0 140.4Z" fill="var(--teal)" stroke="var(--teal)" stroke-width="3" stroke-linejoin="round"/></svg><span>OverTruss</span></a>
+<!-- /design:brand -->
 <div class="header-row"><div class="header-title"><span class="report-kind" id="project"></span><h1>Truss Map</h1>
 <p class="meta" id="run-meta"></p></div>
 <label class="theme-control">Theme<select id="theme" aria-label="Color theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>
@@ -1427,8 +1473,8 @@ function drawHeatmap() {
   svg.replaceChildren();
   info.textContent = '';
   key.textContent = (byCoverage
-    ? 'Area shows ' + zoomLabel + ' by lines. Darker blue means higher ' + unitSingular + ' coverage. Gray means unmeasured. '
-    : 'Area shows ' + zoomLabel + ' by lines. Darker blue means more reported occurrences per line. ') + hint;
+    ? 'Area shows ' + zoomLabel + ' by lines. Stronger violet means higher ' + unitSingular + ' coverage. Gray means unmeasured. '
+    : 'Area shows ' + zoomLabel + ' by lines. Stronger violet means more reported occurrences per line. ') + hint;
   if (byCoverage && bundle.coverage_note) key.textContent += ' ' + bundle.coverage_note;
   if (!items.length) {
     key.textContent = 'No file measurements are available for this run.';

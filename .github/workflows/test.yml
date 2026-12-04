@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [go-unit, truss-acceptance, self-check, journeys, vendored-consumer]
+        lane: [go-unit, truss-acceptance, self-check, journeys, vendored-consumer, design-check]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

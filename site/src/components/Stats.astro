@@ -1,0 +1,10 @@
+---
+import { stats } from "../lib/map";
+---
+<dl class="stats">{stats.map((s) => <div><dd class="numeral">{s.value}</dd><dt>{s.label}</dt></div>)}</dl>
+<style>
+  .stats { display:grid; grid-template-columns:repeat(5,1fr); gap:1rem; margin:0; padding:.9rem 0; border-block:.25rem solid var(--ink); }
+  dd { margin:0; font-size:clamp(1.9rem,3.2vw,2.6rem); font-weight:900; line-height:1; }
+  dt { font-size:.8rem; font-weight:600; margin-top:.2rem; }
+  @media(max-width:40rem) { .stats { grid-template-columns:repeat(3,1fr); } }
+</style>

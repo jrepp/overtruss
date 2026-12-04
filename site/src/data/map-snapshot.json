@@ -1,0 +1,638 @@
+{
+ "project": "github.com/jrepp/overtruss",
+ "commit": "46fa1ed",
+ "language": "Go",
+ "totals": {
+  "files": 130,
+  "lines": 23128
+ },
+ "checks": {
+  "catalog": 67,
+  "run": 65,
+  "clean": 59,
+  "findings": 6
+ },
+ "occurrences": 65,
+ "units": [
+  {
+   "id": "cmd/gomove",
+   "group": "cmd",
+   "lines": 144,
+   "files": 2,
+   "depends_on": [
+    "go/arch",
+    "internal/move",
+    "internal/moveanalysis"
+   ],
+   "findings": 6
+  },
+  {
+   "id": "cmd/overtruss",
+   "group": "cmd",
+   "lines": 5142,
+   "files": 20,
+   "depends_on": [
+    "go/arch",
+    "go/coverage",
+    "go/reach",
+    "go/scan",
+    "go/typed",
+    "internal/engine",
+    "internal/reviewverdict",
+    "truss"
+   ],
+   "findings": 25
+  },
+  {
+   "id": "cmd/versioncheck",
+   "group": "cmd",
+   "lines": 49,
+   "files": 1,
+   "depends_on": [
+    "go/scan",
+    "internal/semver"
+   ],
+   "findings": 2
+  },
+  {
+   "id": "go/arch",
+   "group": "go",
+   "lines": 463,
+   "files": 5,
+   "depends_on": [
+    "go/scan"
+   ],
+   "findings": 1
+  },
+  {
+   "id": "go/coverage",
+   "group": "go",
+   "lines": 113,
+   "files": 1,
+   "depends_on": [],
+   "findings": 0
+  },
+  {
+   "id": "go/reach",
+   "group": "go",
+   "lines": 498,
+   "files": 1,
+   "depends_on": [],
+   "findings": 0
+  },
+  {
+   "id": "go/scan",
+   "group": "go",
+   "lines": 1748,
+   "files": 7,
+   "depends_on": [
+    "internal/limits"
+   ],
+   "findings": 1
+  },
+  {
+   "id": "go/typed",
+   "group": "go",
+   "lines": 1676,
+   "files": 6,
+   "depends_on": [
+    "internal/limits"
+   ],
+   "findings": 6
+  },
+  {
+   "id": "internal/engine",
+   "group": "internal",
+   "lines": 1830,
+   "files": 7,
+   "depends_on": [
+    "internal/limits"
+   ],
+   "findings": 1
+  },
+  {
+   "id": "internal/limits",
+   "group": "internal",
+   "lines": 204,
+   "files": 1,
+   "depends_on": [],
+   "findings": 0
+  },
+  {
+   "id": "internal/move",
+   "group": "internal",
+   "lines": 421,
+   "files": 2,
+   "depends_on": [],
+   "findings": 10
+  },
+  {
+   "id": "internal/moveanalysis",
+   "group": "internal",
+   "lines": 423,
+   "files": 3,
+   "depends_on": [],
+   "findings": 3
+  },
+  {
+   "id": "internal/reviewverdict",
+   "group": "internal",
+   "lines": 249,
+   "files": 1,
+   "depends_on": [],
+   "findings": 0
+  },
+  {
+   "id": "internal/semver",
+   "group": "internal",
+   "lines": 45,
+   "files": 1,
+   "depends_on": [],
+   "findings": 0
+  },
+  {
+   "id": "internal/testgit",
+   "group": "internal",
+   "lines": 122,
+   "files": 1,
+   "depends_on": [],
+   "findings": 1
+  },
+  {
+   "id": "internal/testguard",
+   "group": "internal",
+   "lines": 261,
+   "files": 2,
+   "depends_on": [
+    "internal/testgit"
+   ],
+   "findings": 2
+  },
+  {
+   "id": "internal/testworkspace",
+   "group": "internal",
+   "lines": 132,
+   "files": 1,
+   "depends_on": [],
+   "findings": 7
+  },
+  {
+   "id": "truss",
+   "group": "truss",
+   "lines": 41,
+   "files": 1,
+   "depends_on": [],
+   "findings": 0
+  }
+ ],
+ "families": [
+  {
+   "name": "architecture",
+   "checks": [
+    {
+     "code": "go.architecture.layered-imports",
+     "title": "Layered imports",
+     "status": "pass"
+    },
+    {
+     "code": "go.architecture.declared-import-edges",
+     "title": "Declared import surface",
+     "status": "pass"
+    },
+    {
+     "code": "go.architecture.package-file-limit",
+     "title": "No god packages",
+     "status": "pass"
+    },
+    {
+     "code": "go.architecture.typed-store-access",
+     "title": "One typed repository per kind of thing",
+     "status": "pass"
+    },
+    {
+     "code": "go.architecture.owned-api-types",
+     "title": "Package APIs speak their own types",
+     "status": "violation"
+    },
+    {
+     "code": "go.architecture.package-cohesion",
+     "title": "No large disconnected declaration components",
+     "status": "pass"
+    },
+    {
+     "code": "go.architecture.type-size-limits",
+     "title": "No god types",
+     "status": "pass"
+    },
+    {
+     "code": "go.architecture.file-size-limit",
+     "title": "Bounded files",
+     "status": "pass"
+    },
+    {
+     "code": "go.architecture.no-reexports",
+     "title": "One path to each name",
+     "status": "pass"
+    },
+    {
+     "code": "go.architecture.package-contracts",
+     "title": "Packages state their contract",
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "name": "correctness",
+   "checks": [
+    {
+     "code": "go.correctness.vet-diagnostics",
+     "title": "Vet correctness and lock discipline",
+     "status": "pass"
+    },
+    {
+     "code": "go.correctness.staticcheck-diagnostics",
+     "title": "Staticcheck correctness and idiom",
+     "status": "pass"
+    },
+    {
+     "code": "go.correctness.duration-arithmetic",
+     "title": "Duration arithmetic",
+     "status": "pass"
+    },
+    {
+     "code": "go.correctness.compiles",
+     "title": "Code compiles",
+     "status": "pass"
+    },
+    {
+     "code": "go.correctness.safe-slice-and-address-construction",
+     "title": "No slice and address construction traps",
+     "status": "pass"
+    },
+    {
+     "code": "go.correctness.exhaustive-switches",
+     "title": "Exhaustive enum switches",
+     "status": "violation"
+    },
+    {
+     "code": "go.correctness.no-wasted-assignments",
+     "title": "No wasted assignments",
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "name": "types",
+   "checks": [
+    {
+     "code": "go.types.named-data-shapes",
+     "title": "Known shapes are typed",
+     "status": "pass"
+    },
+    {
+     "code": "go.types.named-identifiers",
+     "title": "Identifiers have defined types",
+     "status": "pass"
+    },
+    {
+     "code": "go.types.named-map-keys",
+     "title": "Known keys are typed",
+     "status": "pass"
+    },
+    {
+     "code": "go.types.generic-round-trips",
+     "title": "Type parameters, not any round trips",
+     "status": "pass"
+    },
+    {
+     "code": "go.types.checked-type-assertions",
+     "title": "Checked type assertions",
+     "status": "pass"
+    },
+    {
+     "code": "go.types.named-domain-values",
+     "title": "Domain choices have named types",
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "name": "errors",
+   "checks": [
+    {
+     "code": "go.errors.wrap-at-boundaries",
+     "title": "Wrap with %w at boundaries",
+     "status": "pass"
+    },
+    {
+     "code": "go.errors.check-returned-errors",
+     "title": "Errors are checked",
+     "status": "pass"
+    },
+    {
+     "code": "go.errors.no-panic-control-flow",
+     "title": "No panic as control flow",
+     "status": "pass"
+    },
+    {
+     "code": "go.errors.preserve-error-identity",
+     "title": "Error identity preserved",
+     "status": "pass"
+    },
+    {
+     "code": "go.errors.no-swallowed-errors",
+     "title": "No nil returns after non-nil checks",
+     "status": "pass"
+    },
+    {
+     "code": "go.errors.consistent-error-returns",
+     "title": "Errors are named and never doubly nil",
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "name": "context",
+   "checks": [
+    {
+     "code": "go.context.roots-at-entrypoints",
+     "title": "Context roots only at lifecycle roots",
+     "status": "pass"
+    },
+    {
+     "code": "go.context.propagate-caller-context",
+     "title": "Context threading",
+     "status": "pass"
+    },
+    {
+     "code": "go.context.requests-carry-context",
+     "title": "Outbound requests carry context",
+     "status": "violation"
+    },
+    {
+     "code": "go.context.pass-context-as-argument",
+     "title": "Context is passed, not stored",
+     "status": "pass"
+    },
+    {
+     "code": "go.context.no-context-growth-in-loops",
+     "title": "No context growth in loops",
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "name": "testing",
+   "checks": [
+    {
+     "code": "go.testing.cover-exported-api",
+     "title": "Public API is tested",
+     "status": "pass"
+    },
+    {
+     "code": "go.testing.package-coverage-target",
+     "title": "Packages meet the coverage target",
+     "status": "pass"
+    },
+    {
+     "code": "go.testing.test-conventions",
+     "title": "Test hygiene",
+     "status": "pass"
+    },
+    {
+     "code": "go.testing.table-driven-cases",
+     "title": "Repeated cases are a table",
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "name": "reachability",
+   "checks": [
+    {
+     "code": "go.reachability.unused-declarations",
+     "title": "No dead code",
+     "status": "pass"
+    },
+    {
+     "code": "go.reachability.unused-parameters-and-results",
+     "title": "No unused parameters or results",
+     "status": "pass"
+    },
+    {
+     "code": "go.reachability.unreachable-code",
+     "title": "No unreachable code",
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "name": "documentation",
+   "checks": [
+    {
+     "code": "go.documentation.comment-quality",
+     "title": "Comment hygiene",
+     "status": "pass"
+    },
+    {
+     "code": "go.documentation.spelling",
+     "title": "No misspellings",
+     "status": "pass"
+    },
+    {
+     "code": "go.documentation.declaration-comments",
+     "title": "Comments are container doc comments",
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "name": "style",
+   "checks": [
+    {
+     "code": "go.style.avoid-needless-conversions",
+     "title": "No needless conversion or formatting",
+     "status": "violation"
+    },
+    {
+     "code": "go.style.idiomatic-code",
+     "title": "Idiomatic style",
+     "status": "pass"
+    },
+    {
+     "code": "go.style.consistent-loop-expressions",
+     "title": "Uniform loop and expression form",
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "name": "concurrency",
+   "checks": [
+    {
+     "code": "go.concurrency.owned-goroutines",
+     "title": "Whoever starts a goroutine owns its stop",
+     "status": "pass"
+    },
+    {
+     "code": "go.concurrency.no-redundant-loop-copies",
+     "title": "No loop-variable copies",
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "name": "state",
+   "checks": [
+    {
+     "code": "go.state.no-mutable-package-globals",
+     "title": "No mutable package globals",
+     "status": "pass"
+    },
+    {
+     "code": "go.state.no-foreign-variable-reassignment",
+     "title": "No reassigning another package's variables",
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "name": "security",
+   "checks": [
+    {
+     "code": "go.security.justified-exclusions",
+     "title": "Security scanning with justified exclusions",
+     "status": "pass"
+    },
+    {
+     "code": "go.security.unambiguous-source-text",
+     "title": "Source is what it appears to be",
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "name": "readability",
+   "checks": [
+    {
+     "code": "go.readability.explicit-long-function-returns",
+     "title": "No naked returns on long functions",
+     "status": "pass"
+    },
+    {
+     "code": "go.readability.name-repeated-literals",
+     "title": "No magic strings or numbers",
+     "status": "violation"
+    }
+   ]
+  },
+  {
+   "name": "maintenance",
+   "checks": [
+    {
+     "code": "go.maintenance.resolve-debt-markers",
+     "title": "Debt markers are resolved",
+     "status": "pass"
+    },
+    {
+     "code": "go.maintenance.no-duplicate-code",
+     "title": "No copy-paste clones",
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "name": "governance",
+   "checks": [
+    {
+     "code": "go.governance.record-suppressions",
+     "title": "Suppressions are recorded waivers",
+     "status": "pass"
+    },
+    {
+     "code": "go.governance.explain-suppressions",
+     "title": "Suppressions are specific and explained",
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "name": "review",
+   "checks": [
+    {
+     "code": "go.review.generation-residue",
+     "title": "No unreviewed generation residue",
+     "status": "not-run"
+    },
+    {
+     "code": "go.review.shared-design-patterns",
+     "title": "Gallery review for shared design patterns",
+     "status": "not-run"
+    }
+   ]
+  },
+  {
+   "name": "lifecycle",
+   "checks": [
+    {
+     "code": "go.lifecycle.exit-only-from-main",
+     "title": "Only func main ends the process",
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "name": "determinism",
+   "checks": [
+    {
+     "code": "go.determinism.injected-clock",
+     "title": "Injected clock",
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "name": "configuration",
+   "checks": [
+    {
+     "code": "go.configuration.read-at-entrypoints",
+     "title": "Config read at the composition root",
+     "status": "violation"
+    }
+   ]
+  },
+  {
+   "name": "resources",
+   "checks": [
+    {
+     "code": "go.resources.close-on-all-paths",
+     "title": "Resources discharge on all paths",
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "name": "output",
+   "checks": [
+    {
+     "code": "go.output.use-assigned-streams",
+     "title": "The harness owns the interactive terminal",
+     "status": "pass"
+    }
+   ]
+  },
+  {
+   "name": "complexity",
+   "checks": [
+    {
+     "code": "go.complexity.function-budgets",
+     "title": "Complexity budgets",
+     "status": "pass"
+    }
+   ]
+  }
+ ],
+ "rust": {
+  "checks": 16
+ }
+}

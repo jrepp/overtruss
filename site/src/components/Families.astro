@@ -1,0 +1,18 @@
+---
+import { famRows, statusLabel } from "../lib/map";
+---
+<ul class="families">
+  {famRows.map((f) => <li><span>{f.name}</span><span class="squares">{f.checks.map((c) => <i class={c.status} title={`${c.code}: ${statusLabel[c.status]}`} />)}</span></li>)}
+</ul>
+<p class="key"><i class="pass" /><span>Clean</span><i class="violation" /><span>Has findings</span><i class="not-run" /><span>Not run</span></p>
+<style>
+  .families { list-style:none; margin:0; padding:0; }
+  li { display:grid; grid-template-columns:minmax(6.5rem,9.5rem) 1fr; align-items:center; gap:.8rem; padding:.22rem 0; font-size:.88rem; }
+  .squares { display:flex; flex-wrap:wrap; gap:3px; }
+  i { display:inline-block; width:.85rem; height:.85rem; flex:none; }
+  .pass { background:var(--teal); }
+  .violation { background:var(--crimson); }
+  .not-run { outline:2px solid var(--ink); outline-offset:-2px; }
+  .key { display:flex; align-items:center; gap:.45rem; font-size:.8rem; margin:.7rem 0 0; flex-wrap:wrap; }
+  .key span { margin-right:.7rem; }
+</style>
