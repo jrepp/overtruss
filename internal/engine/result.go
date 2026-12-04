@@ -136,6 +136,8 @@ type RatchetBaseline struct {
 // An incomplete profile still supplies useful local findings, but cannot
 // support a repository-wide promotion or baseline.
 type CoverageScope struct {
+	// Generated indicates that the map ran go test to produce this profile.
+	Generated bool `json:"generated,omitempty"`
 	// Targets are the package patterns inventoried by a scoped check. An omitted
 	// list identifies a whole-module inventory, including in older artifacts.
 	Targets       []string `json:"targets,omitempty"`

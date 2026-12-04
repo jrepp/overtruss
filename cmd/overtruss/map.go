@@ -25,6 +25,7 @@ type mapRule struct {
 	Lines         []scan.Finding
 	Allowed       int
 	Growth, Stale []string
+	Preview       *mapPreview
 }
 
 type packageFinding struct {
@@ -107,6 +108,9 @@ type mapPage struct {
 	Manual                 string
 	Registry               string
 	MapData                mapData
+	NotRun, Excluded       []detailGroup
+	Previews               []mapPreview
+	CoverageSource         string
 	Clean, Findings, Other int
 }
 
@@ -115,11 +119,12 @@ func mapCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args []stri
 	flags.SetOutput(stderr)
 	var rf runFlags
 	rf.register(flags, ".overtruss/map.html", config)
+	generateCoverage := flags.Bool("generate-coverage", true, "run go test to generate a temporary profile when the default profile is missing")
 	if err := flags.Parse(args); err != nil {
 		return exitCommandError
 	}
 	if flags.NArg() != 0 || rf.out == "" {
-		say(stderr, "usage: overtruss map [--root DIR] [--registry FILE] [--coverage FILE] [--out FILE]\n")
+		say(stderr, "usage: overtruss map [--root DIR] [--registry FILE] [--coverage FILE] [--generate-coverage=false] [--out FILE]\n")
 		return exitCommandError
 	}
 	src, err := rf.loadRegistry()
@@ -136,6 +141,8 @@ func mapCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args []stri
 	}
 	page := mapPage{Graph: tree.DependencyGraph(), Registry: src.label, Structure: map[string]typed.PackageStructure{}, Manual: string(truss.Manual())}
 	page.Overview = summarizeProject(tree, page.Graph)
+	cleanup, coverageFailure := page.prepareCoverage(ctx, stdout, stderr, flags, *generateCoverage, &rf, &b)
+	defer cleanup()
 	stats, _, profileErr := b.readCoverage()
 	if profileErr != nil {
 		page.CoverageNote = profileErr.Error()
@@ -167,13 +174,31 @@ func mapCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args []stri
 		say(stderr, "%v\n", err)
 	}
 	page.Audit = res
+	page.recordCoverageResult(src.reg, coverageFailure)
 	page.collectRules(rf.root, src.reg, tallies)
+	page.collectPreviews(b, src.builtin, tree)
+	var notRun, excluded []engine.TrussOutcome
+	for _, outcome := range res.Outcomes {
+		if outcome.Status == engine.StatusNotRun {
+			notRun = append(notRun, outcome)
+		}
+	}
+	for _, exclusion := range res.Excluded {
+		excluded = append(excluded, engine.TrussOutcome{TrussCode: exclusion.TrussCode, Detail: exclusion.Reason})
+	}
+	page.NotRun, page.Excluded = groupByDetail(notRun), groupByDetail(excluded)
 	page.buildMapData()
 	file := rf.inRoot(rf.out)
 	if err := page.write(file); err != nil {
 		return fail(err)
 	}
-	say(stdout, "overtruss: %d trusses, %d with findings; Truss Map written to %s\n", len(page.Rules), page.Findings, file)
+	say(stdout, "overtruss: %d trusses, %d with findings, %d clean, %d not run, %d excluded; Truss Map written to %s\n", len(page.Rules), page.Findings, page.Clean, len(notRun), len(res.Excluded), file)
+	if len(notRun)+len(res.Excluded) > 0 {
+		say(stdout, "overtruss: see Measurement gaps in the map for reasons; run overtruss audit --root %q for a text inventory\n", rf.root)
+	}
+	if coverageFailure != nil {
+		return 1
+	}
 	return auditExit(res)
 }
 
