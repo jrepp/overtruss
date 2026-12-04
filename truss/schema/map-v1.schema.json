@@ -1,0 +1,421 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jrepp.github.io/overtruss/schema/map-v1.schema.json",
+  "title": "overtruss/map/v1",
+  "description": "Everything the Truss Map, the audit inventory and the manual need from one whole-project audit. A language's CLI produces it; the shared pages consume it and nothing else.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "language",
+    "project",
+    "registry",
+    "vocabulary",
+    "totals",
+    "catalog",
+    "result",
+    "occurrences",
+    "units"
+  ],
+  "properties": {
+    "schema": {
+      "const": "overtruss/map/v1"
+    },
+    "language": {
+      "description": "The first segment of every truss code in this bundle.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*$"
+    },
+    "project": {
+      "description": "The display name of the audited project: a Go module path or a Cargo workspace name.",
+      "type": "string",
+      "minLength": 1
+    },
+    "registry": {
+      "description": "Where the catalog came from, for display.",
+      "type": "string",
+      "minLength": 1
+    },
+    "vocabulary": {
+      "$ref": "#/$defs/vocabulary"
+    },
+    "totals": {
+      "description": "Source files and physical lines the producer measured, including files outside any unit.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "files",
+        "lines"
+      ],
+      "properties": {
+        "files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "catalog": {
+      "description": "Every truss the audit knows, in display order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/truss"
+      }
+    },
+    "result": {
+      "$ref": "truss-result-v1.schema.json"
+    },
+    "occurrences": {
+      "description": "One row per measured occurrence, for the per-truss lists and the heatmap.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/occurrence"
+      }
+    },
+    "units": {
+      "description": "The dependency graph, in a stable order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/unit"
+      }
+    },
+    "coverage_note": {
+      "description": "Why coverage is absent or partial.",
+      "type": "string"
+    },
+    "coverage_source": {
+      "description": "Where a coverage profile came from when the producer generated it for this bundle.",
+      "type": "string"
+    },
+    "previews": {
+      "description": "Uncurated inventories observed for checks that have no result. They are observations, never audit outcomes.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/preview"
+      }
+    }
+  },
+  "$defs": {
+    "vocabulary": {
+      "description": "The nouns the pages print. No page hard-codes a language's terms.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "language",
+        "unit",
+        "group",
+        "edge"
+      ],
+      "properties": {
+        "language": {
+          "description": "The language's display name.",
+          "type": "string",
+          "minLength": 1
+        },
+        "unit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "singular",
+            "plural"
+          ],
+          "properties": {
+            "singular": {
+              "type": "string",
+              "minLength": 1
+            },
+            "plural": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "description": "What a graph node is called: package, module."
+        },
+        "group": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "singular",
+            "plural"
+          ],
+          "properties": {
+            "singular": {
+              "type": "string",
+              "minLength": 1
+            },
+            "plural": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "description": "What the level above a unit is called: directory, crate."
+        },
+        "edge": {
+          "description": "What a dependency is called, and the labels for its two directions.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "singular",
+            "plural",
+            "outgoing",
+            "incoming"
+          ],
+          "properties": {
+            "singular": {
+              "type": "string",
+              "minLength": 1
+            },
+            "plural": {
+              "type": "string",
+              "minLength": 1
+            },
+            "outgoing": {
+              "type": "string",
+              "minLength": 1
+            },
+            "incoming": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "not_run_hint": {
+          "description": "Language-specific advice shown with the checks that did not run.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "truss": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "family",
+        "title",
+        "rule",
+        "mode",
+        "points",
+        "control"
+      ],
+      "properties": {
+        "code": {
+          "$ref": "truss-result-v1.schema.json#/$defs/code"
+        },
+        "family": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rule": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fix": {
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "observe",
+            "ratchet",
+            "review",
+            "block"
+          ]
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "editor",
+              "hook",
+              "pre-commit",
+              "ci",
+              "nightly",
+              "review"
+            ]
+          }
+        },
+        "control": {
+          "description": "The mechanism behind the truss, for display.",
+          "type": "string",
+          "minLength": 1
+        },
+        "allowance": {
+          "description": "The recorded baseline and how the measured keys differ from it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "allowed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "growth": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "stale": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "error": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "occurrence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "truss_code",
+        "path",
+        "text"
+      ],
+      "properties": {
+        "truss_code": {
+          "$ref": "truss-result-v1.schema.json#/$defs/code"
+        },
+        "path": {
+          "description": "Repository-relative, slash-separated; equal to a unit file path when the file is in the graph.",
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "description": "The reader-facing finding row.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "unit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "group",
+        "depends_on",
+        "files"
+      ],
+      "properties": {
+        "id": {
+          "description": "Unique in the bundle. A result site label and an edge target name a unit by this id.",
+          "type": "string",
+          "minLength": 1
+        },
+        "group": {
+          "description": "The coarser zoom level this unit belongs to.",
+          "type": "string",
+          "minLength": 1
+        },
+        "depends_on": {
+          "description": "Ids of the units this one depends on, each once.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/file"
+          }
+        },
+        "coverage": {
+          "description": "Statement or line coverage in percent; absent when unmeasured.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "components": {
+          "description": "Optional groups of declarations that do not reference each other.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "lines"
+      ],
+      "properties": {
+        "path": {
+          "description": "Repository-relative, slash-separated. A file belongs to exactly one unit.",
+          "type": "string",
+          "minLength": 1
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "uses": {
+          "description": "Optional paths of files in the same unit that this file references.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "preview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "truss_code",
+        "label",
+        "detail",
+        "count",
+        "lines"
+      ],
+      "properties": {
+        "truss_code": {
+          "$ref": "truss-result-v1.schema.json#/$defs/code"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1
+        },
+        "count": {
+          "description": "Occurrences observed.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "lines": {
+          "description": "The reader-facing text of each observed occurrence.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

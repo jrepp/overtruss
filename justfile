@@ -112,5 +112,15 @@ site-test:
     npm --prefix site ci --no-audit --no-fund
     npm --prefix site test
 
+# Hold each CLI's overtruss/map/v1 bundle to the contract the shared pages read.
+# An audit that could not run every check exits 1 and still writes its bundle.
+contract-test: site-test
+    #!/usr/bin/env bash
+    set -euo pipefail
+    work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+    go run ./cmd/overtruss map --out "$work/map.html" --data "$work/go.json" >/dev/null || [[ $? -eq 1 ]]
+    cargo run --quiet --locked -p overtruss-rust -- map --data "$work/rust.json" >/dev/null || [[ $? -eq 1 ]]
+    node site/test/contract.mjs "$work/go.json" "$work/rust.json"
+
 [parallel]
-ci: go-unit truss-acceptance self-check rust-test site-test journeys vendored-consumer
+ci: go-unit truss-acceptance self-check rust-test contract-test journeys vendored-consumer

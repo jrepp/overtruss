@@ -1,15 +1,16 @@
 package main
 
 import (
-	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
-	"math"
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/jrepp/overtruss/go/scan"
@@ -18,77 +19,32 @@ import (
 	"github.com/jrepp/overtruss/truss"
 )
 
+// The viewer holds one empty script element per slot; renderMap fills them.
+const (
+	bundleSlot = `<script type="application/json" id="overtruss-map">`
+	manualSlot = `<script type="application/json" id="overtruss-manual">`
+	slotClose  = `</script>`
+)
+
+// mapRule is one truss of the catalog with what the audit measured for it.
 type mapRule struct {
 	engine.Truss
-	Status        string
 	Outcome       engine.TrussOutcome
 	Lines         []scan.Finding
 	Allowed       int
 	Growth, Stale []string
-	Preview       *mapPreview
 }
 
-type packageFinding struct {
-	Code  engine.Code
-	Title string
-	Count int
-}
-
-type packageNode struct {
-	X, Y int
-}
-
-// mapFile is one file's tile data for the client-side map visualizations.
-type mapFile struct {
-	Name  string `json:"name"`
-	Lines int    `json:"lines"`
-}
-
-// mapPackage carries a package's directory, internal imports and files for
-// the client-side heatmap and import graph.
-type mapPackage struct {
-	Dir     string    `json:"dir"`
-	Imports []string  `json:"imports,omitempty"`
-	Files   []mapFile `json:"files,omitempty"`
-}
-
-// mapData is the JSON payload the client draws the heatmap and import graph
-// from at each zoom level.
-type mapData struct {
-	Module   string       `json:"module"`
-	Packages []mapPackage `json:"packages"`
-}
-
-type projectOverview struct {
-	Importers                 map[string][]string
-	Nodes                     map[string]packageNode
-	Files, Lines, Connections int
-	MaxImports, MaxImporters  int
-}
-
-// summarizeProject measures the same root-module directories shown in the map.
-// Connections count distinct directed imports between those directories.
-func summarizeProject(tree *scan.Tree, graph scan.DependencyGraph) projectOverview {
-	result := projectOverview{Importers: make(map[string][]string), Nodes: make(map[string]packageNode, len(graph.Packages))}
-	radius := 108.0
-	if len(graph.Packages) == 1 {
-		radius = 0
+// measureTotals counts the files and physical lines of the directories the
+// map draws as units.
+func measureTotals(tree *scan.Tree, graph scan.DependencyGraph) bundleTotals {
+	units := make(map[string]bool, len(graph.Packages))
+	for _, pkg := range graph.Packages {
+		units[pkg.Directory] = true
 	}
-	for i, pkg := range graph.Packages {
-		angle := 2 * math.Pi * float64(i) / float64(len(graph.Packages))
-		result.Nodes[pkg.Directory] = packageNode{
-			X: int(math.Round(radius * math.Sin(angle))),
-			Y: -int(math.Round(radius * math.Cos(angle))),
-		}
-		result.Connections += len(pkg.Imports)
-		result.MaxImports = max(result.MaxImports, len(pkg.Imports))
-		for _, target := range pkg.Imports {
-			result.Importers[target] = append(result.Importers[target], pkg.Directory)
-			result.MaxImporters = max(result.MaxImporters, len(result.Importers[target]))
-		}
-	}
+	var result bundleTotals
 	for file, facts := range tree.Files {
-		if _, included := result.Nodes[path.Dir(file)]; included {
+		if units[path.Dir(file)] {
 			result.Files++
 			result.Lines += facts.PhysicalLines
 		}
@@ -96,22 +52,22 @@ func summarizeProject(tree *scan.Tree, graph scan.DependencyGraph) projectOvervi
 	return result
 }
 
+// mapPage is everything one whole-project audit measured, before it is
+// projected onto the overtruss/map/v1 bundle.
 type mapPage struct {
-	PackageCoverage        map[string]int
-	CoverageNote           string
-	Overview               projectOverview
-	Sites                  map[string][]packageFinding
-	Graph                  scan.DependencyGraph
-	Structure              map[string]typed.PackageStructure
-	Rules                  []mapRule
-	Audit                  *engine.Result
-	Manual                 string
-	Registry               string
-	MapData                mapData
-	NotRun, Excluded       []detailGroup
-	Previews               []mapPreview
-	CoverageSource         string
-	Clean, Findings, Other int
+	PackageCoverage map[string]int
+	CoverageNote    string
+	// CoverageSource says where a generated profile came from.
+	CoverageSource string
+	Totals         bundleTotals
+	Graph          scan.DependencyGraph
+	Structure      map[string]typed.PackageStructure
+	Rules          []mapRule
+	Previews       []mapPreview
+	Audit          *engine.Result
+	Registry       string
+	Findings       int
+	Clean          int
 }
 
 func mapCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args []string, config processConfig) int {
@@ -120,11 +76,12 @@ func mapCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args []stri
 	var rf runFlags
 	rf.register(flags, ".overtruss/map.html", config)
 	generateCoverage := flags.Bool("generate-coverage", true, "run go test to generate a temporary profile when the default profile is missing")
+	data := flags.String("data", "", "also write the overtruss/map/v1 bundle to this path, relative to --root")
 	if err := flags.Parse(args); err != nil {
 		return exitCommandError
 	}
 	if flags.NArg() != 0 || rf.out == "" {
-		say(stderr, "usage: overtruss map [--root DIR] [--registry FILE] [--coverage FILE] [--generate-coverage=false] [--out FILE]\n")
+		say(stderr, "usage: overtruss map [--root DIR] [--registry FILE] [--coverage FILE] [--generate-coverage=false] [--out FILE] [--data FILE]\n")
 		return exitCommandError
 	}
 	src, err := rf.loadRegistry()
@@ -139,8 +96,8 @@ func mapCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args []stri
 	if tree.Module == "" {
 		return fail(errors.New("map requires a Go module root"))
 	}
-	page := mapPage{Graph: tree.DependencyGraph(), Registry: src.label, Structure: map[string]typed.PackageStructure{}, Manual: string(truss.Manual())}
-	page.Overview = summarizeProject(tree, page.Graph)
+	page := mapPage{Graph: tree.DependencyGraph(), Registry: src.label, Structure: map[string]typed.PackageStructure{}}
+	page.Totals = measureTotals(tree, page.Graph)
 	cleanup, coverageFailure := page.prepareCoverage(ctx, stdout, stderr, flags, *generateCoverage, &rf, &b)
 	defer cleanup()
 	stats, _, profileErr := b.readCoverage()
@@ -177,23 +134,24 @@ func mapCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args []stri
 	page.recordCoverageResult(src.reg, coverageFailure)
 	page.collectRules(rf.root, src.reg, tallies)
 	page.collectPreviews(b, src.builtin, tree)
-	var notRun, excluded []engine.TrussOutcome
+	notRun := 0
 	for _, outcome := range res.Outcomes {
 		if outcome.Status == engine.StatusNotRun {
-			notRun = append(notRun, outcome)
+			notRun++
 		}
 	}
-	for _, exclusion := range res.Excluded {
-		excluded = append(excluded, engine.TrussOutcome{TrussCode: exclusion.TrussCode, Detail: exclusion.Reason})
+	bundle := page.bundle()
+	if *data != "" {
+		if err := writeJSON(rf.inRoot(*data), bundle); err != nil {
+			return fail(err)
+		}
 	}
-	page.NotRun, page.Excluded = groupByDetail(notRun), groupByDetail(excluded)
-	page.buildMapData()
 	file := rf.inRoot(rf.out)
-	if err := page.write(file); err != nil {
+	if err := writeMapPage(file, bundle); err != nil {
 		return fail(err)
 	}
-	say(stdout, "overtruss: %d trusses, %d with findings, %d clean, %d not run, %d excluded; Truss Map written to %s\n", len(page.Rules), page.Findings, page.Clean, len(notRun), len(res.Excluded), file)
-	if len(notRun)+len(res.Excluded) > 0 {
+	say(stdout, "overtruss: %d trusses, %d with findings, %d clean, %d not run, %d excluded; Truss Map written to %s\n", len(page.Rules), page.Findings, page.Clean, notRun, len(res.Excluded), file)
+	if notRun+len(res.Excluded) > 0 {
 		say(stdout, "overtruss: see Measurement gaps in the map for reasons; run overtruss audit --root %q for a text inventory\n", rf.root)
 	}
 	if coverageFailure != nil {
@@ -203,42 +161,19 @@ func mapCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args []stri
 }
 
 func (page *mapPage) collectRules(root string, reg *engine.Registry, tallies map[engine.Code]tally) {
-	page.Sites = make(map[string][]packageFinding)
 	outcomes := map[engine.Code]engine.TrussOutcome{}
-	reasons := map[engine.Code]string{}
 	for _, o := range page.Audit.Outcomes {
 		outcomes[o.TrussCode] = o
 	}
-	for _, e := range page.Audit.Excluded {
-		reasons[e.TrussCode] = e.Reason
-	}
 	for _, p := range reg.Trusses {
-		o, measured := outcomes[p.ID]
-		if !measured {
-			o.Status = engine.StatusNotRun
-		}
+		o := outcomes[p.ID]
 		t := tallies[p.ID]
 		r := mapRule{Truss: p, Outcome: o, Lines: t.lines}
 		switch o.Status {
-		case engine.StatusPass:
-			r.Status = "Clean"
-			page.Clean++
 		case engine.StatusViolation:
-			r.Status = "Findings"
 			page.Findings++
-		case engine.StatusNotRun:
-			r.Status = "Not measured"
-			if p.Mode == engine.ModeReview {
-				r.Status = "Review required"
-			}
-			if reason := reasons[p.ID]; reason != "" {
-				r.Outcome.Detail = reason
-			}
-			page.Other++
-		default:
-			r.Status = "Not measured"
-			r.Outcome.Detail = "unknown outcome status: " + string(o.Status)
-			page.Other++
+		case engine.StatusPass:
+			page.Clean++
 		}
 		if o.RatchetBaseline != nil && o.RatchetBaseline.Error == "" {
 			base, err := readBaseline(root, p.Baseline)
@@ -248,36 +183,36 @@ func (page *mapPage) collectRules(root string, reg *engine.Registry, tallies map
 				r.Allowed, r.Growth, r.Stale = base.Total(), base.Grown(t.counts), base.Stale(t.counts)
 			}
 		}
-		for _, site := range o.Sites {
-			page.Sites[site.Label] = append(page.Sites[site.Label], packageFinding{Code: p.ID, Title: p.Title, Count: site.Count})
-		}
 		page.Rules = append(page.Rules, r)
 	}
 }
 
-// buildMapData assembles the client-side payload for the heatmap and import
-// graph. Package order matches Graph.Packages so layouts stay deterministic.
-func (page *mapPage) buildMapData() {
-	data := mapData{Module: page.Graph.Module}
-	for _, pkg := range page.Graph.Packages {
-		entry := mapPackage{Dir: pkg.Directory, Imports: pkg.Imports}
-		if structure, ok := page.Structure[pkg.Directory]; ok {
-			for _, file := range structure.Files {
-				entry.Files = append(entry.Files, mapFile{Name: file.Name, Lines: file.Lines})
-			}
-		}
-		data.Packages = append(data.Packages, entry)
+// renderMap fills the viewer's two slots: the bundle, and the manual as a
+// JSON string. encoding/json escapes "<" as \u003c, so no text in either can
+// close the script element it sits in.
+func renderMap(bundle mapBundle, manual []byte) ([]byte, error) {
+	data, err := json.Marshal(bundle)
+	if err != nil {
+		return nil, err
 	}
-	page.MapData = data
+	examples, err := json.Marshal(string(manual))
+	if err != nil {
+		return nil, err
+	}
+	page := string(truss.MapPage())
+	for open, content := range map[string][]byte{bundleSlot: data, manualSlot: examples} {
+		if strings.Count(page, open+slotClose) != 1 {
+			return nil, fmt.Errorf("the map viewer must hold exactly one empty %s", open)
+		}
+		page = strings.Replace(page, open+slotClose, open+string(content)+slotClose, 1)
+	}
+	return []byte(page), nil
 }
 
-func (page *mapPage) write(file string) error {
-	t, err := reportTemplate(nil, "pages/map.html", "pages/map.css", "pages/map.js")
+// writeMapPage renders the viewer for a bundle and replaces file with it.
+func writeMapPage(file string, bundle mapBundle) error {
+	page, err := renderMap(bundle, truss.Manual())
 	if err != nil {
-		return err
-	}
-	var buf bytes.Buffer
-	if err = t.Execute(&buf, page); err != nil {
 		return err
 	}
 	dir := filepath.Dir(file)
@@ -289,7 +224,7 @@ func (page *mapPage) write(file string) error {
 		return err
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
-	_, writeErr := buf.WriteTo(tmp)
+	_, writeErr := tmp.Write(page)
 	closeErr := tmp.Close()
 	if writeErr != nil {
 		return writeErr

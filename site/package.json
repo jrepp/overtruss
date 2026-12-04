@@ -6,11 +6,15 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "test": "astro build && node --test test/site.test.mjs"
+    "test": "astro build && node --test test/site.test.mjs test/contract.test.mjs test/map.test.mjs"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "5.3.0",
     "@fontsource/dm-sans": "5.3.0",
     "astro": "7.4.14"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0",
+    "jsdom": "31.0.1"
   }
 }

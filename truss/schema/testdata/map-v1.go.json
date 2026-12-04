@@ -1,0 +1,219 @@
+{
+  "schema": "overtruss/map/v1",
+  "language": "go",
+  "project": "example.com/shop",
+  "registry": "built-in catalog",
+  "vocabulary": {
+    "language": "Go",
+    "unit": {
+      "singular": "package",
+      "plural": "packages"
+    },
+    "group": {
+      "singular": "directory",
+      "plural": "directories"
+    },
+    "edge": {
+      "singular": "import",
+      "plural": "imports",
+      "outgoing": "Imports",
+      "incoming": "Imported by"
+    },
+    "not_run_hint": "For Go dependency or compilation errors, run `go list -deps ./...` from the module root and check dependency access and `go env GOPROXY GOPRIVATE GONOPROXY`."
+  },
+  "totals": {
+    "files": 6,
+    "lines": 260
+  },
+  "catalog": [
+    {
+      "code": "go.architecture.layered-imports",
+      "family": "architecture",
+      "title": "Layered imports",
+      "rule": "A package imports no package of an outer layer.",
+      "fix": "Move the code inward or invert the dependency behind an interface.",
+      "mode": "block",
+      "points": [
+        "ci"
+      ],
+      "control": "golangci-lint depguard:layered-imports"
+    },
+    {
+      "code": "go.architecture.declared-import-edges",
+      "family": "architecture",
+      "title": "Declared import edges",
+      "rule": "Every internal import edge is recorded.",
+      "fix": "Remove the import or record the edge in review.",
+      "mode": "ratchet",
+      "points": [
+        "ci"
+      ],
+      "control": "scan import-edges",
+      "allowance": {
+        "path": "truss/baselines/go.architecture.declared-import-edges.txt",
+        "allowed": 2,
+        "growth": [],
+        "stale": [
+          "internal/shell -> internal/legacy"
+        ]
+      }
+    },
+    {
+      "code": "go.review.design-intent",
+      "family": "review",
+      "title": "Design intent",
+      "rule": "A reviewer confirms the change matches its stated design.",
+      "fix": "",
+      "mode": "review",
+      "points": [
+        "ci"
+      ],
+      "control": "review-gate"
+    },
+    {
+      "code": "go.types.named-identifiers",
+      "family": "types",
+      "title": "Named identifiers",
+      "rule": "Identifiers carry a named type.",
+      "fix": "Introduce a named type.",
+      "mode": "observe",
+      "points": [
+        "ci"
+      ],
+      "control": "typed named-identifiers"
+    },
+    {
+      "code": "go.architecture.owned-api",
+      "family": "architecture",
+      "title": "Owned API",
+      "rule": "Every exported API has an owner.",
+      "fix": "Record an owner.",
+      "mode": "ratchet",
+      "points": [
+        "ci"
+      ],
+      "control": "scan owned-api"
+    }
+  ],
+  "result": {
+    "schema": "truss-result/v1",
+    "point": "nightly",
+    "kind": "audit",
+    "scope": {
+      "whole": true
+    },
+    "producer": {
+      "tool": "overtruss",
+      "version": "v0.1.0"
+    },
+    "outcomes": [
+      {
+        "truss_code": "go.architecture.layered-imports",
+        "status": "violation",
+        "existing_count": 1,
+        "sites": [
+          {
+            "label": "internal/domain",
+            "count": 1,
+            "files": [
+              "internal/domain/order.go"
+            ]
+          }
+        ]
+      },
+      {
+        "truss_code": "go.architecture.declared-import-edges",
+        "status": "pass",
+        "recorded_count": 2,
+        "stale_count": 1,
+        "ratchet_baseline": {
+          "entries": 3
+        }
+      },
+      {
+        "truss_code": "go.types.named-identifiers",
+        "status": "not_run",
+        "detail": "load packages: missing go.sum entry for module providing package example.invalid/missing"
+      }
+    ],
+    "excluded": [
+      {
+        "truss_code": "go.architecture.owned-api",
+        "reason": "missing allowlist"
+      }
+    ]
+  },
+  "occurrences": [
+    {
+      "truss_code": "go.architecture.layered-imports",
+      "path": "internal/domain/order.go",
+      "text": "internal/domain/order.go:7 imports internal/shell"
+    }
+  ],
+  "units": [
+    {
+      "id": "cmd/shop",
+      "group": "cmd",
+      "depends_on": [
+        "internal/shell"
+      ],
+      "files": [
+        {
+          "path": "cmd/shop/main.go",
+          "lines": 20
+        }
+      ]
+    },
+    {
+      "id": "internal/shell",
+      "group": "internal",
+      "depends_on": [
+        "internal/domain"
+      ],
+      "files": [
+        {
+          "path": "internal/shell/http.go",
+          "lines": 64,
+          "uses": [
+            "internal/shell/routes.go"
+          ]
+        },
+        {
+          "path": "internal/shell/routes.go",
+          "lines": 31
+        }
+      ],
+      "coverage": 70,
+      "components": [
+        "http.go routes.go"
+      ]
+    },
+    {
+      "id": "internal/domain",
+      "group": "internal",
+      "depends_on": [
+        "internal/shell"
+      ],
+      "files": [
+        {
+          "path": "internal/domain/order.go",
+          "lines": 90
+        }
+      ],
+      "coverage": 88
+    }
+  ],
+  "coverage_source": "Generated by go test -coverprofile for this map; test execution and profile scope reflect this environment.",
+  "previews": [
+    {
+      "truss_code": "go.architecture.owned-api",
+      "label": "Uncurated inventory",
+      "detail": "Observed occurrences are not approved allowances. Review and record an allowlist before treating this check as measured.",
+      "count": 2,
+      "lines": [
+        "internal/shell/http.go: Serve",
+        "internal/shell/routes.go: Routes"
+      ]
+    }
+  ]
+}

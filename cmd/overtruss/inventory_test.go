@@ -14,6 +14,7 @@ import (
 	"github.com/jrepp/overtruss/go/scan"
 	"github.com/jrepp/overtruss/go/typed"
 	"github.com/jrepp/overtruss/internal/engine"
+	"github.com/jrepp/overtruss/truss"
 )
 
 func TestAuditInventoryRequiresRecordedEntries(t *testing.T) {
@@ -91,16 +92,37 @@ func acceptRecordedInventory(t *testing.T, b bindings, p *engine.Truss, found ta
 	require.Equal(t, found.total(), recorded.RecordedCount)
 }
 
-// TestMapRendersRecordedImports checks the report and its embedded audit
+// slotJSON returns the text of the script element a page opens with open.
+func slotJSON(t *testing.T, html, open string) string {
+	t.Helper()
+	_, payload, ok := strings.Cut(html, open)
+	require.Truef(t, ok, "the page has no %s", open)
+	payload, _, ok = strings.Cut(payload, slotClose)
+	require.True(t, ok)
+	return payload
+}
+
+// pageBundle decodes the bundle a written map page carries.
+func pageBundle(t *testing.T, file string) mapBundle {
+	t.Helper()
+	content, err := os.ReadFile(file)
+	require.NoError(t, err)
+	var bundle mapBundle
+	require.NoError(t, json.Unmarshal([]byte(slotJSON(t, string(content), bundleSlot)), &bundle))
+	return bundle
+}
+
+// TestMapRendersRecordedImports checks the page and its embedded bundle
 // through the CLI against a module with one known edge and a review truss.
 func TestMapRendersRecordedImports(t *testing.T) {
 	root := t.TempDir()
 	const reportFile = "report.html"
 	const edgeID = "go.architecture.declared-import-edges"
+	const reviewID = "go.review.generation-residue"
 	reg := builtinRegistry(t)
 	edge := *trussByID(reg, edgeID)
 	edge.Baseline = "imports.txt"
-	reg.Trusses = []engine.Truss{edge, *trussByID(reg, "go.review.generation-residue")}
+	reg.Trusses = []engine.Truss{edge, *trussByID(reg, reviewID)}
 	data, err := yaml.Marshal(reg)
 	require.NoError(t, err)
 	for _, file := range []struct{ name, content string }{
@@ -125,25 +147,50 @@ func TestMapRendersRecordedImports(t *testing.T) {
 		contents, err := os.ReadFile(filepath.Join(root, reportFile))
 		require.NoError(t, err)
 		html := string(contents)
-		require.Contains(t, html, `data-status="Review required"`)
-		require.Contains(t, html, `id="heat-zoom"`)
+		require.Contains(t, html, `id="heat-zoom"`, "the static viewer is in the page")
 		require.Contains(t, html, `id="graph-zoom"`)
-		require.Contains(t, html, `<script type="application/json" id="map-data">`)
-		_, payload, ok := strings.Cut(html, `<script type="application/json" id="audit">`)
-		require.True(t, ok)
-		payload, _, ok = strings.Cut(payload, "</script>")
-		require.True(t, ok)
-		var result engine.Result
-		require.NoError(t, json.Unmarshal([]byte(payload), &result))
-		require.Len(t, result.Outcomes, 1)
-		got := result.Outcomes[0]
+		require.NotContains(t, html, `id="map-data"`, "the old server-rendered blobs are gone")
+		var bundle mapBundle
+		require.NoError(t, json.Unmarshal([]byte(slotJSON(t, html, bundleSlot)), &bundle))
+		require.Equal(t, mapBundleSchema, bundle.Schema)
+		require.Len(t, bundle.Catalog, 2)
+		require.Equal(t, engine.ModeReview, bundle.Catalog[1].Mode)
+		require.Len(t, bundle.Result.Outcomes, 1, "the review truss has no outcome, which the page shows as Review required")
+		got := bundle.Result.Outcomes[0]
 		require.Equal(t, tc.status, got.Status)
 		require.Equal(t, tc.count, got.NewCount)
 		require.Equal(t, tc.recorded, got.RecordedCount)
+		var manual string
+		require.NoError(t, json.Unmarshal([]byte(slotJSON(t, html, manualSlot)), &manual))
+		require.Equal(t, string(truss.Manual()), manual)
 	}
 }
 
-func TestBuildMapDataListsPackagesAndFiles(t *testing.T) {
+// TestRenderMapKeepsBundleTextInsideItsSlot checks that a finding or a
+// manual that names the end of a script element cannot break out of the slot.
+func TestRenderMapKeepsBundleTextInsideItsSlot(t *testing.T) {
+	const hostile = "</script><script>alert(1)</script><!--"
+	bundle := mapBundle{
+		Schema: mapBundleSchema, Project: hostile, Result: &engine.Result{},
+		Occurrences: []bundleOccurrence{{TrussCode: "go.review.example", Path: "a.go", Text: hostile}},
+	}
+	page, err := renderMap(bundle, []byte(hostile))
+	require.NoError(t, err)
+	html := string(page)
+	require.Equal(t, strings.Count(string(truss.MapPage()), slotClose), strings.Count(html, slotClose),
+		"bundle text added a closing script tag")
+	require.NotContains(t, html, hostile)
+	var got mapBundle
+	require.NoError(t, json.Unmarshal([]byte(slotJSON(t, html, bundleSlot)), &got))
+	require.Equal(t, hostile, got.Occurrences[0].Text)
+	var manual string
+	require.NoError(t, json.Unmarshal([]byte(slotJSON(t, html, manualSlot)), &manual))
+	require.Equal(t, hostile, manual)
+}
+
+// TestBundleListsUnitsFilesAndEdges checks the graph and file facts the
+// viewer draws from: unit order, edges, and each unit's files with lines.
+func TestBundleListsUnitsFilesAndEdges(t *testing.T) {
 	const (
 		rootDir   = "."
 		childDir  = "child"
@@ -164,31 +211,47 @@ func TestBuildMapDataListsPackagesAndFiles(t *testing.T) {
 			childDir: {Files: []typed.FileStructure{{Name: childFile, Lines: 5}}},
 		},
 	}
-	page.buildMapData()
-	require.Equal(t, "example.test/map", page.MapData.Module)
-	require.Equal(t, []mapPackage{
-		{Dir: rootDir, Imports: []string{childDir}, Files: []mapFile{{Name: libFile, Lines: 12}, {Name: extraFile, Lines: 3}}},
-		{Dir: childDir, Files: []mapFile{{Name: childFile, Lines: 5}}},
-	}, page.MapData.Packages)
+	bundle := page.bundle()
+	require.Equal(t, "example.test/map", bundle.Project)
+	require.Equal(t, []bundleUnit{
+		{ID: rootDir, Group: rootDir, DependsOn: []string{childDir}, Files: []bundleFile{{Path: libFile, Lines: 12}, {Path: extraFile, Lines: 3}}},
+		{ID: childDir, Group: childDir, DependsOn: []string{}, Files: []bundleFile{{Path: childDir + "/" + childFile, Lines: 5}}},
+	}, bundle.Units)
 }
 
-func TestMapHighlightsMeasurementGaps(t *testing.T) {
-	page := mapPage{
-		Audit:    &engine.Result{},
-		NotRun:   []detailGroup{{Detail: "dependency unavailable", IDs: []engine.Code{"go.types.named-identifiers", "go.types.named-map-keys"}}},
-		Excluded: []detailGroup{{Detail: "coverage profile missing", IDs: []engine.Code{"go.testing.package-coverage-target"}}},
+// outcomeOf returns a bundle's outcome for one truss.
+func outcomeOf(t *testing.T, bundle mapBundle, code engine.Code) engine.TrussOutcome {
+	t.Helper()
+	for _, outcome := range bundle.Result.Outcomes {
+		if outcome.TrussCode == code {
+			return outcome
+		}
 	}
+	require.Failf(t, "no outcome", "%s", code)
+	return engine.TrussOutcome{}
+}
+
+// TestMapBundleCarriesMeasurementGaps checks that the checks which did not
+// run, the exclusions and the Go advice for them reach the page as bundle
+// data, and that the shared viewer holds no Go wording of its own.
+func TestMapBundleCarriesMeasurementGaps(t *testing.T) {
+	page := mapPage{Audit: &engine.Result{
+		Outcomes: []engine.TrussOutcome{
+			{TrussCode: "go.types.named-identifiers", Status: engine.StatusNotRun, Detail: "dependency unavailable"},
+			{TrussCode: "go.types.named-map-keys", Status: engine.StatusNotRun, Detail: "dependency unavailable"},
+		},
+		Excluded: []engine.Exclusion{{TrussCode: "go.testing.package-coverage-target", Reason: "coverage profile missing"}},
+	}}
 	file := filepath.Join(t.TempDir(), "map.html")
-	require.NoError(t, page.write(file))
-	content, err := os.ReadFile(file)
-	require.NoError(t, err)
-	html := string(content)
-	require.Contains(t, html, "Measurement gaps")
-	require.Contains(t, html, "dependency unavailable")
-	require.Contains(t, html, `href="#go.types.named-identifiers"`)
-	require.Contains(t, html, `href="#go.types.named-map-keys"`)
-	require.Contains(t, html, "coverage profile missing")
-	require.Contains(t, html, "go list -deps ./...")
+	require.NoError(t, writeMapPage(file, page.bundle()))
+	bundle := pageBundle(t, file)
+	require.Len(t, bundle.Result.Outcomes, 2)
+	require.Equal(t, engine.StatusNotRun, bundle.Result.Outcomes[1].Status)
+	require.Equal(t, "dependency unavailable", bundle.Result.Outcomes[1].Detail)
+	require.Equal(t, []engine.Exclusion{{TrussCode: "go.testing.package-coverage-target", Reason: "coverage profile missing"}}, bundle.Result.Excluded)
+	require.Contains(t, bundle.Vocabulary.NotRunHint, "go list -deps ./...")
+	require.Contains(t, bundle.Vocabulary.NotRunHint, "GOPROXY")
+	require.NotContains(t, string(truss.MapPage()), "go list")
 }
 
 func TestMapReportsIncompleteWorker(t *testing.T) {
@@ -211,15 +274,15 @@ func TestMapReportsIncompleteWorker(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	status := mapCmdWithConfig(t.Context(), &stdout, &stderr, []string{flagRoot, root, flagRegistry, testRegistryFile, flagOut, "report.html"}, testProcessConfig())
 	require.Equal(t, 1, status)
-	require.Contains(t, stdout.String(), "2 not run, 0 excluded")
+	require.Contains(t, stdout.String(), "2 trusses, 0 with findings, 0 clean, 2 not run, 0 excluded")
 	require.Contains(t, stdout.String(), "Measurement gaps")
-	content, err := os.ReadFile(filepath.Join(root, "report.html"))
-	require.NoError(t, err)
-	beforeRules, _, ok := strings.Cut(string(content), `<section id="trusses">`)
-	require.True(t, ok)
-	require.Contains(t, beforeRules, "missing go.sum entry")
-	require.Contains(t, beforeRules, `href="#go.types.named-identifiers"`)
-	require.Contains(t, beforeRules, `href="#go.types.named-map-keys"`)
+	bundle := pageBundle(t, filepath.Join(root, "report.html"))
+	require.Len(t, bundle.Result.Outcomes, 2)
+	for i, code := range []engine.Code{"go.types.named-identifiers", "go.types.named-map-keys"} {
+		require.Equal(t, code, bundle.Result.Outcomes[i].TrussCode)
+		require.Equal(t, engine.StatusNotRun, bundle.Result.Outcomes[i].Status)
+		require.Contains(t, bundle.Result.Outcomes[i].Detail, "missing go.sum entry")
+	}
 }
 
 func TestMapCoverageGenerationAndOptOut(t *testing.T) {
@@ -241,31 +304,36 @@ func TestMapCoverageGenerationAndOptOut(t *testing.T) {
 	args := []string{flagRoot, root, flagRegistry, testRegistryFile, flagOut, "report.html"}
 	var stdout, stderr bytes.Buffer
 	require.Zerof(t, mapCmdWithConfig(t.Context(), &stdout, &stderr, args, testProcessConfig()), "%s", stderr.String())
-	html, err := os.ReadFile(filepath.Join(root, "report.html"))
-	require.NoError(t, err)
-	require.Contains(t, string(html), "Generated by go test -coverprofile")
-	require.Contains(t, string(html), `"generated":true`)
-	require.Contains(t, string(html), `"complete":true`)
+	require.Contains(t, stdout.String(), "2 trusses, 0 with findings, 2 clean, 0 not run, 0 excluded")
+	page := filepath.Join(root, "report.html")
+	bundle := pageBundle(t, page)
+	require.Contains(t, bundle.CoverageSource, "Generated by go test -coverprofile")
+	scope := outcomeOf(t, bundle, testCoverageTarget).CoverageScope
+	require.NotNil(t, scope)
+	require.True(t, scope.Generated)
+	require.True(t, scope.Complete)
 	_, err = os.Stat(filepath.Join(root, coverageDefault))
 	require.ErrorIs(t, err, os.ErrNotExist)
 
 	stdout.Reset()
 	stderr.Reset()
 	require.Zero(t, mapCmdWithConfig(t.Context(), &stdout, &stderr, append(args, "--generate-coverage=false"), testProcessConfig()))
-	html, err = os.ReadFile(filepath.Join(root, "report.html"))
-	require.NoError(t, err)
-	require.Contains(t, string(html), "it needs a coverage profile")
-	require.NotContains(t, string(html), `"generated":true`)
+	bundle = pageBundle(t, page)
+	require.Empty(t, bundle.CoverageSource)
+	require.Len(t, bundle.Result.Excluded, 1)
+	require.Equal(t, engine.Code(testCoverageTarget), bundle.Result.Excluded[0].TrussCode)
+	require.Contains(t, bundle.Result.Excluded[0].Reason, "it needs a coverage profile")
 
 	require.NoError(t, os.WriteFile(filepath.Join(root, "lib_test.go"), []byte("package lib\nimport \"testing\"\nfunc TestValue(t *testing.T) { t.Fatal(\"intentional failure\") }\n"), privateFileMode))
 	stdout.Reset()
 	stderr.Reset()
 	require.Equal(t, 1, mapCmdWithConfig(t.Context(), &stdout, &stderr, args, testProcessConfig()))
-	html, err = os.ReadFile(filepath.Join(root, "report.html"))
-	require.NoError(t, err)
-	require.Contains(t, string(html), "coverage generation failed")
-	require.Contains(t, string(html), "intentional failure")
-	require.NotContains(t, string(html), `"generated":true`)
+	bundle = pageBundle(t, page)
+	require.Empty(t, bundle.CoverageSource)
+	require.Contains(t, bundle.CoverageNote, "coverage generation failed")
+	require.Contains(t, bundle.CoverageNote, "intentional failure")
+	require.Len(t, bundle.Result.Excluded, 1)
+	require.Contains(t, bundle.Result.Excluded[0].Reason, "intentional failure")
 }
 
 func TestMapUncuratedPreviewsKeepAuditExcluded(t *testing.T) {
@@ -300,10 +368,17 @@ func TestMapUncuratedPreviewsKeepAuditExcluded(t *testing.T) {
 	require.Zero(t, byCode["go.governance.record-suppressions"].Count)
 	require.Empty(t, page.Audit.Outcomes)
 	require.Len(t, page.Audit.Excluded, 4)
-	for _, rule := range page.Rules {
-		if _, ok := byCode[rule.ID]; ok {
-			require.Equal(t, "Not measured", rule.Status)
-			require.NotNil(t, rule.Preview)
-		}
+	bundle := page.bundle()
+	require.Len(t, bundle.Previews, len(byCode))
+	catalog := map[engine.Code]bool{}
+	for _, entry := range bundle.Catalog {
+		catalog[entry.Code] = true
+	}
+	for _, preview := range bundle.Previews {
+		require.Truef(t, catalog[preview.TrussCode], "%s is not in the catalog", preview.TrussCode)
+		require.NotEmpty(t, preview.Label)
+		require.NotEmpty(t, preview.Detail)
+		require.Len(t, preview.Lines, len(byCode[preview.TrussCode].Lines))
+		require.Equal(t, byCode[preview.TrussCode].Count > 0, len(preview.Lines) > 0)
 	}
 }

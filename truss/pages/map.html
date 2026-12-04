@@ -1,0 +1,1555 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="copyright" content="Copyright 2026 Jacob Repp">
+  <script>/* Apply a saved color theme before first paint. */
+    (function(){try{var t=localStorage.getItem('overtruss-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(_){}})();
+  </script>
+  <title>Truss Map</title>
+  <style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fbfcfe, #121417);
+  --fg: light-dark(#1a1d21, #e3e6ea);
+  --muted: light-dark(#5b6470, #9aa3ae);
+  --line: light-dark(#d8dde5, #2c3138);
+  --panel: light-dark(#f1f4f8, #1b1f24);
+  --accent: light-dark(#0b57d0, #8ab4f8);
+  --accent-soft: light-dark(#e8f0fe, #1d2b42);
+  --accent-fg: light-dark(#ffffff, #0a1524);
+  --del: light-dark(#ffe9e9, #4a1f22);
+  --delfg: light-dark(#8a1c1c, #ffb3b3);
+  --add: light-dark(#e3f6e8, #173a24);
+  --addfg: light-dark(#12602d, #a6e3b8);
+  --gutter: light-dark(#8892a0, #6f7782);
+  --ring: light-dark(#0b57d0, #8ab4f8);
+  --shadow-color: light-dark(rgba(16, 24, 40, .12), rgba(0, 0, 0, .55));
+  --shadow-sm: 0 1px 2px var(--shadow-color);
+  --shadow-md: 0 8px 24px var(--shadow-color);
+  --radius: 10px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--fg);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+code, pre {
+  font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+p code, dd code, li code {
+  background: var(--panel);
+  padding: .05rem .3rem;
+  border-radius: 3px;
+}
+
+pre {
+  margin: 0;
+  padding: .5rem 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow-x: auto;
+  tab-size: 4;
+}
+
+pre.report {
+  padding: .5rem .75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+pre code span {
+  display: block;
+  padding-right: .75rem;
+  white-space: pre;
+}
+
+pre code i {
+  font-style: normal;
+  color: var(--gutter);
+  user-select: none;
+  padding: 0 .5rem;
+}
+
+pre code .del {
+  background: var(--del);
+}
+
+pre code .del i {
+  color: var(--delfg);
+}
+
+pre code .add {
+  background: var(--add);
+}
+
+pre code .add i {
+  color: var(--addfg);
+}
+
+.sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: .8rem;
+}
+
+figure {
+  margin: 0 0 .6rem;
+}
+
+figcaption {
+  font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--muted);
+  margin-bottom: .15rem;
+}
+
+@media (max-width: 60rem) {
+  .sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+body {
+  margin: auto;
+  max-width: 76rem;
+  padding: clamp(1.1rem, 3vw, 2.5rem) clamp(1rem, 4vw, 3.5rem) 4rem;
+}
+
+h1 {
+  font-size: clamp(1.65rem, 3.5vw, 2.7rem);
+  line-height: 1.15;
+  margin: .2rem 0;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  margin-top: 2.5rem;
+}
+
+h3 {
+  font-size: 1rem;
+}
+
+code, small, dd {
+  overflow-wrap: anywhere;
+}
+
+nav, .controls, .stats {
+  display: flex;
+  gap: 1.2rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+nav {
+  border-bottom: 1px solid var(--line);
+  padding: .55rem 0;
+  gap: 1.1rem;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg);
+}
+
+a {
+  color: inherit;
+  text-decoration-color: var(--accent);
+  text-underline-offset: .2em;
+}
+
+label {
+  display: grid;
+  gap: .2rem;
+  font-size: .85rem;
+}
+
+input, select, button {
+  font: inherit;
+  padding: .35rem .6rem;
+}
+
+summary {
+  cursor: pointer;
+  padding: .65rem 0;
+}
+
+details {
+  border-bottom: 1px solid var(--line);
+}
+
+details details {
+  margin-left: .8em;
+}
+
+article {
+  padding: 0 .75rem 1rem;
+}
+
+li {
+  padding: .12rem 0;
+  overflow-wrap: anywhere;
+}
+
+summary strong {
+  margin-right: .6rem;
+}
+
+pre {
+  overflow: auto;
+  max-width: 100%;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th, td {
+  text-align: left;
+  padding: .35rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.mode {
+  font-size: .8rem;
+}
+
+.meta {
+  font-size: .9rem;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* Header ------------------------------------------------------------------ */
+
+header {
+  padding-top: .4rem;
+  margin-bottom: 1rem;
+}
+
+.header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.header-title {
+  min-width: 0;
+}
+
+.report-kind {
+  display: block;
+  font: 500 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--muted);
+  margin-bottom: .35rem;
+}
+
+.theme-control {
+  justify-self: end;
+}
+
+.meta, #matches, .rule-mode, .rule-name code {
+  color: var(--muted);
+}
+
+.stats {
+  gap: 1.4rem;
+  margin: 1rem 0 0;
+}
+
+.stats span {
+  display: flex;
+  flex-direction: column;
+  gap: .1rem;
+  padding-left: 1.1rem;
+  border-inline-start: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.stats span:first-child {
+  padding-left: 0;
+  border: 0;
+}
+
+.stats strong {
+  color: var(--fg);
+  font-size: 1.5rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Navigation and controls -------------------------------------------------- */
+
+nav a {
+  font-weight: 600;
+  color: var(--muted);
+  padding: .2rem 0;
+  border-bottom: 2px solid transparent;
+  transition: color .12s ease, border-color .12s ease;
+}
+
+nav a:hover {
+  color: var(--fg);
+  border-bottom-color: var(--accent);
+}
+
+.controls {
+  align-items: end;
+  margin-block: .9rem;
+  gap: .8rem;
+}
+
+#query {
+  width: min(26rem, 100%);
+}
+
+.controls label:first-child {
+  flex: 1;
+  max-width: 26rem;
+}
+
+input, select, button {
+  max-width: 100%;
+  min-height: 2.4rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  background: var(--bg);
+  color: var(--fg);
+  transition: border-color .12s ease;
+}
+
+input:hover, select:hover, button:hover {
+  border-color: var(--accent);
+}
+
+#matches {
+  margin-inline-start: auto;
+  align-self: end;
+  padding-bottom: .45rem;
+}
+
+/* Truss list ---------------------------------------------------------------- */
+
+.rule-columns, .rule-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--result-track) var(--mode-track);
+  align-items: center;
+  column-gap: 1rem;
+  padding: .7rem .9rem .7rem var(--row-indent);
+}
+
+.rule-columns {
+  background: var(--panel);
+  border-block: 1px solid var(--line);
+  font-weight: 600;
+  font-size: .85rem;
+}
+
+.rule-summary {
+  position: relative;
+  transition: background .12s ease;
+}
+
+.rule-summary::-webkit-details-marker {
+  display: none;
+}
+
+.rule-summary::before {
+  content: '';
+  position: absolute;
+  left: .85rem;
+  width: .42rem;
+  height: .42rem;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  transition: transform .15s ease;
+}
+
+.rule[open] > .rule-summary::before {
+  transform: rotate(45deg);
+}
+
+.rule-summary:hover, .rule[open] > .rule-summary {
+  background: var(--panel);
+}
+
+.rule-name strong, .rule-name code {
+  display: block;
+}
+
+.rule-name strong {
+  font-size: 1.02rem;
+  margin: 0;
+}
+
+.result {
+  justify-self: start;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  font-size: .85rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.rule[data-status="Findings"] .result {
+  color: var(--delfg);
+}
+
+.rule[data-status="Clean"] .result {
+  color: var(--addfg);
+}
+
+.rule-detail {
+  padding: .65rem 1rem 1.1rem var(--row-indent);
+}
+
+.rule-detail > p {
+  max-width: 78ch;
+  overflow-wrap: anywhere;
+}
+
+.rule-facts {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 76ch);
+  gap: .55rem 1rem;
+  margin: .6rem 0 1rem;
+}
+
+.rule-facts dt {
+  font-weight: 600;
+}
+
+.rule-facts dd {
+  margin: 0;
+}
+
+td, th, figcaption, .sides > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Overview ------------------------------------------------------------------ */
+
+.module-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 2rem;
+  margin-block: 1.5rem;
+}
+
+.module-overview h2 {
+  margin: 0;
+}
+
+.scope-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1rem;
+}
+
+.scope-metrics dt, .import-network figcaption {
+  color: var(--muted);
+  font-size: .88rem;
+}
+
+.scope-metrics dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Import graph -------------------------------------------------------------- */
+
+.import-network {
+  margin: 0;
+  padding: .8rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.graph-controls {
+  display: flex;
+  gap: .8rem;
+  align-items: end;
+  margin-bottom: .35rem;
+}
+
+.import-network svg {
+  display: block;
+  width: 100%;
+  max-height: 18rem;
+}
+
+.import-network line {
+  stroke: var(--gutter);
+  opacity: .7;
+  transition: opacity .15s ease, stroke .15s ease, stroke-width .15s ease;
+}
+
+.import-network line.muted {
+  opacity: .08;
+}
+
+.import-network line.focus {
+  stroke: var(--accent);
+  opacity: 1;
+  stroke-width: 1.5;
+}
+
+.import-network circle {
+  fill: var(--accent);
+  transition: stroke .12s ease;
+}
+
+.import-network text {
+  font-size: 10px;
+  fill: var(--fg);
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 3px;
+}
+
+.import-network a:hover circle, .import-network a:focus circle, .import-network g:hover circle {
+  stroke: var(--fg);
+  stroke-width: 3px;
+}
+
+@media (max-width: 44rem) {
+  .module-overview {
+    grid-template-columns: 1fr;
+    gap: .5rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  .module-overview {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+}
+
+@media (min-width: 44.01rem) and (max-width: 63.99rem) {
+  .module-overview > div {
+    grid-column: 1/-1;
+  }
+}
+
+/* Family radar --------------------------------------------------------------- */
+
+.family-chart, #file-tiles {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.family-chart {
+  padding: 1rem;
+}
+
+.family-chart svg {
+  width: 100%;
+  max-height: 25rem;
+}
+
+.family-chart line, .family-chart circle {
+  stroke: var(--gutter);
+  fill: none;
+  stroke-width: .5;
+  transition: stroke .15s ease;
+}
+
+.family-chart line.active {
+  stroke: var(--accent);
+  stroke-width: 1;
+}
+
+.family-chart polygon {
+  fill: var(--accent);
+  fill-opacity: .16;
+  stroke: var(--accent);
+}
+
+.family-chart text {
+  fill: var(--fg);
+  font: 8px system-ui;
+  transition: fill .15s ease;
+}
+
+.family-chart a.active text {
+  fill: var(--accent);
+  font-weight: 700;
+}
+
+.family-table {
+  max-height: 26rem;
+  overflow: auto;
+}
+
+/* Heatmap -------------------------------------------------------------------- */
+
+#heat-breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: .2rem 0 .4rem;
+  font-size: .85rem;
+}
+
+#heat-breadcrumb[hidden] {
+  display: none;
+}
+
+#heat-breadcrumb a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+#heat-breadcrumb a:hover {
+  text-decoration: underline;
+}
+
+.crumb-current {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.crumb-sep {
+  color: var(--muted);
+  margin: 0 .35rem;
+}
+
+#file-tiles {
+  display: block;
+  width: 100%;
+  max-height: 28rem;
+}
+
+#file-tiles rect {
+  stroke: var(--bg);
+  stroke-width: 1;
+  transition: stroke .12s ease;
+}
+
+#file-tiles a:focus rect, #file-tiles a:hover rect, #file-tiles g:hover rect {
+  stroke: var(--fg);
+  stroke-width: 3px;
+}
+
+#file-tiles text {
+  fill: var(--fg);
+  pointer-events: none;
+  font: 9px system-ui;
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 2px;
+}
+
+#tile-info {
+  min-height: 1.5em;
+}
+
+#heat-legend {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  margin: .3rem 0 .5rem;
+  font-size: .8rem;
+  color: var(--muted);
+}
+
+.heat-legend-bar {
+  width: 9rem;
+  height: .6rem;
+  border-radius: 3px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, var(--panel)), var(--accent));
+}
+
+.heat-legend-gray {
+  display: inline-block;
+  width: .7rem;
+  height: .7rem;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+/* Packages -------------------------------------------------------------------- */
+
+.pkg-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8rem 9rem;
+  align-items: center;
+  gap: .5rem;
+  transition: background .12s ease;
+}
+
+.pkg-summary > strong {
+  overflow-wrap: anywhere;
+}
+
+.pkg-summary > strong::before {
+  content: '▸ ';
+  color: var(--muted);
+}
+
+details[open] > .pkg-summary > strong::before {
+  content: '▾ ';
+}
+
+.pkg-summary:hover {
+  background: var(--panel);
+}
+
+.edge-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .35rem;
+  font-size: .85rem;
+  color: var(--muted);
+  justify-self: start;
+}
+
+.edge-count i {
+  font-style: normal;
+  font-weight: 700;
+}
+
+.outgoing i {
+  color: var(--accent);
+}
+
+.incoming i {
+  color: var(--addfg);
+}
+
+.edge-count b {
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+tr:target {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+tbody tr {
+  transition: background .12s ease;
+}
+
+tbody tr:hover {
+  background: var(--panel);
+}
+
+@media (max-width: 44rem) {
+  .stats {
+    gap: .5rem 1rem;
+  }
+
+  nav {
+    gap: .6rem .9rem;
+  }
+
+  .controls label:first-child {
+    flex-basis: 10rem;
+  }
+
+  #matches {
+    width: 100%;
+    padding: 0;
+  }
+
+  .rule-columns {
+    display: none;
+  }
+
+  .rule-summary {
+    grid-template-columns: auto 1fr;
+    gap: .2rem .75rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .rule {
+    border-bottom: 0;
+  }
+
+  .rule-name {
+    grid-column: 1 / -1;
+  }
+
+  .result, .rule-mode {
+    font-size: .87rem;
+  }
+
+  .rule-mode::before {
+    content: 'Mode · ';
+  }
+
+  .rule-detail {
+    padding-inline: .5rem;
+  }
+
+  .rule-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: .1rem;
+  }
+
+  .rule-facts dd {
+    margin-bottom: .55rem;
+  }
+
+  details details {
+    margin-inline-start: 0;
+  }
+
+  .pkg-summary {
+    grid-template-columns: max-content max-content;
+    justify-content: start;
+  }
+
+  .pkg-summary strong {
+    grid-column: 1/-1;
+  }
+}
+
+/* The same tracks keep headings and results aligned as rule titles wrap. */
+:root {
+  --result-track: 10.5rem;
+  --mode-track: 6rem;
+  --row-indent: 2.3rem;
+}
+</style>
+</head>
+<body>
+<header>
+<div class="header-row"><div class="header-title"><span class="report-kind" id="project"></span><h1>Truss Map</h1>
+<p class="meta" id="run-meta"></p></div>
+<label class="theme-control">Theme<select id="theme" aria-label="Color theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>
+<div class="stats" id="stats"></div>
+</header>
+<nav aria-label="Report sections" id="sections"></nav>
+<main><section id="measurement-gaps" hidden></section>
+<section id="overview" class="module-overview" aria-labelledby="scope-title">
+<div><h2 id="scope-title">Project scope</h2>
+<dl class="scope-metrics" id="scope-metrics"></dl>
+<p class="meta" id="scope-note"></p></div>
+<figure class="import-network"><figcaption id="graph-caption"></figcaption>
+<div class="graph-controls"><label>Zoom level<select id="graph-zoom" aria-label="Dependency graph zoom level"></select></label><label>Labels<select id="graph-labels" aria-label="Dependency graph label visibility"><option value="auto">Auto</option><option value="always">Always</option><option value="none">None</option></select></label></div>
+<svg id="import-network" viewBox="-190 -132 380 264" aria-label="Dependencies. Select a node to see its edges."></svg></figure>
+<figure id="families" class="family-chart"><figcaption>Rule families · clean share of measured checks</figcaption><svg id="family-radar" viewBox="-155 -155 310 310" aria-label="Clean checks by family"></svg><p class="meta">Outer ring = 100% clean.</p></figure></section>
+<details class="family-table"><summary>Results by family</summary><table><thead><tr><th>Family</th><th>Clean</th><th>With findings</th><th>Review or unmeasured</th></tr></thead><tbody id="familyRows"></tbody></table></details>
+<section id="heatmap"><h2>Heatmap</h2>
+<p id="coverage-source" hidden></p>
+<div class="controls"><label>Zoom level<select id="heat-zoom"></select></label><label>Shade by<select id="heat-lens"><option value="findings">Reported occurrences</option><option value="coverage"></option></select></label></div>
+<nav id="heat-breadcrumb" aria-label="Heatmap scope" hidden></nav>
+<p class="meta" id="heat-key"></p><div id="heat-legend" aria-hidden="true"></div><svg id="file-tiles" viewBox="0 0 800 320" aria-label="Files sized by physical lines"></svg><p id="tile-info" aria-live="polite"></p></section>
+<section id="trusses"><h2>Trusses</h2>
+<div class="controls"><label>Find a truss<input id="query" type="search" placeholder="Title, family or code"></label><label>Result<select id="status"><option>All</option><option>Findings</option><option>Clean</option><option>Review required</option><option>Not measured</option></select></label><span id="matches" aria-live="polite"></span></div>
+<div class="rule-columns" aria-hidden="true"><span>Truss</span><span>Result</span><span>Mode</span></div>
+<div id="rules"></div></section>
+<section id="units"><h2 id="units-title"></h2><div id="unit-list"></div></section>
+<section id="profile"><h2>Audit profile</h2><p>Save this run’s JSON for remediation planning or compare it with a previous whole-project audit.</p><div class="controls"><button id="save">Download audit JSON</button><label>Compare with an audit or policy profile<input type="file" id="compare" accept=".json"></label></div><p id="comparison" role="status"></p><ul id="changes"></ul></section></main>
+<script type="application/json" id="overtruss-map"></script>
+<script type="application/json" id="overtruss-manual"></script>
+<script>
+'use strict';
+// The Truss Map viewer. It renders one overtruss/map/v1 bundle, read from the
+// #overtruss-map slot, and nothing else. Every noun the page prints comes from
+// bundle.vocabulary, so no language's terms live in this file.
+const bundle = JSON.parse(document.getElementById('overtruss-map').textContent);
+const vocab = bundle.vocabulary;
+const audit = bundle.result;
+const $ = selector => document.querySelector(selector);
+const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
+const lower = text => text.toLowerCase();
+const plural = (count, noun) => count + ' ' + (count === 1 ? noun.singular : noun.plural);
+const unitSingular = vocab.unit.singular, unitPlural = vocab.unit.plural;
+const groupSingular = vocab.group.singular;
+const edge = vocab.edge;
+
+// h builds an element. Text is always set as text, never as markup, so bundle
+// strings cannot inject anything into the page.
+function h(tag, props, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value === undefined || value === false) continue;
+    if (key === 'text') node.textContent = value;
+    else if (key === 'class') node.className = value;
+    else if (key === 'data') for (const [name, item] of Object.entries(value)) node.dataset[name] = item;
+    else node.setAttribute(key, value === true ? '' : value);
+  }
+  node.append(...children.flat().filter(child => child !== undefined && child !== null && child !== false));
+  return node;
+}
+const code = text => h('code', {text});
+const space = () => document.createTextNode(' ');
+
+function svgNode(parent, tag, attributes, label) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attributes || {})) node.setAttribute(key, value);
+  if (label !== undefined) node.textContent = label;
+  parent.append(node);
+  return node;
+}
+
+// ---- Derived data -------------------------------------------------------
+
+const STATUS = {clean: 'Clean', findings: 'Findings', review: 'Review required', unmeasured: 'Not measured'};
+const outcomes = new Map(audit.outcomes.map(outcome => [outcome.truss_code, outcome]));
+const exclusions = new Map((audit.excluded || []).map(item => [item.truss_code, item.reason]));
+const occurrencesByCode = new Map();
+for (const item of bundle.occurrences) {
+  if (!occurrencesByCode.has(item.truss_code)) occurrencesByCode.set(item.truss_code, []);
+  occurrencesByCode.get(item.truss_code).push(item);
+}
+
+const previews = new Map((bundle.previews || []).map(item => [item.truss_code, item]));
+
+// The status a truss shows follows its outcome and its mode. A truss the audit
+// did not run is not measured, or awaits review when its mode is review.
+function trussState(truss) {
+  const outcome = outcomes.get(truss.code) || {truss_code: truss.code, status: 'not_run'};
+  let detail = outcome.detail;
+  let status;
+  switch (outcome.status) {
+    case 'pass': status = STATUS.clean; break;
+    case 'violation': status = STATUS.findings; break;
+    case 'not_run':
+      status = truss.mode === 'review' ? STATUS.review : STATUS.unmeasured;
+      if (exclusions.get(truss.code)) detail = exclusions.get(truss.code);
+      break;
+    default:
+      status = STATUS.unmeasured;
+      detail = 'unknown outcome status: ' + outcome.status;
+  }
+  return {truss, outcome, status, detail, lines: occurrencesByCode.get(truss.code) || [], preview: previews.get(truss.code)};
+}
+const states = bundle.catalog.map(trussState);
+
+const familyCounts = new Map();
+for (const state of states) {
+  const counts = familyCounts.get(state.truss.family) || [0, 0, 0];
+  counts[state.status === STATUS.clean ? 0 : state.status === STATUS.findings ? 1 : 2]++;
+  familyCounts.set(state.truss.family, counts);
+}
+const totals = states.reduce((sum, state) => {
+  sum[state.status === STATUS.clean ? 0 : state.status === STATUS.findings ? 1 : 2]++;
+  return sum;
+}, [0, 0, 0]);
+
+const unitIds = bundle.units.map(unit => unit.id);
+const importers = new Map(unitIds.map(id => [id, []]));
+for (const unit of bundle.units) for (const target of unit.depends_on) if (importers.has(target)) importers.get(target).push(unit.id);
+const connections = bundle.units.reduce((sum, unit) => sum + unit.depends_on.length, 0);
+const maxOutgoing = bundle.units.reduce((most, unit) => Math.max(most, unit.depends_on.length), 0);
+const maxIncoming = [...importers.values()].reduce((most, list) => Math.max(most, list.length), 0);
+
+// Occurrences roll up from the trusses that report findings.
+const occurrencesByPath = new Map();
+for (const state of states) {
+  if (state.status !== STATUS.findings) continue;
+  for (const item of state.lines) occurrencesByPath.set(item.path, (occurrencesByPath.get(item.path) || 0) + 1);
+}
+const sitesByUnit = new Map();
+for (const state of states) {
+  for (const site of state.outcome.sites || []) {
+    if (!sitesByUnit.has(site.label)) sitesByUnit.set(site.label, []);
+    sitesByUnit.get(site.label).push({truss: state.truss, count: site.count});
+  }
+}
+
+// Unit summaries join the dependency graph with the file measurements.
+const units = bundle.units.map(unit => {
+  const files = unit.files.map(file => ({
+    path: file.path, name: file.path.slice(file.path.lastIndexOf('/') + 1), lines: file.lines,
+    uses: file.uses || [], count: occurrencesByPath.get(file.path) || 0,
+  }));
+  return {
+    id: unit.id, group: unit.group, imports: unit.depends_on, files, components: unit.components || [],
+    lines: files.reduce((n, file) => n + file.lines, 0),
+    count: files.reduce((n, file) => n + file.count, 0),
+    coverage: unit.coverage,
+  };
+});
+const unitById = new Map(units.map(unit => [unit.id, unit]));
+
+// Groups are one level above units. Coverage is a line-weighted average; a
+// group is unmeasured only when nothing in it is measured.
+const groups = (() => {
+  const byGroup = new Map();
+  for (const unit of units) {
+    if (!byGroup.has(unit.group)) byGroup.set(unit.group, {id: unit.group, lines: 0, count: 0, weighted: 0, covered: 0, imports: new Set()});
+    const entry = byGroup.get(unit.group);
+    entry.lines += unit.lines;
+    entry.count += unit.count;
+    if (unit.coverage !== undefined) { entry.weighted += unit.lines * unit.coverage; entry.covered += unit.lines; }
+    for (const target of unit.imports) {
+      const group = unitById.get(target)?.group;
+      if (group !== undefined && group !== unit.group) entry.imports.add(group);
+    }
+  }
+  return [...byGroup.values()].map(entry => ({
+    id: entry.id, lines: entry.lines, count: entry.count,
+    coverage: entry.covered > 0 ? Math.round(entry.weighted / entry.covered) : undefined,
+    imports: [...entry.imports].sort(),
+  })).sort((a, b) => a.id.localeCompare(b.id));
+})();
+
+// ---- Header, scope and sections ------------------------------------------
+
+document.title = 'Truss Map · ' + bundle.project;
+$('#project').textContent = bundle.project;
+$('#run-meta').append('Registry ', code(bundle.registry));
+if (audit.head_commit) $('#run-meta').append(' · Commit ', code(audit.head_commit));
+if (audit.tree_dirty) $('#run-meta').append(' · Includes working-tree changes');
+$('#stats').append(
+  h('span', {}, h('strong', {text: totals[1]}), ' with findings'),
+  h('span', {}, h('strong', {text: totals[0]}), ' clean'),
+  h('span', {}, h('strong', {text: totals[2]}), ' review or unmeasured'));
+$('#sections').append(
+  ...[['#overview', 'Overview'], ['#families', 'Families'], ['#heatmap', 'Heatmap'],
+    ['#trusses', 'Trusses (' + states.length + ')'], ['#units', capital(unitPlural) + ' (' + units.length + ')'],
+    ['#profile', 'Audit profile']].map(([href, label]) => h('a', {href, text: label})));
+$('#units-title').textContent = capital(unitPlural) + ' and ' + edge.plural;
+
+const scope = [
+  [vocab.language + ' lines (LOC)', bundle.totals.lines],
+  [vocab.language + ' files', bundle.totals.files],
+  [capital(unitPlural), units.length],
+  ['Internal connections', connections],
+  ['Most ' + edge.plural + ' from one ' + unitSingular, maxOutgoing],
+  ['Most ' + edge.plural + ' into one ' + unitSingular, maxIncoming],
+];
+$('#scope-metrics').append(...scope.map(([label, value]) => h('div', {}, h('dt', {text: label}), h('dd', {text: value}))));
+$('#scope-note').textContent = 'Physical lines in scanned ' + vocab.language + ' files include tests, comments and blank lines. Connections count distinct '
+  + unitSingular + '-to-' + unitSingular + ' ' + edge.plural + ' within this project.';
+$('#graph-caption').textContent = capital(edge.singular) + ' graph · arrows point from a ' + unitSingular + ' to the ' + unitPlural + ' it ' + lower(edge.outgoing);
+$('#graph-zoom').append(h('option', {value: 'unit', selected: true, text: capital(unitSingular)}), h('option', {value: 'group', text: capital(groupSingular)}));
+$('#heat-zoom').append(
+  h('option', {value: 'group', text: capital(groupSingular)}), h('option', {value: 'unit', selected: true, text: capital(unitSingular)}),
+  h('option', {value: 'file', text: 'File'}));
+$('#heat-lens').lastElementChild.textContent = capital(unitSingular) + ' statement coverage';
+
+// ---- Measurement gaps -----------------------------------------------------
+
+// groupByDetail gathers codes that share a stated reason, in first-seen order.
+function groupByDetail(items) {
+  const groups = new Map();
+  for (const [codeText, reason] of items) {
+    const key = (reason || '').split(/\s+/).filter(Boolean).join(' ');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(codeText);
+  }
+  return [...groups].map(([detail, ids]) => ({detail, ids}));
+}
+
+// hintText renders `quoted` runs of a bundle string as code, never as markup.
+function hintText(text) {
+  return text.split('`').map((part, at) => at % 2 ? code(part) : part);
+}
+
+function gapGroups(groups) {
+  return groups.map(group => h('p', {}, group.detail, h('br'),
+    group.ids.flatMap(id => [h('a', {href: '#' + id}, code(id)), space()])));
+}
+
+(function drawGaps() {
+  const notRun = groupByDetail(audit.outcomes.filter(outcome => outcome.status === 'not_run').map(outcome => [outcome.truss_code, outcome.detail]));
+  const excluded = groupByDetail((audit.excluded || []).map(item => [item.truss_code, item.reason]));
+  if (!notRun.length && !excluded.length) return;
+  const section = $('#measurement-gaps');
+  section.hidden = false;
+  section.append(h('h2', {text: 'Measurement gaps'}),
+    h('p', {text: 'These checks have no result. Resolve the cause and rerun the map; the audit inventory lists the same gaps in text.'}));
+  if (previews.size) {
+    section.append(h('p', {text: 'Some gaps have uncurated previews below. They are observations, not approved policy or audit results.'}));
+  }
+  if (notRun.length) {
+    section.append(h('h3', {text: 'Checks that did not run'}));
+    if (vocab.not_run_hint) section.append(h('p', {}, hintText(vocab.not_run_hint)));
+    section.append(...gapGroups(notRun));
+  }
+  if (excluded.length) section.append(h('h3', {text: 'Checks excluded from this audit'}), ...gapGroups(excluded));
+})();
+
+if (bundle.coverage_source) {
+  $('#coverage-source').hidden = false;
+  $('#coverage-source').textContent = bundle.coverage_source;
+}
+
+// ---- Trusses --------------------------------------------------------------
+
+function resultText(state) {
+  const outcome = state.outcome;
+  let text = state.status;
+  if (state.preview) text += ' · uncurated preview';
+  if (outcome.recorded_count) text += ' (' + outcome.recorded_count + ' recorded)';
+  if (outcome.new_count) text += ' (' + outcome.new_count + ' new)';
+  if (outcome.existing_count) text += ' (' + outcome.existing_count + ')';
+  return text;
+}
+
+function ruleDetail(state) {
+  const truss = state.truss, outcome = state.outcome, allowance = truss.allowance;
+  const facts = h('dl', {class: 'rule-facts'}, h('dt', {text: 'Rule'}), h('dd', {text: truss.rule}));
+  if (truss.fix) facts.append(h('dt', {text: 'How to fix'}), h('dd', {text: truss.fix}));
+  facts.append(h('dt', {text: 'Control'}), h('dd', {}, code(truss.control)),
+    h('dt', {text: 'Enforced at'}), h('dd', {text: truss.points.join(' ')}));
+  const detail = h('article', {class: 'rule-detail'}, facts);
+  if (state.detail) detail.append(h('p', {text: state.detail}));
+  const scopeInfo = outcome.coverage_scope;
+  if (scopeInfo) {
+    detail.append(h('p', {text: 'Coverage profile · ' + (scopeInfo.complete ? 'Complete' : 'Partial') + ' · '
+      + (scopeInfo.packages || []).length + ' ' + unitPlural + ' ' + (scopeInfo.detail || '')}));
+  }
+  const preview = state.preview;
+  if (preview) {
+    detail.append(h('p', {}, h('strong', {text: preview.label + ' · ' + preview.count + ' observed'}), ' — ' + preview.detail));
+    if (preview.lines.length) {
+      detail.append(h('details', {}, h('summary', {text: 'Observed occurrences (' + preview.lines.length + ')'}),
+        h('ul', {}, preview.lines.map(line => h('li', {}, code(line))))));
+    }
+  }
+  if (allowance) {
+    detail.append(h('p', {}, 'Baseline ', code(allowance.path), ' · ', allowance.error
+      ? allowance.error
+      : (allowance.allowed || 0) + ' allowed · ' + (allowance.growth || []).length + ' growing keys · ' + (allowance.stale || []).length + ' stale keys'));
+    for (const key of allowance.growth || []) detail.append(h('div', {}, 'Growth · ', code(key)));
+    for (const key of allowance.stale || []) detail.append(h('div', {}, 'Stale · ', code(key)));
+  }
+  if (state.lines.length) {
+    detail.append(h('details', {}, h('summary', {text: 'Measured occurrences (' + state.lines.length + ')'}),
+      h('ul', {}, state.lines.map(item => h('li', {data: {source: item.path}}, code(item.text))))));
+  }
+  detail.append(h('details', {class: 'example', hidden: true}, h('summary', {text: 'Built-in acceptance example'}), h('div')));
+  return detail;
+}
+
+const ruleRows = states.map(state => h('details', {class: 'rule', id: state.truss.code, data: {family: state.truss.family, status: state.status}},
+  h('summary', {class: 'rule-summary'},
+    h('span', {class: 'rule-name'}, h('strong', {text: state.truss.title}), space(), code(state.truss.code)),
+    h('span', {class: 'result', text: resultText(state)}),
+    h('span', {class: 'rule-mode', text: state.truss.mode})),
+  ruleDetail(state)));
+$('#rules').append(...ruleRows);
+
+const query = $('#query'), statusFilter = $('#status');
+function filterRules() {
+  const term = query.value.trim().toLowerCase();
+  for (const row of ruleRows) {
+    row.hidden = !row.querySelector('summary').textContent.toLowerCase().includes(term)
+      || (statusFilter.value !== 'All' && row.dataset.status !== statusFilter.value);
+  }
+  $('#matches').textContent = ruleRows.filter(row => !row.hidden).length + ' of ' + ruleRows.length + ' trusses';
+}
+query.addEventListener('input', filterRules);
+statusFilter.addEventListener('change', filterRules);
+filterRules();
+
+for (const [name, counts] of familyCounts) {
+  const row = document.createElement('tr'), button = h('button', {text: name});
+  button.onclick = () => { query.value = name; statusFilter.value = 'All'; filterRules(); location.hash = 'trusses'; query.focus(); };
+  row.insertCell().append(button);
+  for (const count of counts) row.insertCell().textContent = count;
+  $('#familyRows').append(row);
+}
+
+function drawFamilies() {
+  const svg = $('#family-radar');
+  const measured = [...familyCounts].filter(([, [clean, findings]]) => clean + findings > 0);
+  if (measured.length < 3) {
+    svg.replaceWith('A radar needs at least three measured families. See the counts in the table.');
+    return;
+  }
+  const points = [];
+  for (const radius of [25, 50, 75, 100]) svgNode(svg, 'circle', {cx: 0, cy: 0, r: radius});
+  for (const [i, [family, [clean, findings]]] of measured.entries()) {
+    const angle = i * 2 * Math.PI / measured.length - Math.PI / 2;
+    const x = Math.cos(angle), y = Math.sin(angle);
+    const share = clean / (clean + findings);
+    points.push([100 * share * x, 100 * share * y].join(','));
+    const axis = svgNode(svg, 'line', {x1: 0, y1: 0, x2: 100 * x, y2: 100 * y});
+    const link = svgNode(svg, 'a', {href: '#trusses'});
+    svgNode(link, 'title', {}, family + ': ' + clean + ' of ' + (clean + findings) + ' clean');
+    svgNode(link, 'text', {x: 108 * x, y: 108 * y, 'text-anchor': Math.abs(x) < .1 ? 'middle' : x > 0 ? 'start' : 'end'}, family);
+    link.addEventListener('pointerenter', () => { axis.classList.add('active'); link.classList.add('active'); });
+    link.addEventListener('pointerleave', () => { axis.classList.remove('active'); link.classList.remove('active'); });
+    link.addEventListener('click', () => { query.value = family; statusFilter.value = 'All'; filterRules(); });
+  }
+  svgNode(svg, 'polygon', {points: points.join(' '), 'pointer-events': 'none'});
+}
+drawFamilies();
+
+// ---- Units ----------------------------------------------------------------
+
+function unitLinks(label, ids) {
+  const paragraph = h('p', {}, label, ' ');
+  for (const id of ids) paragraph.append(h('a', {href: '#' + encodeURIComponent('unit-' + id)}, code(id)), space());
+  return paragraph;
+}
+
+function unitDetail(unit) {
+  const body = h('article');
+  if (unit.imports.length) body.append(unitLinks(edge.outgoing, unit.imports));
+  const incoming = importers.get(unit.id);
+  if (incoming.length) body.append(unitLinks(edge.incoming, incoming));
+  if (unit.files.length) {
+    const rows = unit.files.map(file => {
+      const uses = h('td');
+      for (const used of file.uses) uses.append(h('a', {href: '#' + encodeURIComponent('file-' + used), text: used.slice(used.lastIndexOf('/') + 1)}), space());
+      return h('tr', {id: 'file-' + file.path, data: {unit: unit.id, file: file.name, lines: file.lines}},
+        h('td', {text: file.name}), h('td', {text: file.lines}), uses);
+    });
+    body.append(h('table', {}, h('caption', {text: 'Files in the active build'}),
+      h('thead', {}, h('tr', {}, h('th', {text: 'File'}), h('th', {text: 'Lines'}), h('th', {text: 'Uses sibling files'}))), h('tbody', {}, rows)));
+    if (unit.components.length) {
+      body.append(h('details', {}, h('summary', {text: 'Connected declaration groups (' + unit.components.length + ')'}),
+        h('ul', {}, unit.components.map(component => h('li', {text: component})))));
+    }
+  } else {
+    body.append(h('p', {text: 'File structure unavailable for this ' + unitSingular + '.'}));
+  }
+  for (const site of sitesByUnit.get(unit.id) || []) {
+    body.append(h('p', {}, h('a', {href: '#' + site.truss.code, text: site.truss.title}), ' · ' + site.count));
+  }
+  return body;
+}
+
+$('#unit-list').append(...units.map(unit => h('details', {id: 'unit-' + unit.id},
+  h('summary', {class: 'pkg-summary'}, h('strong', {text: unit.id}),
+    h('span', {class: 'edge-count outgoing'}, h('i', {'aria-hidden': 'true', text: '↗'}), ' ' + edge.outgoing + ' ', h('b', {text: unit.imports.length})),
+    h('span', {class: 'edge-count incoming'}, h('i', {'aria-hidden': 'true', text: '↙'}), ' ' + edge.incoming + ' ', h('b', {text: importers.get(unit.id).length}))),
+  unitDetail(unit))));
+
+function followAnchor() {
+  const row = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (row?.matches('tr[data-file]')) { row.closest('details').open = true; row.scrollIntoView?.(); return; }
+  if (row instanceof HTMLDetailsElement) {
+    if (row.hidden) { query.value = ''; statusFilter.value = 'All'; filterRules(); }
+    row.open = true;
+    row.scrollIntoView?.();
+  }
+}
+window.addEventListener('hashchange', followAnchor);
+followAnchor();
+
+// ---- Built-in examples from the manual ----------------------------------
+
+const manualSlot = document.getElementById('overtruss-manual').textContent.trim();
+const manual = new DOMParser().parseFromString(manualSlot ? JSON.parse(manualSlot) : '', 'text/html');
+for (const row of ruleRows) {
+  const section = manual.getElementById(row.id);
+  if (!section) continue;
+  const example = row.querySelector('.example');
+  example.hidden = false;
+  example.addEventListener('toggle', () => {
+    if (example.open && !example.lastElementChild.hasChildNodes()) {
+      example.lastElementChild.append(...Array.from(section.children).slice(1).map(child => child.cloneNode(true)));
+    }
+  }, {once: true});
+}
+
+// ---- Audit profile ------------------------------------------------------
+
+$('#save').onclick = () => {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(audit, null, 2)], {type: 'application/json'}));
+  link.download = 'audit.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+$('#compare').onchange = async function () {
+  const message = $('#comparison'), list = $('#changes');
+  list.replaceChildren();
+  if (!this.files.length) { message.textContent = ''; return; }
+  try {
+    const prior = JSON.parse(await this.files[0].text());
+    let old;
+    if (prior.schema === audit.schema && prior.kind === 'audit' && prior.scope?.whole) {
+      old = new Map(prior.outcomes.filter(o => o.status !== 'not_run').map(o => [o.truss_code, (o.existing_count || 0) + (o.new_count || 0)]));
+    } else if (prior.schema === 'policy-profile/v1') {
+      old = new Map(prior.policies.filter(p => p.status === 'counted').map(p => [p.id, p.total]));
+    } else { throw Error('Choose a whole-project audit or a policy profile JSON file.'); }
+    if ((prior.registry_digest || prior.registry) !== audit.registry_digest) throw Error('These runs use different registry definitions.');
+    let comparable = 0;
+    for (const item of audit.outcomes) {
+      const before = old.get(item.truss_code);
+      if (before === undefined || item.status === 'not_run') continue;
+      comparable++;
+      const delta = (item.existing_count || 0) + (item.new_count || 0) - before;
+      if (delta) list.append(h('li', {text: item.truss_code + ' · ' + (delta > 0 ? '+' : '') + delta}));
+    }
+    message.textContent = comparable + ' comparable checks · ' + list.children.length + ' changed counts';
+  } catch (error) { message.textContent = error.message; }
+};
+
+// ---- Heatmap ------------------------------------------------------------
+
+// heatScope narrows the heatmap: a group, or one unit when zoomed to files.
+let heatScope = {group: '', unit: ''};
+const heatZoom = () => $('#heat-zoom').value;
+
+function heatTiles() {
+  const zoom = heatZoom();
+  if (zoom === 'group') {
+    return groups.filter(group => group.lines > 0).map(group => ({
+      label: group.id, name: group.id, lines: group.lines, count: group.count, coverage: group.coverage,
+      expand: {zoom: 'unit', scope: {group: group.id, unit: ''}},
+    }));
+  }
+  if (zoom === 'unit') {
+    const list = heatScope.group ? units.filter(unit => unit.group === heatScope.group) : units;
+    return list.filter(unit => unit.lines > 0).map(unit => ({
+      label: unit.id, name: unit.id, lines: unit.lines, count: unit.count, coverage: unit.coverage,
+      expand: {zoom: 'file', scope: {group: unit.group, unit: unit.id}},
+    })).sort((a, b) => a.label.localeCompare(b.label));
+  }
+  let list = units;
+  if (heatScope.unit) list = units.filter(unit => unit.id === heatScope.unit);
+  else if (heatScope.group) list = units.filter(unit => unit.group === heatScope.group);
+  return list.flatMap(unit => unit.files.map(file => ({
+    label: file.path, name: file.name, lines: file.lines, count: file.count, coverage: unit.coverage,
+    href: '#' + encodeURIComponent('file-' + file.path),
+  }))).filter(file => file.lines > 0).sort((a, b) => a.label.localeCompare(b.label));
+}
+
+function applyHeatNav(zoom, nextScope) {
+  heatScope = nextScope;
+  $('#heat-zoom').value = zoom;
+  drawHeatmap();
+}
+
+function breadcrumbItems() {
+  const items = [];
+  if (heatScope.group && (heatScope.unit || heatZoom() === 'unit')) {
+    items.push({label: heatScope.group, zoom: 'unit', scope: {group: heatScope.group, unit: ''}});
+  }
+  if (heatScope.unit && heatScope.unit !== heatScope.group) {
+    items.push({label: heatScope.unit, zoom: 'file', scope: heatScope});
+  } else if (heatScope.unit) {
+    items[0].zoom = 'file';
+    items[0].scope = heatScope;
+  }
+  return items;
+}
+
+function drawBreadcrumb() {
+  const nav = $('#heat-breadcrumb');
+  nav.replaceChildren();
+  const items = breadcrumbItems();
+  nav.hidden = items.length === 0;
+  if (items.length === 0) return;
+  const all = h('a', {href: '#heatmap', text: 'All'});
+  all.addEventListener('click', event => { event.preventDefault(); applyHeatNav('unit', {group: '', unit: ''}); });
+  nav.append(all);
+  for (const item of items) {
+    nav.append(h('span', {class: 'crumb-sep', text: '›'}));
+    if (item === items[items.length - 1]) {
+      nav.append(h('span', {class: 'crumb-current', text: item.label}));
+    } else {
+      const link = h('a', {href: '#heatmap', text: item.label});
+      link.addEventListener('click', event => { event.preventDefault(); applyHeatNav(item.zoom, item.scope); });
+      nav.append(link);
+    }
+  }
+}
+
+function drawLegend(byCoverage) {
+  const legend = $('#heat-legend');
+  legend.replaceChildren('Less ', h('span', {class: 'heat-legend-bar'}), ' More');
+  if (byCoverage) legend.append(' · ', h('span', {class: 'heat-legend-gray'}), ' unmeasured');
+}
+
+function drawHeatmap() {
+  const svg = $('#file-tiles');
+  const byCoverage = $('#heat-lens').value === 'coverage';
+  const zoom = heatZoom();
+  const zoomLabel = zoom === 'unit' ? vocab.unit.plural : zoom === 'group' ? vocab.group.plural : 'files';
+  const hint = zoom === 'group' ? 'Click a ' + groupSingular + ' to see its ' + unitPlural + '.'
+    : zoom === 'unit' ? 'Click a ' + unitSingular + ' to see its files.'
+    : 'Select a file to open it in the ' + unitSingular + ' tables.';
+  const key = $('#heat-key'), info = $('#tile-info');
+  const items = heatTiles();
+  drawBreadcrumb();
+  svg.replaceChildren();
+  info.textContent = '';
+  key.textContent = (byCoverage
+    ? 'Area shows ' + zoomLabel + ' by lines. Darker blue means higher ' + unitSingular + ' coverage. Gray means unmeasured. '
+    : 'Area shows ' + zoomLabel + ' by lines. Darker blue means more reported occurrences per line. ') + hint;
+  if (byCoverage && bundle.coverage_note) key.textContent += ' ' + bundle.coverage_note;
+  if (!items.length) {
+    key.textContent = 'No file measurements are available for this run.';
+    $('#heat-legend').replaceChildren();
+    return;
+  }
+  drawLegend(byCoverage);
+  const peak = items.reduce((value, item) => Math.max(value, item.count / item.lines), 0);
+  function tile(item, x, y, width, height) {
+    const fraction = byCoverage ? (item.coverage === undefined ? NaN : item.coverage / 100) : peak ? item.count / item.lines / peak : 0;
+    const shade = Number.isFinite(fraction) ? 'color-mix(in srgb, var(--accent) ' + (12 + 80 * fraction) + '%, var(--panel))' : 'var(--line)';
+    const detail = item.label + ' · ' + item.lines + ' lines · ' + (byCoverage
+      ? (item.coverage === undefined ? 'coverage unmeasured' : item.coverage + '% ' + unitSingular + ' coverage')
+      : item.count + ' reported occurrences');
+    let link;
+    if (item.href) {
+      link = svgNode(svg, 'a', {href: item.href, 'aria-label': detail});
+      svgNode(link, 'title', {}, detail);
+    } else {
+      link = svgNode(svg, 'a', {href: '#heatmap', role: 'button', 'aria-label': 'Expand ' + detail});
+      svgNode(link, 'title', {}, detail + ' · click to expand');
+      link.addEventListener('click', event => { event.preventDefault(); applyHeatNav(item.expand.zoom, item.expand.scope); });
+    }
+    svgNode(link, 'rect', {x, y, width, height, fill: shade});
+    if (width > 8 * item.name.length && height > 15) svgNode(link, 'text', {x: x + 4, y: y + 12}, item.name);
+    for (const event of ['focus', 'pointerenter']) link.addEventListener(event, () => { info.textContent = detail; });
+  }
+  function partition(start, end, total, x, y, width, height) {
+    if (end - start === 1) return tile(items[start], x, y, width, height);
+    let split = start + 1, left = items[start].lines;
+    while (split < end - 1 && Math.abs(left + items[split].lines - total / 2) < Math.abs(left - total / 2)) left += items[split++].lines;
+    const ratio = left / total;
+    if (width >= height) {
+      partition(start, split, left, x, y, width * ratio, height);
+      partition(split, end, total - left, x + width * ratio, y, width * (1 - ratio), height);
+    } else {
+      partition(start, split, left, x, y, width, height * ratio);
+      partition(split, end, total - left, x, y + height * ratio, width, height * (1 - ratio));
+    }
+  }
+  partition(0, items.length, items.reduce((n, item) => n + item.lines, 0), 0, 0, 800, 320);
+}
+
+// ---- Dependency graph ---------------------------------------------------
+
+function graphNodes() {
+  if ($('#graph-zoom').value === 'group') return groups.map(group => ({id: group.id, label: group.id, imports: group.imports}));
+  return units.map(unit => ({id: unit.id, label: unit.id, imports: unit.imports}));
+}
+
+function drawGraph() {
+  const svg = $('#import-network');
+  if (!svg) return;
+  const zoom = $('#graph-zoom').value;
+  const labelMode = $('#graph-labels').value;
+  const nodes = graphNodes();
+  svg.replaceChildren();
+  if (!nodes.length) {
+    svg.replaceWith('No ' + vocab.language + ' ' + unitPlural + ' found.');
+    return;
+  }
+  const radius = nodes.length === 1 ? 0 : 108;
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const incoming = new Map(nodes.map(node => [node.id, 0]));
+  for (const node of nodes) for (const target of node.imports) incoming.set(target, (incoming.get(target) || 0) + 1);
+  nodes.forEach((node, i) => {
+    const angle = 2 * Math.PI * i / nodes.length;
+    node.x = Math.round(radius * Math.sin(angle));
+    node.y = -Math.round(radius * Math.cos(angle));
+  });
+  const showLabels = labelMode === 'always' || (labelMode !== 'none' && nodes.length <= 16);
+  const defs = svgNode(svg, 'defs', {});
+  const arrow = svgNode(defs, 'marker', {id: 'arrow', viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 5, markerHeight: 5, orient: 'auto'});
+  svgNode(arrow, 'path', {d: 'M 0 0 L 10 5 L 0 10 z', fill: 'var(--gutter)'});
+  for (const node of nodes) node.edges = [];
+  for (const node of nodes) {
+    for (const target of node.imports.map(id => byId.get(id)).filter(Boolean)) {
+      const line = svgNode(svg, 'line', {x1: node.x, y1: node.y, x2: target.x, y2: target.y, 'marker-end': 'url(#arrow)'});
+      node.edges.push(line);
+      target.edges.push(line);
+    }
+  }
+  function focusNode(node) {
+    svg.querySelectorAll('line').forEach(line => { line.classList.add('muted'); line.classList.remove('focus'); });
+    for (const line of node.edges) { line.classList.remove('muted'); line.classList.add('focus'); }
+  }
+  function clearFocus() {
+    svg.querySelectorAll('line').forEach(line => { line.classList.remove('muted'); line.classList.remove('focus'); });
+  }
+  for (const node of nodes) {
+    const link = zoom === 'group'
+      ? svgNode(svg, 'g', {'aria-label': node.label + ' ' + groupSingular})
+      : svgNode(svg, 'a', {href: '#' + encodeURIComponent('unit-' + node.id), 'aria-label': node.label + ' ' + unitSingular});
+    svgNode(link, 'title', {}, node.label + ' · ' + edge.outgoing + ' ' + node.imports.length + ' · ' + edge.incoming + ' ' + (incoming.get(node.id) || 0));
+    svgNode(link, 'circle', {cx: node.x, cy: node.y, r: 5});
+    if (showLabels) svgNode(link, 'text', {x: node.x, y: node.y, dy: -8, 'text-anchor': node.x < 0 ? 'end' : node.x > 0 ? 'start' : 'middle'}, node.label);
+    link.addEventListener('pointerenter', () => focusNode(node));
+    link.addEventListener('pointerleave', clearFocus);
+  }
+}
+
+$('#heat-lens').addEventListener('change', drawHeatmap);
+$('#heat-zoom').addEventListener('change', () => {
+  const zoom = heatZoom();
+  if (zoom === 'group') heatScope = {group: '', unit: ''};
+  else if (zoom === 'unit') heatScope = {group: heatScope.group, unit: ''};
+  drawHeatmap();
+});
+$('#graph-zoom').addEventListener('change', drawGraph);
+$('#graph-labels').addEventListener('change', drawGraph);
+
+const theme = $('#theme');
+theme.value = document.documentElement.dataset.theme || 'system';
+theme.addEventListener('change', () => {
+  if (theme.value === 'light' || theme.value === 'dark') document.documentElement.dataset.theme = theme.value;
+  else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem('overtruss-theme', theme.value); } catch (_) {}
+});
+
+drawHeatmap();
+drawGraph();
+</script>
+</body>
+</html>

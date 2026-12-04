@@ -313,8 +313,13 @@ func exampleSides(e manualEntry) []exampleSide {
 	return []exampleSide{before, after}
 }
 
-//go:embed pages/manual.css pages/manual.html
+//go:embed pages/layout.html pages/report.css pages/manual.css pages/manual.html
 var manualAssets embed.FS
+
+// reportTemplate parses the shared page layout with its stylesheet.
+func reportTemplate(funcs template.FuncMap) (*template.Template, error) {
+	return template.New("layout.html").Funcs(funcs).ParseFS(manualAssets, "pages/layout.html", "pages/report.css")
+}
 
 func manualTemplate(t *testing.T) *template.Template {
 	t.Helper()

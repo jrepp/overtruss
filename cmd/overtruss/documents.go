@@ -1,10 +1,8 @@
 package main
 
 import (
-	"embed"
 	"flag"
 	"fmt"
-	"html/template"
 	"io"
 	"os"
 	"strings"
@@ -44,12 +42,4 @@ func manualCmd(stdout, stderr io.Writer, args []string) int {
 	}
 	fmt.Printf("overtruss: manual written to %s\n", *out)
 	return 0
-}
-
-//go:embed pages/layout.html pages/report.css pages/map.*
-var reportAssets embed.FS
-
-func reportTemplate(funcs template.FuncMap, assets ...string) (*template.Template, error) {
-	files := append([]string{"pages/layout.html", "pages/report.css"}, assets...)
-	return template.New("layout.html").Funcs(funcs).ParseFS(reportAssets, files...)
 }
