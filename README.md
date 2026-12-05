@@ -1,4 +1,9 @@
-# OverTruss
+<a href="https://jrepp.github.io/overtruss/manual.html">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="design/marks/overtruss-hero-dark.svg">
+    <img alt="OverTruss — open the manual" src="design/marks/overtruss-hero-light.svg">
+  </picture>
+</a>
 
 OverTruss shows how packages depend on each other and where code breaks a structural rule. Each rule has a stable code, such as `go.architecture.declared-import-edges`, that connects a finding to its explanation and a worked example.
 
