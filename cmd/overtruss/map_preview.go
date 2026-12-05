@@ -142,6 +142,5 @@ func (page *mapPage) collectPreviews(b bindings, builtin bool, tree *scan.Tree) 
 		}
 		sort.Slice(preview.Lines, func(i, j int) bool { return preview.Lines[i].Text < preview.Lines[j].Text })
 		page.Previews = append(page.Previews, preview)
-		rule.Preview = &page.Previews[len(page.Previews)-1]
 	}
 }

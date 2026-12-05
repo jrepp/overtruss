@@ -1,0 +1,151 @@
+{
+  "schema": "overtruss/map/v1",
+  "language": "rust",
+  "project": "shop",
+  "registry": "built-in catalog",
+  "vocabulary": {
+    "language": "Rust",
+    "unit": {
+      "singular": "module",
+      "plural": "modules"
+    },
+    "group": {
+      "singular": "crate",
+      "plural": "crates"
+    },
+    "edge": {
+      "singular": "use",
+      "plural": "uses",
+      "outgoing": "Uses",
+      "incoming": "Used by"
+    }
+  },
+  "totals": {
+    "files": 3,
+    "lines": 137
+  },
+  "catalog": [
+    {
+      "code": "rust.architecture.layered-imports",
+      "family": "architecture",
+      "title": "Layered imports",
+      "rule": "A module names no item of an outer layer.",
+      "fix": "Move the item inward or invert the dependency behind a trait.",
+      "mode": "block",
+      "points": [
+        "ci"
+      ],
+      "control": "program layered-imports"
+    },
+    {
+      "code": "rust.architecture.acyclic-modules",
+      "family": "architecture",
+      "title": "Acyclic modules",
+      "rule": "Modules of a crate do not depend on each other in a cycle.",
+      "fix": "Extract the shared items into a module both sides use.",
+      "mode": "observe",
+      "points": [
+        "ci"
+      ],
+      "control": "program acyclic-modules"
+    },
+    {
+      "code": "rust.workspace.path-dependencies-are-members",
+      "family": "workspace",
+      "title": "Path dependencies are members",
+      "rule": "Every local path dependency is a workspace member.",
+      "fix": "Add the package to the workspace or depend on a released version.",
+      "mode": "observe",
+      "points": [
+        "ci"
+      ],
+      "control": "manifest path-dependencies"
+    }
+  ],
+  "result": {
+    "schema": "truss-result/v1",
+    "point": "nightly",
+    "kind": "audit",
+    "scope": {
+      "whole": true
+    },
+    "producer": {
+      "tool": "overtruss-rust",
+      "version": "v0.1.0"
+    },
+    "outcomes": [
+      {
+        "truss_code": "rust.architecture.layered-imports",
+        "status": "violation",
+        "new_count": 1,
+        "sites": [
+          {
+            "label": "shop::domain",
+            "count": 1,
+            "files": [
+              "src/domain.rs"
+            ]
+          }
+        ]
+      },
+      {
+        "truss_code": "rust.architecture.acyclic-modules",
+        "status": "pass"
+      },
+      {
+        "truss_code": "rust.workspace.path-dependencies-are-members",
+        "status": "pass"
+      }
+    ]
+  },
+  "occurrences": [
+    {
+      "truss_code": "rust.architecture.layered-imports",
+      "path": "src/domain.rs",
+      "text": "src/domain.rs:4 shop::domain -> shop::shell (layer domain depends outward on layer shell)"
+    }
+  ],
+  "units": [
+    {
+      "id": "shop",
+      "group": "shop",
+      "depends_on": [
+        "shop::shell"
+      ],
+      "files": [
+        {
+          "path": "src/main.rs",
+          "lines": 12
+        }
+      ]
+    },
+    {
+      "id": "shop::shell",
+      "group": "shop",
+      "depends_on": [
+        "shop::domain"
+      ],
+      "files": [
+        {
+          "path": "src/shell.rs",
+          "lines": 40
+        }
+      ],
+      "coverage": 62
+    },
+    {
+      "id": "shop::domain",
+      "group": "shop",
+      "depends_on": [
+        "shop::shell"
+      ],
+      "files": [
+        {
+          "path": "src/domain.rs",
+          "lines": 85
+        }
+      ],
+      "coverage": 91
+    }
+  ]
+}

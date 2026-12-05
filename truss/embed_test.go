@@ -15,6 +15,7 @@ func TestEmbeddedFiles(t *testing.T) {
 	}{
 		{"registry", DefaultRegistry, "schema: "},
 		{"manual", Manual, "<!doctype html>"},
+		{"map page", MapPage, `id="overtruss-map"`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

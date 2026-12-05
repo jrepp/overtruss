@@ -1,0 +1,325 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jrepp.github.io/overtruss/schema/truss-result-v1.schema.json",
+  "title": "truss-result/v1",
+  "description": "The evidence handoff from one check or audit run. Every language's CLI produces this shape; the gate, the planner and the Truss Map consume it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "point",
+    "scope",
+    "producer",
+    "outcomes"
+  ],
+  "properties": {
+    "schema": {
+      "const": "truss-result/v1"
+    },
+    "registry_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "head_commit": {
+      "type": "string"
+    },
+    "tree_dirty": {
+      "type": "boolean"
+    },
+    "point": {
+      "enum": [
+        "editor",
+        "hook",
+        "pre-commit",
+        "ci",
+        "nightly",
+        "review"
+      ]
+    },
+    "kind": {
+      "enum": [
+        "enforce",
+        "audit"
+      ]
+    },
+    "scope": {
+      "$ref": "#/$defs/scope"
+    },
+    "producer": {
+      "$ref": "#/$defs/producer"
+    },
+    "outcomes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/outcome"
+      }
+    },
+    "excluded": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "truss_code",
+          "reason"
+        ],
+        "properties": {
+          "truss_code": {
+            "$ref": "#/$defs/code"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "metrics": {
+      "$ref": "#/$defs/metrics"
+    }
+  },
+  "$defs": {
+    "code": {
+      "description": "A truss code: language.family.rule-name.",
+      "type": "string",
+      "pattern": "^([a-z][a-z0-9]*)\\.([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+    },
+    "scope": {
+      "description": "What the run covered. `packages` and `dependents` hold unit patterns in the producing language's terms.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "whole": {
+          "type": "boolean"
+        },
+        "diff_base": {
+          "type": "string"
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dependents": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        }
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "truss_code",
+        "status"
+      ],
+      "properties": {
+        "truss_code": {
+          "$ref": "#/$defs/code"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "violation",
+            "not_run"
+          ]
+        },
+        "new_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "existing_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "recorded_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stale_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/site"
+          }
+        },
+        "detail": {
+          "type": "string"
+        },
+        "coverage_scope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "complete"
+          ],
+          "properties": {
+            "generated": {
+              "type": "boolean"
+            },
+            "targets": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "packages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "missing": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "outside_module": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "complete": {
+              "type": "boolean"
+            },
+            "detail": {
+              "type": "string"
+            }
+          }
+        },
+        "ratchet_baseline": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "entries": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "error": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "site": {
+      "description": "Violations of one truss clustered by location. In a map bundle the label is a unit id.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "count"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "started_at",
+        "total_ms",
+        "workers"
+      ],
+      "properties": {
+        "started_at": {
+          "type": "string"
+        },
+        "total_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "workers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "ms",
+              "trusses"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "minLength": 1
+              },
+              "ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "trusses": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "findings": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

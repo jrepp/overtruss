@@ -1,23 +1,28 @@
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#fbfcfe, #121417);
-  --fg: light-dark(#1a1d21, #e3e6ea);
-  --muted: light-dark(#5b6470, #9aa3ae);
-  --line: light-dark(#d8dde5, #2c3138);
-  --panel: light-dark(#f1f4f8, #1b1f24);
-  --accent: light-dark(#0b57d0, #8ab4f8);
-  --accent-soft: light-dark(#e8f0fe, #1d2b42);
-  --accent-fg: light-dark(#ffffff, #0a1524);
-  --del: light-dark(#ffe9e9, #4a1f22);
-  --delfg: light-dark(#8a1c1c, #ffb3b3);
-  --add: light-dark(#e3f6e8, #173a24);
-  --addfg: light-dark(#12602d, #a6e3b8);
-  --gutter: light-dark(#8892a0, #6f7782);
-  --ring: light-dark(#0b57d0, #8ab4f8);
+/* design:tokens */
+  --bg: light-dark(#f4f8fa, #121417);
+  --fg: light-dark(#152e3c, #e3e6ea);
+  --muted: light-dark(#4d6470, #9aa3ae);
+  --line: light-dark(#c3d1d8, #2c3138);
+  --panel: light-dark(#e3edf0, #1b1f24);
+  --accent: light-dark(#6e34b3, #9c61e9);
+  --accent-soft: light-dark(#ebe2f6, #2a2140);
+  --accent-fg: light-dark(#ffffff, #121417);
+  --del: light-dark(#fbe1e8, #47202a);
+  --delfg: light-dark(#8f1232, #ffb3c1);
+  --add: light-dark(#d9f2ef, #123a36);
+  --addfg: light-dark(#04615a, #8fe3da);
+  --gutter: light-dark(#7d919b, #6f7782);
+  --ring: light-dark(#6e34b3, #9c61e9);
+  --teal: light-dark(#059488, #07b0a2);
+  --amber: light-dark(#bf8105, #d28f09);
+  --crimson: light-dark(#c81e48, #ec3d5f);
+/* /design:tokens */
   --shadow-color: light-dark(rgba(16, 24, 40, .12), rgba(0, 0, 0, .55));
   --shadow-sm: 0 1px 2px var(--shadow-color);
   --shadow-md: 0 8px 24px var(--shadow-color);
-  --radius: 10px;
+  --radius: 2px;
 }
 
 :root[data-theme="light"] {
@@ -43,6 +48,29 @@ body {
   font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+/* Brand ------------------------------------------------------------------- */
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  color: var(--fg);
+  font-weight: 800;
+  font-size: 1.15rem;
+  letter-spacing: -.01em;
+  text-decoration: none;
+}
+
+.brand svg {
+  width: 3rem;
+  height: auto;
+}
+
+h1, h2, h3 {
+  font-weight: 800;
+  letter-spacing: -.015em;
 }
 
 ::selection {
@@ -77,7 +105,10 @@ pre {
 }
 
 pre.report {
-  padding: .5rem .75rem;
+  background: var(--fg);
+  color: var(--bg);
+  border: 0;
+  padding: .7rem .9rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

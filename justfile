@@ -108,9 +108,38 @@ rust-test:
 vendored-consumer:
     bash test-support/vendored-consumer.sh
 
+# Redraw the marks and rewrite the design tokens into the pages that use them.
+design:
+    node design/marks/generate.mjs
+    python3 scripts/design.py
+
+# Fail on a stale generated region or a colour that is not in design/tokens.json.
+design-check:
+    python3 -B -m unittest discover -s test-support -p test_design.py
+    python3 scripts/design.py --check
+
+# Refresh the landing page's figures from both CLIs run on this repository.
+site-snapshot:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+    go run ./cmd/overtruss map --out "$work/map.html" --data "$work/go.json" >/dev/null || [[ $? -eq 1 ]]
+    rust=$(cargo run --quiet --locked -p overtruss-rust -- list | grep -c '^rust\.')
+    python3 scripts/site_snapshot.py "$work/go.json" "$rust" > site/src/data/map-snapshot.json
+
 site-test:
     npm --prefix site ci --no-audit --no-fund
     npm --prefix site test
 
+# Hold each CLI's overtruss/map/v1 bundle to the contract the shared pages read.
+# An audit that could not run every check exits 1 and still writes its bundle.
+contract-test: site-test
+    #!/usr/bin/env bash
+    set -euo pipefail
+    work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+    go run ./cmd/overtruss map --out "$work/map.html" --data "$work/go.json" >/dev/null || [[ $? -eq 1 ]]
+    cargo run --quiet --locked -p overtruss-rust -- map --data "$work/rust.json" >/dev/null || [[ $? -eq 1 ]]
+    node site/test/contract.mjs "$work/go.json" "$work/rust.json"
+
 [parallel]
-ci: go-unit truss-acceptance self-check rust-test site-test journeys vendored-consumer
+ci: go-unit truss-acceptance self-check rust-test contract-test journeys vendored-consumer design-check

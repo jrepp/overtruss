@@ -1,0 +1,24 @@
+---
+import { nodes, edges, columns, GRAPH, num, snap } from "../lib/map";
+const users = snap.units.filter((u) => u.depends_on.length).sort((a, b) => b.depends_on.length - a.depends_on.length);
+---
+<svg class="graph" viewBox={`0 0 ${GRAPH.w} ${GRAPH.h}`} role="img" aria-label={`Import graph of ${snap.units.length} packages`}>
+  {columns.map((c) => <text x={c.x - 6} y="10" class="col">{c.name}</text>)}
+  <g fill="none" stroke="var(--ink)" stroke-width="1.4" opacity=".3">{edges.map((e) => <path d={e.d}><title>{e.label}</title></path>)}</g>
+  {nodes.map((n) => (
+    <g>
+      <circle cx={n.x} cy={n.y} r={n.r} fill="var(--ink)" stroke="var(--paper)" stroke-width="2"><title>{`${n.id}: ${num(n.lines)} lines, imports ${n.depends_on.length}`}</title></circle>
+      <text x={n.x + n.r + 5} y={n.y - 7} class="name">{n.name}</text>
+    </g>
+  ))}
+</svg>
+<ul class="adj">{users.map((u) => <li><b>{u.id}</b> imports {u.depends_on.map((d) => d.split("/").pop()).join(", ")}</li>)}</ul>
+<style>
+  .graph { display:block; width:100%; height:auto; overflow:visible; }
+  text { font:12px "DM Sans",sans-serif; fill:var(--ink); }
+  .name { paint-order:stroke; stroke:var(--paper); stroke-width:4px; stroke-linejoin:round; }
+  .col { font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:.08em; }
+  .adj { display:none; list-style:none; margin:0; padding:0; font-size:.9rem; }
+  .adj li { padding:.4rem 0; border-top:1px solid color-mix(in srgb, var(--ink) 25%, transparent); }
+  @media(max-width:46rem) { .graph { display:none; } .adj { display:block; } }
+</style>

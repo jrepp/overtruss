@@ -1,24 +1,47 @@
-{{define "title"}}Code truss manual{{end}}
+{{define "title"}}OverTruss manual{{end}}
 {{define "styles"}}{{template "manual.css"}}{{end}}
 {{define "prose"}}{{range $index, $part := parts .}}{{if odd $index}}<code>{{$part}}</code>{{else}}{{$part}}{{end}}{{end}}{{end}}
 {{define "file"}}<figure class="file"><figcaption>{{.Name}}</figcaption><pre><code>{{range .Lines}}<span{{if .Class}} class="{{.Class}}"{{end}}><i>{{.Gutter}}</i>{{.Text}}
 </span>{{end}}</code></pre></figure>{{end}}
 {{define "content"}}
 <div class="page">
-<nav aria-label="Trusses">
+<nav aria-label="Manual">
+<!-- design:brand -->
+<a class="brand" href="https://github.com/jrepp/overtruss"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 256" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round"><path d="M141.0 220.0L141.0 104.0" stroke-width="11"/><path d="M256.0 220.0L256.0 44.0" stroke-width="11"/><path d="M371.0 220.0L371.0 104.0" stroke-width="11"/><path d="M256.0 44.0L141.0 220.0" stroke-width="11"/><path d="M256.0 44.0L371.0 220.0" stroke-width="11"/><path d="M26.0 220.0L486.0 220.0" stroke-width="22"/><path d="M26.0 220.0L141.0 104.0" stroke-width="22"/><path d="M141.0 104.0L256.0 44.0" stroke-width="22"/><path d="M256.0 44.0L371.0 104.0" stroke-width="22"/><path d="M371.0 104.0L486.0 220.0" stroke-width="22"/></g><path d="M271.0 205.0L343.3 205.0L271.0 94.4Z" fill="var(--accent)" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round"/><path d="M356.0 169.6L356.0 113.1L300.0 83.9Z" fill="var(--amber)" stroke="var(--amber)" stroke-width="3" stroke-linejoin="round"/><path d="M386.0 205.0L450.0 205.0L386.0 140.4Z" fill="var(--teal)" stroke="var(--teal)" stroke-width="3" stroke-linejoin="round"/></svg><span>OverTruss</span></a>
+<!-- /design:brand -->
+<a class="start" href="#integrate">Add OverTruss to your codebase</a>
 {{range $family, $entries := .Families}}<h2>{{$family}}</h2>
 {{range $entries}}<a href="#{{.Truss.ID}}">{{ruleName .Truss.ID}}</a>
 {{end}}{{end}}</nav>
 <main>
-<h1>Code truss manual</h1>
-<p class="lead">Browse {{.Count}} Go rules by family. Run <code>overtruss findings TRUSS_CODE</code> to see a rule’s findings in your module.</p>
+<h1>OverTruss manual</h1>
+<section id="integrate" class="integrate">
+<h2>Add OverTruss to your codebase</h2>
+<ol>
+<li><h3>Try it</h3>
+<p>From the directory that holds your <code>go.mod</code>, write a map of your module. Nothing is added to your dependencies.</p>
+<pre class="report">go run github.com/jrepp/overtruss/cmd/overtruss@latest map</pre>
+<p>Open <code>.overtruss/map.html</code>.</p></li>
+<li><h3>Pin it and write your registry</h3>
+<p>Record the tool version in <code>go.mod</code>, generate <code>truss/registry.yml</code> with the default checks, and see what they find.</p>
+<pre class="report">go get -tool github.com/jrepp/overtruss/cmd/overtruss@latest
+go tool overtruss init
+go tool overtruss audit</pre></li>
+<li><h3>Choose what to enforce</h3>
+<p>Edit <code>truss/registry.yml</code>: set thresholds and pick the checks that block. To accept today’s findings for a rule and only allow the count to shrink, record a baseline.</p>
+<pre class="report">go tool overtruss baseline TRUSS_CODE</pre></li>
+<li><h3>Gate it in CI</h3>
+<p>Commit <code>go.mod</code>, <code>go.sum</code> and the registry, then run the check on every change.</p>
+<pre class="report">go tool overtruss check --strict --point ci .</pre></li>
+</ol>
+<p>To read one rule’s findings in your module, run <code>overtruss findings TRUSS_CODE</code>.</p>
+</section>
+<h2 class="rules">{{.Count}} Go rules</h2>
 <p>Each example uses the OverTruss repository’s policy. The default configuration shows the settings that <code>overtruss init</code> writes for that rule in a new project’s <code>truss/registry.yml</code>.</p>
 {{range $family, $entries := .Families}}<h2 class="family">{{$family}}</h2>
 {{range $entries}}<section id="{{.Truss.ID}}">
-<h3 class="check-heading">
-  <a href="#{{.Truss.ID}}">{{.Truss.Title}}<code>{{.Truss.ID}}</code></a>
-  <span class="mode {{.Truss.Mode}}">{{.Truss.Mode}}</span>
-</h3>
+<h3 class="check-heading"><a href="#{{.Truss.ID}}">{{.Truss.Title}}</a></h3>
+<p class="id"><code>{{.Truss.ID}}</code> <span class="mode {{.Truss.Mode}}">{{.Truss.Mode}}</span></p>
 <p>{{template "prose" .Truss.Rule}}</p>
 <dl><dt>How to fix</dt><dd>{{template "prose" .Truss.Fix}}</dd><dt>Example policy</dt><dd>{{template "prose" (decision .Truss)}}</dd></dl>
 <h4>Default configuration</h4>

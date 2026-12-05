@@ -56,7 +56,7 @@ The guide is also available as [llms.txt](truss/llms.txt). For custom checks, `g
 
 ## Rust workspaces
 
-From a Cargo workspace, install the experimental Rust checker, list its three dependency checks and run one.
+From a Cargo workspace, install the experimental Rust checker, list its checks and run one.
 
 ```sh
 cargo install --git https://github.com/jrepp/overtruss --locked overtruss-rust
@@ -64,8 +64,10 @@ overtruss-rust list
 overtruss-rust check rust.workspace.path-dependencies-are-members
 ```
 
-See the [Rust guide](rust/README.md) for the other checks and their exit codes.
+Three checks read Cargo dependency declarations. The architecture and reachability checks load the whole program, so they need `rustup component add rust-src`; layers are declared in the root `Cargo.toml`. `overtruss-rust audit` runs every check and prints an inventory, and `overtruss-rust map` writes the `overtruss/map/v1` data bundle.
+
+See the [Rust guide](rust/README.md) for the checks, the layer declaration and exit codes.
 
 ## Contributing
 
-In an OverTruss checkout, run `just ci` for the full suite or `just regression TRUSS_CODE` to replay one rule's acceptance cases. The CI lanes use Go 1.27.4, golangci-lint 2.14.0, stable Rust with rustfmt, and Node 26. [Contributor instructions](AGENTS.md) · [Recording a regression](docs/dev/trusses.md#recording-a-regression) · [Engineering documents](docs-cms/README.md) · [MIT license](LICENSE)
+In an OverTruss checkout, run `just ci` for the full suite or `just regression TRUSS_CODE` to replay one rule's acceptance cases. The CI lanes use Go 1.27.4, golangci-lint 2.14.0, stable Rust with rustfmt and rust-src, and Node 26. [Contributor instructions](AGENTS.md) · [Recording a regression](docs/dev/trusses.md#recording-a-regression) · [Engineering documents](docs-cms/README.md) · [MIT license](LICENSE)
