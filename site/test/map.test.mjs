@@ -69,6 +69,35 @@ function pageWords(bundle) {
 }
 
 for (const language of ["go", "rust"]) {
+  test(`${language} diagnostics and large graphs stay readable using the shared contract`, async () => {
+    const bundle = await sample(language);
+    const diagnostic = "Coverage could not be measured\n" + "successful output\n".repeat(30) + "failure details <unsafe>";
+    const outcome = bundle.result.outcomes.pop();
+    bundle.result.excluded = [...(bundle.result.excluded ?? []), { truss_code: outcome.truss_code, reason: diagnostic }];
+    bundle.coverage_note = diagnostic;
+    for (let i = 0; i < 17; i++) {
+      bundle.units.push({ id: `extra${i}`, group: "extra", depends_on: [], files: [] });
+    }
+    const document = render(bundle);
+    const section = document.querySelector("#measurement-gaps");
+    const details = [...section.querySelectorAll("details")].find((entry) => entry.querySelector("pre")?.textContent === diagnostic);
+    assert.ok(details);
+    const coverageGap = details.closest(".measurement-coverage-gap");
+    assert.ok(coverageGap);
+    assert.equal(coverageGap.querySelector("strong").textContent, "Coverage unavailable");
+    assert.equal(details.open, false);
+    assert.equal(details.querySelector("summary").textContent, "Coverage could not be measured");
+    assert.ok(section.querySelector(`a[href="#${outcome.truss_code}"]`));
+    assert.equal(document.querySelectorAll("unsafe").length, 0);
+    assert.equal(document.querySelector("#graph-zoom").value, "group");
+    const lens = document.querySelector("#heat-lens");
+    lens.value = "coverage";
+    lens.dispatchEvent(new document.defaultView.Event("change"));
+    assert.equal(document.querySelector("#heat-coverage-note details").open, false);
+    assert.equal(document.querySelector("#heat-coverage-note pre").textContent, diagnostic);
+    assert.equal(section.querySelectorAll(".measurement-coverage-gap").length, 1);
+  });
+
   test(`the ${language} sample renders its units, statuses and vocabulary`, async () => {
     const bundle = await sample(language);
     const { vocabulary: vocab } = bundle;
