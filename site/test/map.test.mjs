@@ -69,6 +69,39 @@ function pageWords(bundle) {
 }
 
 for (const language of ["go", "rust"]) {
+  test(`${language} dependency layers handle cycles, drill down and show direct connections`, async () => {
+    const bundle = await sample(language);
+    bundle.units = [
+      { id: "app/a", group: "app", depends_on: ["app/b", "base/c"], files: [] },
+      { id: "app/b", group: "app", depends_on: ["app/a"], files: [] },
+      { id: "base/c", group: "base", depends_on: [], files: [] },
+    ];
+    for (const outcome of bundle.result.outcomes) delete outcome.sites;
+    const document = render(bundle);
+    const rows = () => [...document.querySelectorAll("#layer-rows .layer-row")];
+    assert.deepEqual(rows().map((row) => row.querySelector("button").textContent), ["app", "base"]);
+    rows()[0].querySelector("button").click();
+    assert.match(text(document.querySelector("#layer-detail")), /base/);
+    document.querySelector("#layer-detail button").click();
+    assert.equal(rows().length, 1);
+    assert.deepEqual([...rows()[0].querySelectorAll("button")].map((button) => button.textContent), ["app/a ↔", "app/b ↔"]);
+    rows()[0].querySelector("button").click();
+    const detail = document.querySelector("#layer-detail");
+    assert.equal(detail.hidden, false);
+    assert.match(text(detail), /app\/b/);
+    assert.match(text(detail), /base\/c/);
+    [...detail.querySelectorAll("button")].find((button) => button.textContent === "base/c").click();
+    assert.equal(document.querySelector("#layer-detail h3").textContent, "base/c");
+    assert.match(text(document.querySelector("#layer-detail")), /app\/a/);
+    document.querySelector("#layer-back").click();
+    assert.equal(rows().length, 2);
+    const filter = document.querySelector("#layer-filter");
+    filter.value = "base";
+    filter.dispatchEvent(new document.defaultView.Event("input"));
+    assert.equal(rows().length, 1);
+    assert.equal(rows()[0].querySelector("button").textContent, "base");
+  });
+
   test(`${language} diagnostics and large graphs stay readable using the shared contract`, async () => {
     const bundle = await sample(language);
     const diagnostic = "Coverage could not be measured\n" + "successful output\n".repeat(30) + "failure details <unsafe>";
@@ -156,6 +189,23 @@ test("a catalog entry with no outcome is not measured, or review required in rev
   assert.doesNotMatch(text(row(rendered, observed.truss_code)), /needs a nightly toolchain/);
   assert.equal(text(rendered.querySelector("#stats")), "1 with findings0 clean2 review or unmeasured");
   assert.equal(row(rendered, observed.truss_code).querySelector(".result").textContent, "Not measured");
+});
+
+test("deep dependency chains are grouped into bounded, expandable layers", async () => {
+  const bundle = await sample("go");
+  bundle.units = Array.from({ length: 1200 }, (_, i) => ({
+    id: `pkg${i}`, group: "all", depends_on: i ? [`pkg${i - 1}`] : [], files: [],
+  }));
+  for (const outcome of bundle.result.outcomes) delete outcome.sites;
+  const document = render(bundle);
+  document.querySelector("#layer-rows button").click();
+  document.querySelector("#layer-detail button").click();
+  const rows = document.querySelectorAll("#layer-rows .layer-row");
+  assert.ok(rows.length <= 12);
+  assert.match(rows[0].querySelector("h3").textContent, /Layers 1200–1101/);
+  assert.equal(rows[0].querySelectorAll("button").length, 21);
+  rows[0].querySelector("button:last-child").click();
+  assert.equal(document.querySelector("#layer-rows .layer-row").querySelectorAll("button").length, 41);
 });
 
 test("measurement gaps group reasons, link each code and carry the producer's hint", async () => {

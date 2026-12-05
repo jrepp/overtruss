@@ -501,6 +501,36 @@ td, th, figcaption, .sides > div {
   margin: .35rem 0;
 }
 
+/* Dependency layers use ordinary buttons so they remain usable on a phone. */
+.layer-controls, .layer-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  align-items: center;
+}
+
+.layer-row {
+  border-top: 2px solid var(--line);
+  padding: .6rem 0;
+}
+
+.layer-row h3 {
+  margin: 0 0 .4rem;
+  font-size: 1rem;
+}
+
+.layer-list button {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.layer-detail {
+  border-left: 3px solid var(--accent);
+  padding-left: 1rem;
+  margin: 1rem 0;
+  overflow-wrap: anywhere;
+}
+
 .module-overview {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -951,6 +981,9 @@ nav {
 <div class="graph-controls"><label>Zoom level<select id="graph-zoom" aria-label="Dependency graph zoom level"></select></label><label>Labels<select id="graph-labels" aria-label="Dependency graph label visibility"><option value="auto">Auto</option><option value="always">Always</option><option value="none">None</option></select></label></div>
 <svg id="import-network" viewBox="-190 -132 380 264" aria-label="Dependencies. Select a node to see its edges."></svg></figure>
 <figure id="families" class="family-chart"><figcaption>Rule families · clean share of measured checks</figcaption><svg id="family-radar" viewBox="-155 -155 310 310" aria-label="Clean checks by family"></svg><p class="meta">Outer ring = 100% clean.</p></figure></section>
+<section id="dependency-layers"><h2>Dependency layers</h2>
+<p id="layer-explanation"></p><div class="layer-controls"><button id="layer-back" hidden></button><label>Filter <input id="layer-filter" type="search"></label></div>
+<p id="layer-scope" class="meta" aria-live="polite"></p><div id="layer-detail" class="layer-detail" hidden aria-live="polite"></div><div id="layer-rows"></div></section>
 <details class="family-table"><summary>Results by family</summary><table><thead><tr><th>Family</th><th>Clean</th><th>With findings</th><th>Review or unmeasured</th></tr></thead><tbody id="familyRows"></tbody></table></details>
 <section id="heatmap"><h2>Heatmap</h2>
 <p id="coverage-source" hidden></p>
@@ -1121,7 +1154,7 @@ $('#stats').append(
   h('span', {}, h('strong', {text: totals[0]}), ' clean'),
   h('span', {}, h('strong', {text: totals[2]}), ' review or unmeasured'));
 $('#sections').append(
-  ...[['#overview', 'Overview'], ['#families', 'Families'], ['#heatmap', 'Heatmap'],
+  ...[['#overview', 'Overview'], ['#families', 'Families'], ['#dependency-layers', 'Dependency layers'], ['#heatmap', 'Heatmap'],
     ['#trusses', 'Trusses (' + states.length + ')'], ['#units', capital(unitPlural) + ' (' + units.length + ')'],
     ['#profile', 'Audit profile']].map(([href, label]) => h('a', {href, text: label})));
 $('#units-title').textContent = capital(unitPlural) + ' and ' + edge.plural;
@@ -1551,6 +1584,170 @@ function drawHeatmap() {
 }
 
 // ---- Dependency graph ---------------------------------------------------
+
+// Collapse cycles before assigning layers. Iterative walks avoid exhausting the
+// JavaScript call stack on a long chain of thousands of units.
+function dependencyLayers(nodes) {
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const edges = new Map(nodes.map(node => [node.id, node.imports.filter(id => byId.has(id))]));
+  const reverse = new Map(nodes.map(node => [node.id, []]));
+  for (const [id, targets] of edges) for (const target of targets) reverse.get(target).push(id);
+  const seen = new Set(), order = [];
+  for (const node of nodes) {
+    if (seen.has(node.id)) continue;
+    seen.add(node.id);
+    const stack = [[node.id, 0]];
+    while (stack.length) {
+      const top = stack[stack.length - 1], targets = edges.get(top[0]);
+      if (top[1] < targets.length) {
+        const target = targets[top[1]++];
+        if (!seen.has(target)) { seen.add(target); stack.push([target, 0]); }
+      } else { order.push(top[0]); stack.pop(); }
+    }
+  }
+  const component = new Map(), components = [];
+  for (const id of order.reverse()) {
+    if (component.has(id)) continue;
+    const index = components.length, members = [], stack = [id];
+    component.set(id, index);
+    while (stack.length) {
+      const current = stack.pop();
+      members.push(current);
+      for (const source of reverse.get(current)) if (!component.has(source)) { component.set(source, index); stack.push(source); }
+    }
+    components.push(members);
+  }
+  const dependencies = components.map(() => new Set()), dependents = components.map(() => new Set());
+  for (const [id, targets] of edges) for (const target of targets) {
+    const from = component.get(id), to = component.get(target);
+    if (from !== to) { dependencies[from].add(to); dependents[to].add(from); }
+  }
+  const remaining = dependencies.map(set => set.size), rank = components.map(() => 0);
+  const ready = remaining.flatMap((count, index) => count === 0 ? [index] : []);
+  for (let cursor = 0; cursor < ready.length; cursor++) {
+    const current = ready[cursor];
+    for (const parent of dependents[current]) {
+      rank[parent] = Math.max(rank[parent], rank[current] + 1);
+      if (--remaining[parent] === 0) ready.push(parent);
+    }
+  }
+  const layers = new Map();
+  components.forEach((members, index) => {
+    if (!layers.has(rank[index])) layers.set(rank[index], []);
+    for (const id of members) layers.get(rank[index]).push({id, cycle: members.length > 1 || edges.get(id).includes(id)});
+  });
+  return [...layers].sort((a, b) => b[0] - a[0]).map(([level, members]) => ({level, members: members.sort((a, b) => a.id.localeCompare(b.id))}));
+}
+
+let layerGroup = '', layerSelected = '', layerGroupSelected = '', layerLimit = new Map();
+const layerBatch = 20;
+$('#layer-explanation').textContent = 'Higher layers depend on lower layers. ↔ marks a cycle whose members share a layer. Layers describe the observed graph, not an architecture policy. Select a '
+  + groupSingular + ' to see its connections and inspect its ' + unitPlural + ', then select a ' + unitSingular + ' to see its direct connections.';
+$('#layer-filter').placeholder = 'Filter by name';
+
+function drawLayerDetail() {
+  const detail = $('#layer-detail');
+  detail.replaceChildren();
+  if (!layerGroup && layerGroupSelected) {
+    const group = groups.find(entry => entry.id === layerGroupSelected);
+    if (!group) { detail.hidden = true; return; }
+    detail.hidden = false;
+    const incoming = groups.filter(entry => entry.imports.includes(group.id)).map(entry => entry.id);
+    const open = h('button', {type: 'button', text: 'View ' + unitPlural + ' in ' + group.id});
+    open.addEventListener('click', () => { layerGroup = group.id; layerSelected = ''; $('#layer-filter').value = ''; layerLimit.clear(); drawLayers(); });
+    detail.append(h('h3', {text: group.id}), open);
+    for (const [label, ids] of [[edge.outgoing, group.imports], [edge.incoming, incoming]]) {
+      const list = h('div', {class: 'layer-list'});
+      for (const id of ids) {
+        const button = h('button', {type: 'button', text: id});
+        button.addEventListener('click', () => { layerGroupSelected = id; drawLayers(); });
+        list.append(button);
+      }
+      detail.append(h('p', {}, h('strong', {text: label + ' (' + ids.length + ')'})), ids.length ? list : h('p', {text: 'None'}));
+    }
+    return;
+  }
+  const unit = unitById.get(layerSelected);
+  detail.hidden = !unit;
+  if (!unit) return;
+  detail.append(h('h3', {text: unit.id}));
+  for (const [label, ids] of [[edge.outgoing, unit.imports], [edge.incoming, importers.get(unit.id) || []]]) {
+    const list = h('div', {class: 'layer-list'});
+    let shown = 0;
+    function showMore() {
+      list.querySelector('.layer-more')?.remove();
+      for (const id of ids.slice(shown, shown + layerBatch)) {
+        const button = h('button', {type: 'button', text: id});
+        button.addEventListener('click', () => { layerGroup = unitById.get(id).group; layerSelected = id; $('#layer-filter').value = ''; layerLimit.clear(); drawLayers(); });
+        list.append(button);
+      }
+      shown = Math.min(shown + layerBatch, ids.length);
+      if (shown < ids.length) {
+        const more = h('button', {type: 'button', class: 'layer-more', text: 'Show more (' + (ids.length - shown) + ')'});
+        more.addEventListener('click', showMore);
+        list.append(more);
+      }
+    }
+    showMore();
+    detail.append(h('p', {}, h('strong', {text: label + ' (' + ids.length + ')'})), ids.length ? list : h('p', {text: 'None'}));
+  }
+  detail.append(h('p', {}, h('a', {href: '#unit-' + encodeURIComponent(unit.id), text: 'Open ' + unitSingular + ' details'})));
+}
+
+function drawLayers() {
+  const inGroup = layerGroup !== '';
+  const nodes = inGroup ? units.filter(unit => unit.group === layerGroup).map(unit => ({id: unit.id, imports: unit.imports}))
+    : groups.map(group => ({id: group.id, imports: group.imports}));
+  const filter = $('#layer-filter').value.trim().toLocaleLowerCase();
+  const exactLayers = dependencyLayers(nodes);
+  // A deep chain can have thousands of ranks. Bucket adjacent ranks to keep
+  // the overview navigable while retaining the exact range in each heading.
+  const span = Math.max(1, Math.ceil((exactLayers[0]?.level + 1 || 0) / 12));
+  const buckets = new Map();
+  for (const layer of exactLayers) {
+    const bucket = Math.floor(layer.level / span);
+    if (!buckets.has(bucket)) buckets.set(bucket, {level: bucket, high: layer.level, low: layer.level, members: []});
+    const entry = buckets.get(bucket);
+    entry.low = layer.level;
+    for (const member of layer.members) entry.members.push(member);
+  }
+  const layers = [...buckets.values()];
+  const rows = $('#layer-rows');
+  rows.replaceChildren();
+  const back = $('#layer-back');
+  back.hidden = !inGroup;
+  back.textContent = 'All ' + vocab.group.plural;
+  $('#layer-scope').textContent = inGroup ? capital(groupSingular) + ': ' + layerGroup + ' · layers use connections within this ' + groupSingular + '.'
+    : capital(vocab.group.plural) + ' · connections are aggregated from ' + unitPlural + '.';
+  drawLayerDetail();
+  let matches = 0;
+  for (const layer of layers) {
+    const members = layer.members.filter(member => member.id.toLocaleLowerCase().includes(filter));
+    if (!members.length) continue;
+    matches += members.length;
+    const list = h('div', {class: 'layer-list'}), limit = layerLimit.get(layer.level) || layerBatch;
+    for (const member of members.slice(0, limit)) {
+      const button = h('button', {type: 'button', text: member.id + (member.cycle ? ' ↔' : ''), 'aria-label': member.id + (member.cycle ? ' (part of a cycle)' : '')});
+      button.addEventListener('click', () => {
+        if (inGroup) layerSelected = member.id;
+        else layerGroupSelected = member.id;
+        drawLayers();
+      });
+      list.append(button);
+    }
+    if (members.length > limit) {
+      const more = h('button', {type: 'button', text: 'Show more (' + (members.length - limit) + ')'});
+      more.addEventListener('click', () => { layerLimit.set(layer.level, limit + layerBatch); drawLayers(); });
+      list.append(more);
+    }
+    const title = layer.high === layer.low ? 'Layer ' + (layer.high + 1) : 'Layers ' + (layer.high + 1) + '–' + (layer.low + 1);
+    rows.append(h('section', {class: 'layer-row'}, h('h3', {text: title + ' · ' + members.length + (members.length === 1 ? ' item' : ' items')}), list));
+  }
+  if (!matches) rows.append(h('p', {text: nodes.length ? 'No names match the filter.' : 'No dependencies to display.'}));
+}
+$('#layer-back').addEventListener('click', () => { layerGroup = ''; layerSelected = ''; layerGroupSelected = ''; layerLimit.clear(); $('#layer-filter').value = ''; drawLayers(); });
+$('#layer-filter').addEventListener('input', () => { layerLimit.clear(); drawLayers(); });
+drawLayers();
 
 function graphNodes() {
   if ($('#graph-zoom').value === 'group') return groups.map(group => ({id: group.id, label: group.id, imports: group.imports}));

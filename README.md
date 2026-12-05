@@ -15,7 +15,7 @@ Run this from the directory containing your project's `go.mod`.
 go run github.com/jrepp/overtruss/cmd/overtruss@latest map
 ```
 
-Open `.overtruss/map.html` to explore the Truss Map. Select a package to follow its imports and importers, a family on the radar to inspect its checks, or a heatmap tile to open a file and its sibling dependencies. Go downloads the tool on the first run. The command leaves your module's dependencies alone. If your project has no OverTruss registry, it uses the built-in catalog of 67 Go rules.
+Open `.overtruss/map.html` to explore the Truss Map. Use dependency layers to drill from directories into packages and their imports and importers, select a family on the radar to inspect its checks, or select a heatmap tile to open a file and its sibling dependencies. Go downloads the tool on the first run. The command leaves your module's dependencies alone. If your project has no OverTruss registry, it uses the built-in catalog of 67 Go rules.
 
 Use Go 1.27.4 or newer. Lint checks also need `golangci-lint` 2.14.0 on your `PATH`. The report identifies checks that need more configuration or evidence. To include test coverage, pass `map --coverage cover.out` with a profile from your module.
 
