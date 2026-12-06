@@ -320,9 +320,9 @@ test("the status filter and the family table work from the derived statuses", as
   assert.equal(text(document.querySelector("#matches")), "1 of 5 trusses");
   const family = [...document.querySelectorAll("#familyRows tr")].map((tr) => [...tr.cells].map((cell) => cell.textContent));
   assert.deepEqual(family, [
-    ["architecture", "1", "1", "1"],
-    ["review", "0", "0", "1"],
-    ["types", "0", "0", "1"],
+    ["architecture", "1", "1", "1", "Show"],
+    ["review", "0", "0", "1", ""],
+    ["types", "0", "0", "1", ""],
   ]);
 });
 
@@ -358,4 +358,102 @@ test("the Go render holds no Rust terms and the Rust render no Go terms from the
   assert.match(rust, /Modules and uses/);
   assert.doesNotMatch(go, /module|crate|\buses\b/i);
   assert.doesNotMatch(rust, /package|\bGo\b|import/i, rust.match(/.{30}(package|\bGo\b|import).{30}/i)?.[0]);
+});
+
+// overlay builds a kept run's profile over the Go sample's families.
+const overlay = (label, families, lines = 260) => ({
+  label,
+  profile: {
+    schema: "overtruss/map-profile/v1", language: "go", project: "example.test/shop", registry: "truss/registry.yml",
+    lines, families: families.map(([family, measured, clean, findings]) => ({ family, trusses: measured, measured, clean, findings })),
+    trusses: [{ code: "go.architecture.layered-imports", family: "architecture", mode: "block", status: "violation", total: 3 }],
+  },
+});
+
+test("other runs are drawn over this one, with one chosen as the baseline", async () => {
+  const bundle = await sample("go");
+  bundle.run = { committed: "2026-12-02T10:00:00Z" };
+  bundle.overlays = [
+    overlay("previous: shop 1111111", [["architecture", 2, 0, 4], ["types", 1, 1, 0], ["review", 1, 0, 2]]),
+    overlay("other repo", [["architecture", 3, 3, 0], ["types", 1, 0, 5]], 1000),
+  ];
+  const document = render(bundle);
+  assert.match(text(document.querySelector("#run-meta")), /Committed 2026-12-02/);
+  const polygons = () => [...document.querySelectorAll("#family-radar polygon")].map((p) => [p.getAttribute("class"), p.dataset.run]);
+  assert.deepEqual(polygons(), [
+    ["overlay", "other repo"],
+    ["overlay baseline", "previous: shop 1111111"],
+    ["current", "This run"],
+  ]);
+  const compare = () => [...document.querySelectorAll("#family-compare tbody tr")].map((tr) => [...tr.cells].map((cell) => cell.textContent));
+  assert.equal(document.querySelector("#family-compare").hidden, false);
+  assert.deepEqual(compare(), [
+    ["architecture", "1 of 2 clean", "0 of 2 clean", "1 more clean"],
+    ["review", "—", "0 of 1 clean", "—"],
+    ["types", "—", "1 of 1 clean", "—"],
+  ]);
+  assert.equal(text(document.querySelector("#baseline-comparison")), "Against previous: shop 1111111: 1 comparable checks · 1 changed counts");
+  assert.equal(text(document.querySelector("#baseline-changes")), "go.architecture.layered-imports · -2");
+
+  const metric = document.querySelector("#family-metric");
+  metric.value = "density";
+  metric.dispatchEvent(new document.defaultView.Event("change"));
+  assert.match(text(document.querySelector("#family-caption")), /findings per 1,000 lines/);
+  assert.deepEqual(compare()[0], ["architecture", "3.8 per 1,000 lines", "15.4 per 1,000 lines", "11.5 fewer per 1,000 lines"]);
+
+  const other = document.querySelector('#run-legend input[value="2"]');
+  other.checked = true;
+  other.dispatchEvent(new document.defaultView.Event("change"));
+  assert.deepEqual(polygons()[1], ["overlay baseline", "other repo"]);
+  assert.deepEqual(compare()[0], ["architecture", "3.8 per 1,000 lines", "0.0 per 1,000 lines", "3.8 more per 1,000 lines"]);
+});
+
+test("a run without overlays hides the comparison", async () => {
+  const document = render(await sample("rust"));
+  assert.equal(document.querySelector("#run-legend").hidden, true);
+  assert.equal(document.querySelector("#family-compare").hidden, true);
+  assert.equal(document.querySelector("#baseline-comparison").hidden, true);
+});
+
+test("a run limited to one family says so", async () => {
+  const bundle = await sample("go");
+  bundle.catalog = bundle.catalog.filter((truss) => truss.family === "architecture");
+  const kept = new Set(bundle.catalog.map((truss) => truss.code));
+  bundle.result.outcomes = bundle.result.outcomes.filter((outcome) => kept.has(outcome.truss_code));
+  delete bundle.previews;
+  bundle.run = { family: "architecture" };
+  assert.match(text(render(bundle).querySelector("#run-meta")), /Family architecture only/);
+});
+
+test("the heatmap counts only the findings shown, and a truss opens it that way", async () => {
+  const bundle = await sample("go");
+  bundle.units[0].files.push({ path: "cmd/shop/extra.go", lines: 10 });
+  bundle.occurrences.push({ truss_code: "go.architecture.declared-import-edges", path: "cmd/shop/extra.go", text: "x" });
+  const clean = render(bundle);
+  clean.querySelector("#heat-zoom").value = "file";
+  clean.querySelector("#heat-zoom").dispatchEvent(new clean.defaultView.Event("change"));
+  assert.ok(![...clean.querySelectorAll("#file-tiles a title")].some((title) => title.textContent.startsWith("cmd/shop/extra.go") && !title.textContent.includes(" 0 reported")),
+    "a clean truss's occurrences are never counted");
+  const edges = bundle.result.outcomes.find((outcome) => outcome.truss_code === "go.architecture.declared-import-edges");
+  Object.assign(edges, { status: "violation", new_count: 1 });
+  const document = render(bundle);
+  const zoom = document.querySelector("#heat-zoom");
+  zoom.value = "file";
+  zoom.dispatchEvent(new document.defaultView.Event("change"));
+  const counted = () => [...document.querySelectorAll("#file-tiles a title")].map((title) => title.textContent)
+    .filter((tile) => !tile.includes(" 0 reported")).map((tile) => tile.split(" · ")[0]);
+  assert.deepEqual(counted(), ["cmd/shop/extra.go", "internal/domain/order.go"]);
+  const options = [...document.querySelectorAll("#heat-findings option")].map((option) => option.value);
+  assert.deepEqual(options, ["", "family:architecture", "truss:go.architecture.layered-imports", "truss:go.architecture.declared-import-edges"]);
+
+  const select = document.querySelector("#heat-findings");
+  select.value = "truss:go.architecture.declared-import-edges";
+  select.dispatchEvent(new document.defaultView.Event("change"));
+  assert.deepEqual(counted(), ["cmd/shop/extra.go"]);
+
+  row(document, "go.architecture.layered-imports").querySelector(".show-heat").click();
+  assert.equal(select.value, "truss:go.architecture.layered-imports");
+  assert.equal(document.defaultView.location.hash, "#heatmap");
+  assert.deepEqual(counted(), ["internal/domain/order.go"]);
+  assert.match(text(document.querySelector("#heat-key")), /per line of go.architecture.layered-imports/);
 });
