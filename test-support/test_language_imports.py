@@ -57,6 +57,37 @@ class ImportChecks(unittest.TestCase):
         self.check(command, 2)
         self.assertEqual(json.loads(self.check(audit, 1))["outcomes"][0]["status"], "not_run")
 
+    def test_project_eslint_audit(self):
+        modules = self.work / "node_modules"
+        modules.mkdir()
+        config = self.work / "eslint.config.mjs"
+        policy = self.work / "policy.json"
+        command = ["node", ROOT / "typescript/cli.mjs", "audit", "--json", self.work, policy]
+        mapping = {"no-alert": "javascript.ui.alert", "no-debugger": "javascript.debug.breakpoint",
+                   "no-eval": "javascript.security.eval"}
+        policy.write_text(json.dumps({"files": ["*.js"], "eslint": mapping}))
+        self.assertTrue(all(r["status"] == "not_run" for r in json.loads(self.check(command, 1))["outcomes"]))
+        (modules / "eslint").symlink_to(ROOT / "typescript/node_modules/eslint")
+        config.write_text("export default [{rules:{'no-debugger':'warn','no-alert':'error','no-eval':'off'}},"
+                          "{files:['broken.js'],rules:{'no-alert':'off'}}];")
+        (self.work / "example.js").write_text("debugger;\n// eslint-disable-next-line no-debugger\ndebugger;\n")
+        result = json.loads(self.check(command, 0))
+        clean, bad = result["outcomes"]
+        self.assertEqual((clean["truss_code"], clean["status"]), (mapping["no-alert"], "pass"))
+        self.assertEqual((bad["truss_code"], bad["status"], bad["existing_count"]),
+                         (mapping["no-debugger"], "violation", 1))
+        self.assertIn("example.js:1:1 warning", bad["sites"][0]["label"])
+        self.assertIn("Suppressed example.js:3:1", bad["detail"])
+        self.assertEqual(result["excluded"][0]["truss_code"], mapping["no-eval"])
+        (self.work / "broken.js").write_text("const ;")
+        clean, partial = json.loads(self.check(command, 1))["outcomes"]
+        self.assertEqual(clean["status"], "pass")
+        self.assertEqual((partial["status"], partial["sites"]), ("not_run", bad["sites"]))
+        self.assertIn("broken.js:1:", partial["detail"])
+        mapping["unknown"] = mapping["no-alert"]
+        policy.write_text(json.dumps({"files": ["*.js"], "eslint": mapping}))
+        self.check(command, 2)
+
     def test_kotlin_and_java_share_one_audit(self):
         cli = ROOT / "java/overtruss-jvm"
         command = [cli, "check", KOTLIN, self.work]

@@ -52,6 +52,34 @@ one finding. Dynamic imports, CommonJS `require`, and module resolution are
 outside this check. The walker skips symlinks and directories named `.git`,
 `node_modules`, `dist`, `build`, `coverage`, or `.next`.
 
+### Audit existing ESLint rules
+
+An audit can read the project's ESLint 10 configuration. List the same files,
+directories or globs as the project's lint command. Map each rule you want
+in the report to a distinct truss code.
+
+```json
+{
+  "files": ["src", "tests"],
+  "eslint": {
+    "no-debugger": "javascript.hygiene.debugger",
+    "@typescript-eslint/no-floating-promises": "typescript.async.floating-promises"
+  }
+}
+```
+
+```sh
+node typescript/cli.mjs audit --json /path/to/project eslint-policy.json > web.json
+```
+
+The worker runs the project's installed ESLint once with fixes and cache
+disabled. The project supplies plugins, type information, ignores and file
+overrides. Each reported warning or error for a mapped rule counts as one
+finding. Inline suppressions appear in the rule detail. A rule switched off
+across the selected files appears under exclusions. A mapping with no matching
+configuration yields `not_run`, as does a parser failure in a file where the
+rule applies. Findings from successfully parsed files remain visible.
+
 ## Kotlin and mixed JVM source trees
 
 Run `just import-tools` in the checkout to build the JVM frontend with Maven

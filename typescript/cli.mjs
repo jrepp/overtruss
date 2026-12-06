@@ -2,13 +2,13 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, matchesGlob, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
+import { auditESLint } from './eslint.mjs';
 
 const code = 'typescript.architecture.restricted-named-imports';
 const skip = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', '.next']);
 const source = /\.(?:[cm]?[jt]s|[jt]sx)$/i;
 
-function readPolicy(file) {
-  const policy = JSON.parse(readFileSync(file, 'utf8'));
+function nativePolicy(policy) {
   const strings = value => Array.isArray(value) && value.every(s => typeof s === 'string' && s.length);
   if (!policy || !strings(policy.files) || !policy.files.length || !strings(policy.except ?? []) ||
       !['module', 'name', 'reason'].every(k => typeof policy[k] === 'string' && policy[k].trim()) ||
@@ -67,10 +67,12 @@ function scan(root, policy) {
   return { files, sites, errors, rule: `${policy.module}#${policy.name} — ${policy.reason}` };
 }
 
-function run(directory, config, audit) {
+async function run(directory, config, audit) {
   let result;
   try {
-    result = scan(resolve(directory), readPolicy(config));
+    const policy = JSON.parse(readFileSync(config, 'utf8'));
+    if (audit && policy && Object.hasOwn(policy, 'eslint')) return auditESLint(resolve(directory), policy);
+    result = scan(resolve(directory), nativePolicy(policy));
   } catch (error) {
     result = { files: 0, sites: [], errors: [error.message], rule: '' };
   }
@@ -93,9 +95,9 @@ const [command, rule, directory, config, ...extra] = process.argv.slice(2);
 try {
   if (command === 'list' && rule === undefined) console.log(code);
   else if (command === 'check' && rule === code && directory && config && !extra.length) {
-    process.exitCode = run(directory, config, false);
+    process.exitCode = await run(directory, config, false);
   } else if (command === 'audit' && rule === '--json' && directory && config && !extra.length) {
-    process.exitCode = run(directory, config, true);
+    process.exitCode = await run(directory, config, true);
   } else throw new Error(`Usage: overtruss-typescript list | check ${code} SOURCE_DIRECTORY POLICY.json | audit --json SOURCE_DIRECTORY POLICY.json`);
 } catch (error) {
   console.error(error.message);
