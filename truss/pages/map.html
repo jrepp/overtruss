@@ -486,6 +486,21 @@ td, th, figcaption, .sides > div {
 
 /* Overview ------------------------------------------------------------------ */
 
+.measurement-coverage-gap {
+  border-left: .3rem solid var(--crimson);
+  background: var(--del);
+  padding: .65rem 1rem;
+  margin: .8rem 0;
+}
+
+.measurement-coverage-gap strong {
+  display: block;
+}
+
+.measurement-coverage-gap p {
+  margin: .35rem 0;
+}
+
 .module-overview {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -941,7 +956,7 @@ nav {
 <p id="coverage-source" hidden></p>
 <div class="controls"><label>Zoom level<select id="heat-zoom"></select></label><label>Shade by<select id="heat-lens"><option value="findings">Reported occurrences</option><option value="coverage"></option></select></label></div>
 <nav id="heat-breadcrumb" aria-label="Heatmap scope" hidden></nav>
-<p class="meta" id="heat-key"></p><div id="heat-legend" aria-hidden="true"></div><svg id="file-tiles" viewBox="0 0 800 320" aria-label="Files sized by physical lines"></svg><p id="tile-info" aria-live="polite"></p></section>
+<p class="meta" id="heat-key"></p><div id="heat-coverage-note"></div><div id="heat-legend" aria-hidden="true"></div><svg id="file-tiles" viewBox="0 0 800 320" aria-label="Files sized by physical lines"></svg><p id="tile-info" aria-live="polite"></p></section>
 <section id="trusses"><h2>Trusses</h2>
 <div class="controls"><label>Find a truss<input id="query" type="search" placeholder="Title, family or code"></label><label>Result<select id="status"><option>All</option><option>Findings</option><option>Clean</option><option>Review required</option><option>Not measured</option></select></label><span id="matches" aria-live="polite"></span></div>
 <div class="rule-columns" aria-hidden="true"><span>Truss</span><span>Result</span><span>Mode</span></div>
@@ -1123,7 +1138,7 @@ $('#scope-metrics').append(...scope.map(([label, value]) => h('div', {}, h('dt',
 $('#scope-note').textContent = 'Physical lines in scanned ' + vocab.language + ' files include tests, comments and blank lines. Connections count distinct '
   + unitSingular + '-to-' + unitSingular + ' ' + edge.plural + ' within this project.';
 $('#graph-caption').textContent = capital(edge.singular) + ' graph · arrows point from a ' + unitSingular + ' to the ' + unitPlural + ' it ' + lower(edge.outgoing);
-$('#graph-zoom').append(h('option', {value: 'unit', selected: true, text: capital(unitSingular)}), h('option', {value: 'group', text: capital(groupSingular)}));
+$('#graph-zoom').append(h('option', {value: 'unit', selected: units.length <= 16, text: capital(unitSingular)}), h('option', {value: 'group', selected: units.length > 16, text: capital(groupSingular)}));
 $('#heat-zoom').append(
   h('option', {value: 'group', text: capital(groupSingular)}), h('option', {value: 'unit', selected: true, text: capital(unitSingular)}),
   h('option', {value: 'file', text: 'File'}));
@@ -1136,10 +1151,18 @@ function groupByDetail(items) {
   const groups = new Map();
   for (const [codeText, reason] of items) {
     const key = (reason || '').split(/\s+/).filter(Boolean).join(' ');
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(codeText);
+    if (!groups.has(key)) groups.set(key, {detail: reason || '', ids: []});
+    groups.get(key).ids.push(codeText);
   }
-  return [...groups].map(([detail, ids]) => ({detail, ids}));
+  return [...groups.values()];
+}
+
+// Long producer diagnostics stay available without overwhelming the overview.
+function diagnostic(text) {
+  if (text.length <= 240 && !text.includes('\n')) return h('p', {text});
+  const first = text.split('\n', 1)[0];
+  const summary = first.length > 160 ? first.slice(0, 157) + '…' : first;
+  return h('details', {}, h('summary', {text: summary || 'Show diagnostic'}), h('pre', {class: 'report', text}));
 }
 
 // hintText renders `quoted` runs of a bundle string as code, never as markup.
@@ -1148,8 +1171,15 @@ function hintText(text) {
 }
 
 function gapGroups(groups) {
-  return groups.map(group => h('p', {}, group.detail, h('br'),
-    group.ids.flatMap(id => [h('a', {href: '#' + id}, code(id)), space()])));
+  return groups.map(group => {
+    const links = group.ids.flatMap(id => [h('a', {href: '#' + id}, code(id)), space()]);
+    if (bundle.coverage_note && group.detail === bundle.coverage_note) {
+      return h('div', {class: 'measurement-coverage-gap'}, h('strong', {text: 'Coverage unavailable'}),
+        diagnostic(group.detail), h('p', {}, links));
+    }
+    if (group.detail.length <= 240 && !group.detail.includes('\n')) return h('p', {}, group.detail, h('br'), links);
+    return h('div', {}, diagnostic(group.detail), h('p', {}, links));
+  });
 }
 
 (function drawGaps() {
@@ -1195,7 +1225,7 @@ function ruleDetail(state) {
   facts.append(h('dt', {text: 'Control'}), h('dd', {}, code(truss.control)),
     h('dt', {text: 'Enforced at'}), h('dd', {text: truss.points.join(' ')}));
   const detail = h('article', {class: 'rule-detail'}, facts);
-  if (state.detail) detail.append(h('p', {text: state.detail}));
+  if (state.detail) detail.append(diagnostic(state.detail));
   const scopeInfo = outcome.coverage_scope;
   if (scopeInfo) {
     detail.append(h('p', {text: 'Coverage profile · ' + (scopeInfo.complete ? 'Complete' : 'Partial') + ' · '
@@ -1475,7 +1505,9 @@ function drawHeatmap() {
   key.textContent = (byCoverage
     ? 'Area shows ' + zoomLabel + ' by lines. Stronger violet means higher ' + unitSingular + ' coverage. Gray means unmeasured. '
     : 'Area shows ' + zoomLabel + ' by lines. Stronger violet means more reported occurrences per line. ') + hint;
-  if (byCoverage && bundle.coverage_note) key.textContent += ' ' + bundle.coverage_note;
+  const coverageNote = $('#heat-coverage-note');
+  coverageNote.replaceChildren();
+  if (byCoverage && bundle.coverage_note) coverageNote.append(diagnostic(bundle.coverage_note));
   if (!items.length) {
     key.textContent = 'No file measurements are available for this run.';
     $('#heat-legend').replaceChildren();
