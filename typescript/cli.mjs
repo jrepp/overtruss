@@ -47,34 +47,56 @@ function restricted(node, name) {
   return false;
 }
 
-function check(root, policy) {
-  let files = 0, findings = 0, incomplete = false;
+function scan(root, policy) {
+  const sites = [], errors = [];
+  let files = 0;
   for (const file of sources(root, root, policy)) {
     files++;
     const unit = ts.createSourceFile(file, readFileSync(join(root, file), 'utf8'), ts.ScriptTarget.Latest, true);
     for (const diagnostic of unit.parseDiagnostics) {
       const { line } = unit.getLineAndCharacterOfPosition(diagnostic.start ?? 0);
-      console.error(`${file}:${line + 1} ${ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')}`);
-      incomplete = true;
+      errors.push(`${file}:${line + 1} ${ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')}`);
     }
     for (const node of unit.statements) {
       if (node.moduleSpecifier?.text !== policy.module || !restricted(node, policy.name)) continue;
       const { line } = unit.getLineAndCharacterOfPosition(node.getStart(unit));
-      console.log(`${file}:${line + 1} ${code} ${policy.module}#${policy.name} — ${policy.reason}`);
-      findings++;
+      sites.push({ label: `${file}:${line + 1}`, count: 1, files: [file] });
     }
   }
-  if (!files) throw new Error('No JavaScript or TypeScript files matched the policy');
-  console.log(`${code}: ${findings} restricted declarations in ${files} files checked`);
-  return incomplete ? 2 : findings ? 1 : 0;
+  if (!files) errors.push('No JavaScript or TypeScript files matched the policy');
+  return { files, sites, errors, rule: `${policy.module}#${policy.name} — ${policy.reason}` };
+}
+
+function run(directory, config, audit) {
+  let result;
+  try {
+    result = scan(resolve(directory), readPolicy(config));
+  } catch (error) {
+    result = { files: 0, sites: [], errors: [error.message], rule: '' };
+  }
+  const { files, sites, errors, rule } = result;
+  if (audit) {
+    const status = errors.length ? 'not_run' : sites.length ? 'violation' : 'pass';
+    console.log(JSON.stringify({ schema: 'truss-result/v1', kind: 'audit', point: 'nightly',
+      producer: { tool: 'overtruss-typescript' }, scope: { whole: true },
+      outcomes: [{ truss_code: code, status, existing_count: sites.length, sites,
+        detail: [`${files} files checked`, rule, ...errors].filter(Boolean).join('\n') }] }));
+    return errors.length ? 1 : 0;
+  }
+  for (const site of sites) console.log(`${site.label} ${code} ${rule}`);
+  for (const error of errors) console.error(error);
+  console.log(`${code}: ${sites.length} restricted declarations in ${files} files checked`);
+  return errors.length ? 2 : sites.length ? 1 : 0;
 }
 
 const [command, rule, directory, config, ...extra] = process.argv.slice(2);
 try {
   if (command === 'list' && rule === undefined) console.log(code);
   else if (command === 'check' && rule === code && directory && config && !extra.length) {
-    process.exitCode = check(resolve(directory), readPolicy(config));
-  } else throw new Error(`Usage: overtruss-typescript list | check ${code} SOURCE_DIRECTORY POLICY.json`);
+    process.exitCode = run(directory, config, false);
+  } else if (command === 'audit' && rule === '--json' && directory && config && !extra.length) {
+    process.exitCode = run(directory, config, true);
+  } else throw new Error(`Usage: overtruss-typescript list | check ${code} SOURCE_DIRECTORY POLICY.json | audit --json SOURCE_DIRECTORY POLICY.json`);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 2;

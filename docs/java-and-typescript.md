@@ -1,4 +1,4 @@
-# Java and TypeScript import checks
+# Java, Kotlin and TypeScript import checks
 
 These experimental frontends run from an OverTruss checkout. Each supports
 `list` and `check`. A clean check exits 0, findings exit 1, and an input or
@@ -16,7 +16,7 @@ java java/OverTruss.java check java.hygiene.internal-jdk-imports /path/to/src/ma
 The checker parses Java import declarations without resolving a classpath.
 It reports one finding for each ordinary or static import of `sun.misc.Unsafe`,
 its members, or anything inside `jdk.internal`. It does not infer uses from
-`sun.misc.*`, fully qualified expressions, reflection, or Kotlin source.
+`sun.misc.*`, fully qualified expressions or reflection.
 Choose a source directory to control whether tests and examples are included.
 The walker skips symlinks and directories named `.git`, `.gradle`, `.idea`,
 `build`, `out`, `target`, or `node_modules`.
@@ -51,3 +51,47 @@ that expose the restricted name also count. Each declaration produces at most
 one finding. Dynamic imports, CommonJS `require`, and module resolution are
 outside this check. The walker skips symlinks and directories named `.git`,
 `node_modules`, `dist`, `build`, `coverage`, or `.next`.
+
+## Kotlin and mixed JVM source trees
+
+Run `just import-tools` in the checkout to build the JVM frontend with Maven
+and install the TypeScript parser. The JVM frontend uses the Kotlin compiler's
+syntax tree for `.kt` and `.kts` files. Aliases and wildcard imports are
+checked against the original imported name. No project classpath is required.
+
+```sh
+java/overtruss-jvm list
+java/overtruss-jvm check kotlin.hygiene.internal-jdk-imports /path/to/src
+java/overtruss-jvm audit --json /path/to/project > jvm.json
+```
+
+A mixed JVM audit records a separate outcome for each language. An absent
+language appears under exclusions. A syntax error marks that language's
+outcome `not_run` and diagnostics include the affected file. Findings from
+the other language are retained.
+
+## One report across languages
+
+After `just import-tools`, run a mixed project's JVM and TypeScript checks
+together. Add `--json` for the machine-readable combined report.
+
+```sh
+just audit-imports /path/to/project /path/to/import-policy.json
+```
+
+When the inputs come from different CI jobs or roots, save each producer's
+`truss-result/v1` audit and pass them to one report command:
+
+```sh
+node typescript/cli.mjs audit --json /path/to/web import-policy.json > web.json
+go run ./cmd/overtruss report jvm.json web.json
+go run ./cmd/overtruss report --json jvm.json web.json > report.json
+```
+
+Go and Rust `audit --json` artifacts can be added to the same command. The
+`overtruss/audit-report/v1` JSON lists each input filename and its original
+audit, including its producer, scope, revision when supplied, findings and
+exclusions. File paths in each audit are relative to its own source root.
+The report exits 0 for a completed inventory including findings, 1 when an
+input contains a `not_run` outcome or no outcomes, and 2 for unreadable or
+invalid input.

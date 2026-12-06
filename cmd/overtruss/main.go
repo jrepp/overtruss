@@ -104,6 +104,8 @@ func main() {
 		code = checkCmdWithConfig(ctx, args, config)
 	case "audit":
 		code = auditCmdWithConfig(ctx, os.Stdout, os.Stderr, args, config)
+	case "report":
+		code = combinedReportCmd(os.Stdout, os.Stderr, args)
 	case "map":
 		code = mapCmdWithConfig(ctx, os.Stdout, os.Stderr, args, config)
 	case "graph":
@@ -152,6 +154,7 @@ func usage() {
                                  --json prints the artifact instead of the report
                                  --sample N samples history for change locality
   overtruss map [--out FILE]    audit the module and write the interactive Truss Map
+  overtruss report [--json] AUDIT.json ...   combine language audits into one report
   overtruss graph [--root DIR]  export a module-wide Go import graph as JSON
   overtruss architecture init [--root DIR]
                                  write truss/graph.json and seed truss/architecture.yml

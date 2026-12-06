@@ -6,7 +6,7 @@ permissions:
 
 jobs:
   language-imports:
-    name: Java and TypeScript / import checks
+    name: JVM and TypeScript / import checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

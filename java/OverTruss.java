@@ -19,7 +19,24 @@ import javax.tools.ToolProvider;
 
 /** Source-launchable Java frontend. Parsing imports does not require a project classpath. */
 public final class OverTruss {
-    private static final String CODE = "java.hygiene.internal-jdk-imports";
+    static final String CODE = "java.hygiene.internal-jdk-imports";
+    record Finding(String file, long line, String imported) {}
+    record Scan(String code, int files, List<Finding> findings, List<String> errors) {
+        int printCheck() {
+            if (files == 0 && errors.isEmpty()) {
+                System.err.println(code + ": no matching sources");
+                return 2;
+            }
+            for (var f : findings) System.out.printf("%s:%d %s %s%n", f.file(), f.line(), code, f.imported());
+            errors.forEach(System.err::println);
+            System.out.printf("%s: %d restricted imports in %d files checked%n", code, findings.size(), files);
+            return !errors.isEmpty() ? 2 : findings.isEmpty() ? 0 : 1;
+        }
+    }
+
+    static boolean restricted(String name) {
+        return name.startsWith("jdk.internal.") || name.equals("sun.misc.Unsafe") || name.startsWith("sun.misc.Unsafe.");
+    }
     private static final Set<String> SKIP = Set.of(".git", ".gradle", ".idea", "build", "out", "target", "node_modules");
 
     public static void main(String[] args) {
@@ -32,14 +49,15 @@ public final class OverTruss {
             System.exit(2);
         }
         try {
-            System.exit(check(Path.of(args[2]).toAbsolutePath().normalize()));
+            Path root = Path.of(args[2]).toAbsolutePath().normalize();
+            System.exit(scanJava(root, sources(root, Set.of(".java"))).printCheck());
         } catch (IOException | IllegalArgumentException e) {
             System.err.println(e.getMessage());
             System.exit(2);
         }
     }
 
-    private static int check(Path root) throws IOException {
+    static List<Path> sources(Path root, Set<String> extensions) throws IOException {
         if (!Files.isDirectory(root)) throw new IOException("Expected source directory: " + root);
         List<Path> files = new ArrayList<>();
         Files.walkFileTree(root, new SimpleFileVisitor<Path>() {
@@ -48,15 +66,19 @@ public final class OverTruss {
                         ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
             }
             @Override public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
-                if (attrs.isRegularFile() && file.toString().endsWith(".java")) files.add(file);
+                if (attrs.isRegularFile() && extensions.stream().anyMatch(file.toString()::endsWith)) files.add(file);
                 return FileVisitResult.CONTINUE;
             }
         });
-        if (files.isEmpty()) throw new IOException("No Java sources under " + root);
         files.sort(Comparator.naturalOrder());
+        return files;
+    }
+
+    static Scan scanJava(Path root, List<Path> files) throws IOException {
+        if (files.isEmpty()) return new Scan(CODE, 0, List.of(), List.of());
         var compiler = ToolProvider.getSystemJavaCompiler();
         var errors = new DiagnosticCollector<JavaFileObject>();
-        int findings = 0;
+        List<Finding> findings = new ArrayList<>();
         try (var manager = compiler.getStandardFileManager(errors, null, StandardCharsets.UTF_8)) {
             var task = (JavacTask) compiler.getTask(null, manager, errors, List.of("-proc:none"), null,
                     manager.getJavaFileObjectsFromPaths(files));
@@ -64,23 +86,20 @@ public final class OverTruss {
             for (var unit : task.parse()) {
                 for (ImportTree declaration : unit.getImports()) {
                     String name = declaration.getQualifiedIdentifier().toString();
-                    if (name.startsWith("jdk.internal.") || name.equals("sun.misc.Unsafe") || name.startsWith("sun.misc.Unsafe.")) {
+                    if (restricted(name)) {
                         long line = unit.getLineMap().getLineNumber(positions.getStartPosition(unit, declaration));
                         Path file = root.relativize(Path.of(unit.getSourceFile().toUri()));
-                        System.out.printf("%s:%d %s %s%n", file, line, CODE, name);
-                        findings++;
+                        findings.add(new Finding(file.toString(), line, name));
                     }
                 }
             }
         }
-        boolean incomplete = false;
+        List<String> messages = new ArrayList<>();
         for (var diagnostic : errors.getDiagnostics()) {
             if (diagnostic.getKind() == Diagnostic.Kind.ERROR) {
-                System.err.println(diagnostic);
-                incomplete = true;
+                messages.add(diagnostic.toString());
             }
         }
-        System.out.printf("%s: %d restricted imports in %d Java files checked%n", CODE, findings, files.size());
-        return incomplete ? 2 : findings == 0 ? 0 : 1;
+        return new Scan(CODE, files.size(), findings, messages);
     }
 }

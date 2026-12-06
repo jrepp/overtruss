@@ -9,6 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 JAVA = "java.hygiene.internal-jdk-imports"
 TS = "typescript.architecture.restricted-named-imports"
+KOTLIN = "kotlin.hygiene.internal-jdk-imports"
 
 
 class ImportChecks(unittest.TestCase):
@@ -49,5 +50,32 @@ class ImportChecks(unittest.TestCase):
         for file in ("client.tsx", "view.js"):
             self.assertIn(f"{file}:1 {TS} storage#open", result)
         self.assertIn("2 restricted declarations in 2 files", result)
+        audit = ["node", ROOT / "typescript/cli.mjs", "audit", "--json", self.work, policy]
+        outcome = json.loads(self.check(audit, 0))["outcomes"][0]
+        self.assertEqual((outcome["status"], outcome["existing_count"]), ("violation", 2))
         client.write_text("import {")
         self.check(command, 2)
+        self.assertEqual(json.loads(self.check(audit, 1))["outcomes"][0]["status"], "not_run")
+
+    def test_kotlin_and_java_share_one_audit(self):
+        cli = ROOT / "java/overtruss-jvm"
+        command = [cli, "check", KOTLIN, self.work]
+        audit = [cli, "audit", "--json", self.work]
+        script = self.work / "example.kts"
+        script.write_text('/* /* import sun.misc.Unsafe */ */\nval text = """\nimport jdk.internal.misc.Unsafe\n"""')
+        self.check(command, 0)
+        script.write_text("import sun.misc.Unsafe as Raw\n")
+        src = self.work / "Example.kt"
+        src.write_text("package example\nimport jdk.`internal`.misc.*\nclass Example")
+        result = self.check(command, 1)
+        self.assertIn(f"example.kts:1 {KOTLIN} sun.misc.Unsafe", result)
+        self.assertIn(f"Example.kt:2 {KOTLIN} jdk.internal.misc.*", result)
+        kotlin_only = json.loads(self.check(audit, 0))
+        self.assertEqual(kotlin_only["excluded"][0]["truss_code"], JAVA)
+        (self.work / "Example.java").write_text("import java.util.List; class Example {}")
+        mixed = json.loads(self.check(audit, 0))["outcomes"]
+        self.assertEqual([(r["truss_code"], r["status"], r["existing_count"]) for r in mixed],
+                         [(JAVA, "pass", 0), (KOTLIN, "violation", 2)])
+        src.write_text("import jdk.\nclass {")
+        partial = json.loads(self.check(audit, 1))["outcomes"]
+        self.assertEqual([r["status"] for r in partial], ["pass", "not_run"])

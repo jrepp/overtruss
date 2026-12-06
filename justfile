@@ -106,9 +106,25 @@ rust-test:
     cargo run --quiet --locked -p overtruss-rust -- check --all
     cargo run --quiet --locked -p overtruss-rust -- llms | cmp - truss/llms.txt
 
-language-imports:
+import-tools:
+    mvn -q -f java/pom.xml package
     npm --prefix typescript ci --ignore-scripts --no-audit --no-fund
+
+language-imports: import-tools
     python3 -B -m unittest discover -s test-support -p test_language_imports.py
+
+# Audit a mixed JVM and JavaScript/TypeScript tree with the checkout's frontends.
+[positional-arguments]
+audit-imports root policy *options:
+    #!/usr/bin/env bash
+    set -eu
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    go build -o "$work/overtruss" ./cmd/overtruss
+    java/overtruss-jvm audit --json "$1" >"$work/jvm.json" || [[ $? == 1 ]]
+    node typescript/cli.mjs audit --json "$1" "$2" >"$work/typescript.json" || [[ $? == 1 ]]
+    shift 2
+    (cd "$work" && ./overtruss report "$@" jvm.json typescript.json)
 
 vendored-consumer:
     bash test-support/vendored-consumer.sh
