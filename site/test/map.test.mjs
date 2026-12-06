@@ -386,7 +386,7 @@ test("other runs are drawn over this one, with one chosen as the baseline", asyn
     ["current", "This run"],
   ]);
   const compare = () => [...document.querySelectorAll("#family-compare tbody tr")].map((tr) => [...tr.cells].map((cell) => cell.textContent));
-  assert.equal(document.querySelector("#family-compare").hidden, false);
+  assert.equal(document.querySelector("#family-change").hidden, false);
   assert.deepEqual(compare(), [
     ["architecture", "1 of 2 clean", "0 of 2 clean", "1 more clean"],
     ["review", "—", "0 of 1 clean", "—"],
@@ -411,7 +411,7 @@ test("other runs are drawn over this one, with one chosen as the baseline", asyn
 test("a run without overlays hides the comparison", async () => {
   const document = render(await sample("rust"));
   assert.equal(document.querySelector("#run-legend").hidden, true);
-  assert.equal(document.querySelector("#family-compare").hidden, true);
+  assert.equal(document.querySelector("#family-change").hidden, true);
   assert.equal(document.querySelector("#baseline-comparison").hidden, true);
 });
 
@@ -456,4 +456,16 @@ test("the heatmap counts only the findings shown, and a truss opens it that way"
   assert.equal(document.defaultView.location.hash, "#heatmap");
   assert.deepEqual(counted(), ["internal/domain/order.go"]);
   assert.match(text(document.querySelector("#heat-key")), /per line of go.architecture.layered-imports/);
+});
+
+test("a density change too small to show as a rate is told in findings", async () => {
+  const bundle = await sample("go");
+  bundle.totals.lines = 1000000;
+  bundle.overlays = [overlay("previous", [["architecture", 2, 1, 3]], 1000000)];
+  const document = render(bundle);
+  const metric = document.querySelector("#family-metric");
+  metric.value = "density";
+  metric.dispatchEvent(new document.defaultView.Event("change"));
+  const first = [...document.querySelector("#family-compare tbody tr").cells].map((cell) => cell.textContent);
+  assert.deepEqual(first, ["architecture", "0.0 per 1,000 lines", "0.0 per 1,000 lines", "2 fewer findings, under 0.1 per 1,000 lines"]);
 });

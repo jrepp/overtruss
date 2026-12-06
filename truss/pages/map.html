@@ -901,10 +901,6 @@ td, th, figcaption, .sides > div {
   border-top: 2px dashed var(--fg);
 }
 
-#family-compare {
-  margin-top: .6rem;
-  font-size: .85rem;
-}
 
 .family-table {
   max-height: 26rem;
@@ -1203,10 +1199,11 @@ nav {
 <div class="graph-controls"><label>Zoom level<select id="graph-zoom" aria-label="Dependency graph zoom level"></select></label><label>Labels<select id="graph-labels" aria-label="Dependency graph label visibility"><option value="auto">Auto</option><option value="always">Always</option><option value="none">None</option></select></label></div>
 <div id="graph-index" hidden><label>Find by name <input id="graph-query" type="search"></label><p id="graph-count" class="meta" role="status"></p><div id="graph-results" class="layer-list"></div></div>
 <svg id="import-network" viewBox="-190 -132 380 264" aria-label="Dependencies. Select a node to see its edges."></svg></figure>
-<figure id="families" class="family-chart"><figcaption id="family-caption">Rule families · clean share of measured checks</figcaption><div class="family-controls"><label>Measure<select id="family-metric" aria-label="Family radar measure"><option value="clean">Clean share of measured checks</option><option value="density">Findings per 1,000 lines</option></select></label></div><div class="run-legend" id="run-legend" hidden></div><svg id="family-radar" viewBox="-155 -155 310 310" aria-label="Clean checks by family"></svg><p class="meta" id="family-key">Outer ring = 100% clean.</p><table id="family-compare" hidden><caption>Each family against the baseline run</caption><thead><tr><th>Family</th><th>This run</th><th>Baseline</th><th>Change</th></tr></thead><tbody></tbody></table></figure></section>
+<figure id="families" class="family-chart"><figcaption id="family-caption">Rule families · clean share of measured checks</figcaption><div class="family-controls"><label>Measure<select id="family-metric" aria-label="Family radar measure"><option value="clean">Clean share of measured checks</option><option value="density">Findings per 1,000 lines</option></select></label></div><div class="run-legend" id="run-legend" hidden></div><svg id="family-radar" viewBox="-155 -155 310 310" aria-label="Clean checks by family"></svg><p class="meta" id="family-key">Outer ring = 100% clean.</p></figure></section>
 <section id="dependency-layers"><h2>Dependency layers</h2>
 <p id="layer-explanation"></p><div class="layer-controls"><button id="layer-previous" disabled>← Back</button><button id="layer-back" hidden></button><p id="layer-scope" class="meta" aria-live="polite"></p><input id="layer-filter" type="search" aria-label="Filter layers by name"></div>
 <div class="layer-workspace"><div id="layer-detail" class="layer-detail" hidden tabindex="-1"></div><button id="layer-index-toggle" hidden aria-controls="layer-rows layer-overview" aria-expanded="false"></button><div role="navigation" id="layer-overview" class="layer-overview" aria-label="Jump to a layer"></div><div id="layer-rows"></div></div></section>
+<details class="family-table" id="family-change" open hidden><summary>Change by family against the baseline run</summary><table id="family-compare"><thead><tr><th>Family</th><th>This run</th><th>Baseline</th><th>Change</th></tr></thead><tbody></tbody></table></details>
 <details class="family-table"><summary>Results by family</summary><table><thead><tr><th>Family</th><th>Clean</th><th>With findings</th><th>Review or unmeasured</th><th>Heatmap</th></tr></thead><tbody id="familyRows"></tbody></table></details>
 <section id="heatmap"><h2>Heatmap</h2>
 <p id="coverage-source" hidden></p>
@@ -1591,7 +1588,9 @@ const METRICS = {
     change: (now, then, nowRun, thenRun) => {
       if (!nowRun.lines || !thenRun.lines) return '—';
       const delta = now.findings * 1000 / nowRun.lines - then.findings * 1000 / thenRun.lines;
-      return Math.abs(delta) < .05 ? 'no change' : Math.abs(delta).toFixed(1) + (delta > 0 ? ' more' : ' fewer') + ' per 1,000 lines';
+      if (Math.abs(delta) >= .05) return Math.abs(delta).toFixed(1) + (delta > 0 ? ' more' : ' fewer') + ' per 1,000 lines';
+      const count = now.findings - then.findings;
+      return count ? Math.abs(count) + (count > 0 ? ' more' : ' fewer') + ' findings, under 0.1 per 1,000 lines' : 'no change';
     },
   },
 };
@@ -1619,10 +1618,10 @@ function drawRunLegend() {
 }
 
 function drawFamilyCompare(names, metric) {
-  const table = $('#family-compare'), body = table.querySelector('tbody');
+  const panel = $('#family-change'), body = $('#family-compare tbody');
   body.replaceChildren();
-  table.hidden = runs.length < 2;
-  if (table.hidden) return;
+  panel.hidden = runs.length < 2;
+  if (panel.hidden) return;
   const now = runs[0], then = runs[baselineRun], m = METRICS[metric];
   for (const name of names) {
     const a = now.families.get(name), b = then.families.get(name);
