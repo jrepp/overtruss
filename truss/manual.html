@@ -550,7 +550,7 @@ internal/hubfederation/example.go:4 depguard: import &#39;github.com/jrepp/overt
 <h3 class="check-heading"><a href="#go.architecture.declared-import-edges">Declared import surface</a></h3>
 <p class="id"><code>go.architecture.declared-import-edges</code> <span class="mode ratchet">ratchet</span></p>
 <p>Every import between two packages of the module is listed in a shrink-only allowlist; a new edge is a reviewed diff.</p>
-<dl><dt>How to fix</dt><dd>Reach the other package through an import that already exists, or move the code to where its dependency already is. If the new dependency is intended, record it with <code>overtruss baseline go.architecture.declared-import-edges</code> so the reviewer sees the new edge.</dd><dt>Example policy</dt><dd>A finding outside the recorded baseline fails the gate. Recorded debt is allowed and may only shrink; debt taken on deliberately is re-recorded with <code>overtruss baseline go.architecture.declared-import-edges</code> in the same reviewed change.</dd></dl>
+<dl><dt>How to fix</dt><dd>Remove the new import or declare it in truss/architecture.yml for review. In a v2 target, add the destination under the importing package’s imports. Projects without a target use the import-edge baseline.</dd><dt>Example policy</dt><dd>A finding outside the recorded baseline fails the gate. Recorded debt is allowed and may only shrink; debt taken on deliberately is re-recorded with <code>overtruss baseline go.architecture.declared-import-edges</code> in the same reviewed change.</dd></dl>
 <h4>Default configuration</h4>
 <pre class="report"><code>mode: observe
 points: [ci]

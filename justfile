@@ -89,6 +89,7 @@ go-unit:
     go run ./cmd/overtruss audit --coverage "$artifacts/cover.out" --out "$artifacts/audit.json"
 
 self-check:
+    go run ./cmd/overtruss architecture validate
     python3 -B -m unittest discover -s test-support -p test_pr_allowances.py
     python3 -B -m unittest discover -s test-support -p test_pr_preflight.py
     python3 -B -m unittest discover -s examples/import-impact
