@@ -51,6 +51,21 @@ unexpected schema or a missing module path, and `(*Target).Encode` writes the
 canonical form. Soundness checks such as cycles and layer order are a later
 step.
 
+## Reviewing OverTruss's own boundaries
+
+The repository target assigns the gate, four Go analyzers and their shared
+limits to layers. For example, `go/scan` may import `internal/limits` to
+read a threshold. Adding `internal/engine` to that same import list would
+let the scanner depend on the gate that judges its findings.
+`overtruss architecture validate` rejects that change as
+`measurement` → `gate`. It also rejects `internal/limits` →
+`go/coverage`: reading a threshold should never require running an analyzer.
+
+For a new direct import, review the added line under the importing package
+in `truss/architecture.yml`. The self-check CI lane validates the target,
+then checks the code against its declared imports. A change to the layer
+order changes the rule for every package assigned to those layers.
+
 ## Graph snapshot
 
 `truss/graph.json` is a snapshot of the current dependency graph in the

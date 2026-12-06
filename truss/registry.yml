@@ -63,7 +63,7 @@ trusses:
     family: architecture
     title: Declared import surface
     rule: Every import between two packages of the module is listed in a shrink-only allowlist; a new edge is a reviewed diff.
-    fix: "Reach the other package through an import that already exists, or move the code to where its dependency already is. If the new dependency is intended, record it with `overtruss baseline go.architecture.declared-import-edges` so the reviewer sees the new edge."
+    fix: "Remove the new import or declare it in truss/architecture.yml for review. In a v2 target, add the destination under the importing package’s imports. Projects without a target use the import-edge baseline."
     mode: ratchet
     points: [ci]
     control:
