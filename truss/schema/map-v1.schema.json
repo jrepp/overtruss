@@ -96,6 +96,43 @@
       "items": {
         "$ref": "#/$defs/preview"
       }
+    },
+    "run": {
+      "description": "What limited this run and when its commit was made. Optional; a page that predates it ignores it.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "family": {
+          "description": "The one family the run counted.",
+          "type": "string",
+          "minLength": 1
+        },
+        "committed": {
+          "description": "The head commit's date, RFC 3339, which orders runs.",
+          "type": "string"
+        }
+      }
+    },
+    "overlays": {
+      "description": "Other runs laid over this one: the previous run of the same project, language and family, then each compared run.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "profile"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "profile": {
+            "$ref": "map-profile-v1.schema.json"
+          }
+        }
+      }
     }
   },
   "$defs": {

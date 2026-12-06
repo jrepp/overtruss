@@ -11,6 +11,7 @@ const schema = async (name) =>
 
 const ajv = new Ajv({ allErrors: true });
 ajv.addSchema(await schema("truss-result-v1.schema.json"));
+ajv.addSchema(await schema("map-profile-v1.schema.json"));
 const shape = ajv.compile(await schema("map-v1.schema.json"));
 export const resultShape = ajv.getSchema(
   "https://jrepp.github.io/overtruss/schema/truss-result-v1.schema.json",
@@ -73,6 +74,10 @@ export function violations(bundle) {
   for (const code of repeated(previews)) found.push(`previews repeat ${code}`);
   for (const code of previews) {
     if (!codes.includes(code)) found.push(`preview of ${code} is not in the catalog`);
+  }
+  const family = bundle.run?.family;
+  for (const truss of family ? bundle.catalog : []) {
+    if (truss.family !== family) found.push(`${truss.code} is outside the run's family ${family}`);
   }
   if (bundle.totals.files < files.length) {
     found.push(`totals count ${bundle.totals.files} files but units list ${files.length}`);

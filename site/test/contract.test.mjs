@@ -53,3 +53,36 @@ test("a preview with a field outside the contract is refused", async () => {
   bundle.previews[0].extra = true;
   assert.equal(violations(bundle).length, 2);
 });
+
+// A kept run's profile, as `overtruss map` lays it over a later run.
+const profile = (language) => ({
+  schema: "overtruss/map-profile/v1",
+  language,
+  project: "shop",
+  registry: "truss/registry.yml",
+  head: "0123456789abcdef",
+  committed: "2026-12-01T10:00:00Z",
+  lines: 137,
+  families: [{ family: "architecture", trusses: 2, measured: 2, clean: 1, findings: 1 }],
+  trusses: [{ code: `${language}.architecture.layered-imports`, family: "architecture", mode: "block", status: "violation", total: 1 }],
+});
+
+test("a run limited to a family, with overlays from any language, conforms", async () => {
+  const bundle = await sample("rust");
+  bundle.catalog = bundle.catalog.filter((truss) => truss.family === "architecture");
+  const kept = new Set(bundle.catalog.map((truss) => truss.code));
+  bundle.result.outcomes = bundle.result.outcomes.filter((outcome) => kept.has(outcome.truss_code));
+  bundle.occurrences = bundle.occurrences.filter((item) => kept.has(item.truss_code));
+  bundle.run = { family: "architecture", committed: "2026-12-02T10:00:00Z" };
+  bundle.overlays = [{ label: "previous", profile: profile("rust") }, { label: "go service", profile: profile("go") }];
+  assert.deepEqual(violations(bundle), []);
+});
+
+test("a profile outside its contract and a catalog outside the run's family are refused", async () => {
+  const bundle = await sample("rust");
+  bundle.run = { family: "architecture" };
+  bundle.overlays = [{ label: "previous", profile: { ...profile("rust"), ratio: 0.5 } }];
+  assert.deepEqual(violations(bundle), ["/overlays/0/profile must NOT have additional properties"]);
+  bundle.overlays = [];
+  assert.deepEqual(violations(bundle), ["rust.workspace.path-dependencies-are-members is outside the run's family architecture"]);
+});
