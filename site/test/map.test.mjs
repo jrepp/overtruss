@@ -22,7 +22,7 @@ const fill = (bundle, manual = "") =>
     .replace(manualSlot + closeSlot, manualSlot + escaped(manual) + closeSlot);
 
 // render loads the viewer with a bundle. A script error fails the test.
-function render(bundle, manual = "") {
+function render(bundle, manual = "", beforeParse) {
   assert.deepEqual(violations(bundle), [], "the bundle under test must conform");
   const errors = [];
   const virtualConsole = new VirtualConsole();
@@ -31,6 +31,7 @@ function render(bundle, manual = "") {
     runScripts: "dangerously",
     url: "https://example.test/map.html",
     virtualConsole,
+    beforeParse,
   });
   assert.deepEqual(errors, []);
   return dom.window.document;
@@ -40,6 +41,21 @@ const text = (node) => node.textContent.replace(/\s+/g, " ").trim();
 const row = (document, code) => document.getElementById(code);
 const statusOf = (document, code) => row(document, code).dataset.status;
 const capital = (word) => word[0].toUpperCase() + word.slice(1);
+
+test("theme buttons restore a saved choice and can return to the system setting", async () => {
+  const document = render(await sample("go"), "", window => window.localStorage.setItem("overtruss-theme", "dark"));
+  const controls = document.querySelector('[role="group"][aria-label="Color theme"]');
+  const selected = () => [...controls.querySelectorAll('[aria-pressed="true"]')].map(b => b.dataset.mode);
+  assert.deepEqual(selected(), ["dark"]);
+  for (const mode of ["light", "dark", "system"]) {
+    const button = controls.querySelector(`button[aria-label="Use ${mode} theme"]`);
+    assert.ok(button.querySelector('svg[aria-hidden="true"]'));
+    button.click();
+    assert.deepEqual(selected(), [mode]);
+    assert.equal(document.defaultView.localStorage.getItem("overtruss-theme"), mode);
+    assert.equal(document.documentElement.dataset.theme, mode === "system" ? undefined : mode);
+  }
+});
 
 // The page's own words: the visible text of the page with the scripts and
 // styles removed and every text the bundle supplies replaced by a neutral one.
@@ -170,7 +186,8 @@ for (const language of ["go", "rust"]) {
 
     const names = [...document.querySelectorAll("#unit-list > details > summary > strong")].map((node) => node.textContent);
     assert.deepEqual(names, bundle.units.map((unit) => unit.id));
-    assert.equal(document.title, "Truss Map · " + bundle.project);
+    assert.equal(document.title, bundle.project + " · OverTruss");
+    assert.equal(document.querySelector("h1").textContent, bundle.project);
     assert.equal(text(document.querySelector("#units-title")), `${capital(vocab.unit.plural)} and ${vocab.edge.plural}`);
     assert.match(text(document.querySelector("#sections")), new RegExp(`${capital(vocab.unit.plural)} \\(${bundle.units.length}\\)`));
     assert.match(text(document.querySelector("#scope-metrics")), new RegExp(`${vocab.language} lines \\(LOC\\)\\s*${bundle.totals.lines}`));
