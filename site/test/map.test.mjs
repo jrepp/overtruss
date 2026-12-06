@@ -469,3 +469,11 @@ test("a density change too small to show as a rate is told in findings", async (
   const first = [...document.querySelector("#family-compare tbody tr").cells].map((cell) => cell.textContent);
   assert.deepEqual(first, ["architecture", "0.0 per 1,000 lines", "0.0 per 1,000 lines", "2 fewer findings, under 0.1 per 1,000 lines"]);
 });
+
+test("families of different sizes compare by clean share", async () => {
+  const bundle = await sample("go");
+  bundle.overlays = [overlay("rust workspace", [["architecture", 4, 4, 0]])];
+  const document = render(bundle);
+  const first = [...document.querySelector("#family-compare tbody tr").cells].map((cell) => cell.textContent);
+  assert.deepEqual(first, ["architecture", "1 of 2 clean", "4 of 4 clean", "50 points less clean"]);
+});

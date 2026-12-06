@@ -1577,6 +1577,10 @@ const METRICS = {
     value: family => family.clean / family.measured,
     text: family => family.clean + ' of ' + family.measured + ' clean',
     change: (now, then) => {
+      if (now.measured !== then.measured) {
+        const points = Math.round(100 * (now.clean / now.measured - then.clean / then.measured));
+        return points ? Math.abs(points) + ' points ' + (points > 0 ? 'more' : 'less') + ' clean' : 'same clean share';
+      }
       const delta = now.clean - then.clean;
       return delta > 0 ? delta + ' more clean' : delta < 0 ? -delta + ' fewer clean' : 'no change';
     },
