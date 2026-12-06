@@ -151,7 +151,11 @@ func usage() {
                                  own truss/registry.yml or else the built-in one;
                                  --json prints the artifact instead of the report
                                  --sample N samples history for change locality
-  overtruss map [--out FILE]    audit the module and write the interactive Truss Map
+  overtruss map [--out FILE]    audit the module and write the interactive Truss Map;
+                                 keeps each run by commit in .overtruss/maps (--runs DIR),
+                                 draws the previous run and each --compare PATH over it,
+                                 --family NAME maps one family, --bundle FILE maps a
+                                 bundle another language's CLI wrote
   overtruss graph [--root DIR]  export a module-wide Go import graph as JSON
   overtruss architecture init [--root DIR]
                                  write truss/graph.json and seed truss/architecture.yml
