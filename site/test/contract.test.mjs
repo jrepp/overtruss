@@ -2,12 +2,38 @@ import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import test from "node:test";
 import Ajv from "ajv/dist/2020.js";
+import { parse } from "yaml";
+import { formatCatalog } from "../scripts/catalog-format.mjs";
 import { violations } from "./contract.mjs";
 
 test("the shared policy catalog conforms to its published format", async () => {
   const load = async (path) => JSON.parse(await readFile(new URL(path, import.meta.url), "utf8"));
   const validate = new Ajv().compile(await load("../../truss/schema/shared-policies-v1.schema.json"));
-  assert.ok(validate(await load("../../truss/shared-policies.json")), JSON.stringify(validate.errors));
+  const source = await readFile(new URL("../../truss/shared-policies.yml", import.meta.url), "utf8");
+  assert.ok(validate(parse(source)), JSON.stringify(validate.errors));
+  assert.equal(source, formatCatalog(source), "run just format-catalog");
+});
+
+test("catalog formatting orders keyed entries and retains usage comments", () => {
+  const source = `rules:
+  z:
+    implementations: {rust: {}, go: {}}
+    config: {z: {}, a: {default: 2, minimum: 1, type: integer}}
+    usage: Z
+  a: {} # first rule
+languages: [rust, go]
+schema: example
+`;
+  const formatted = formatCatalog(source);
+  const result = parse(formatted);
+  assert.deepEqual(Object.keys(result.rules), ["a", "z"]);
+  assert.deepEqual(result.languages, ["go", "rust"]);
+  assert.deepEqual(Object.keys(result.rules.z), ["usage", "config", "implementations"]);
+  assert.deepEqual(Object.keys(result.rules.z.config), ["a", "z"]);
+  assert.deepEqual(Object.keys(result.rules.z.config.a), ["type", "minimum", "default"]);
+  assert.deepEqual(Object.keys(result.rules.z.implementations), ["go", "rust"]);
+  assert.match(formatted, /# first rule/);
+  assert.equal(formatCatalog(formatted), formatted);
 });
 
 const sample = async (language) =>

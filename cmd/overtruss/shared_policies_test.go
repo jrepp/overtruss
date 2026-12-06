@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"testing"
@@ -38,6 +39,11 @@ func TestCapabilitiesMatchNativeAcceptance(t *testing.T) {
 	}
 	var out, stderr bytes.Buffer
 	require.Zero(t, capabilitiesCmd(&out, &stderr, []string{"--json"}))
+	var decoded truss.PolicyCatalog
+	require.NoError(t, json.Unmarshal(out.Bytes(), &decoded))
+	require.Equal(t, catalog, decoded)
+	out.Reset()
+	require.Zero(t, capabilitiesCmd(&out, &stderr, []string{"--yaml"}))
 	require.Equal(t, truss.SharedPolicies(), out.String())
 	out.Reset()
 	require.Zero(t, capabilitiesCmd(&out, &stderr, nil))

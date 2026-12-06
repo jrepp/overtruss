@@ -6,9 +6,10 @@ import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 import javax.lang.model.SourceVersion;
-import com.google.gson.JsonParser;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 record JavaPolicy(int fileLines, int parameters, List<Boundary> boundaries, Path javacSources, List<Path> classpath) {
     record Boundary(String from, String forbidden) {
@@ -53,13 +54,17 @@ record JavaPolicy(int fileLines, int parameters, List<Boundary> boundaries, Path
     }
 
     private static int fileLines(Properties properties) throws IOException {
-        try (var input = JavaPolicy.class.getResourceAsStream("/shared-policies.json")) {
-            if (input == null) throw new IOException("Missing shared-policies.json in JVM frontend");
-            var catalog = JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject();
-            var spec = catalog.getAsJsonObject("rules").getAsJsonObject("architecture.file-size-limit")
-                    .getAsJsonObject("config").getAsJsonObject("file_lines");
-            int value = limit(properties, "file_lines", spec.get("default").getAsInt());
-            if (value < spec.get("minimum").getAsInt() || value > spec.get("maximum").getAsInt())
+        try (var input = JavaPolicy.class.getResourceAsStream("/shared-policies.yml")) {
+            if (input == null) throw new IOException("Missing shared-policies.yml in JVM frontend");
+            var options = new LoaderOptions();
+            options.setAllowDuplicateKeys(false);
+            Map<?, ?> spec = new Yaml(new SafeConstructor(options)).load(input);
+            for (String key : List.of("rules", "architecture.file-size-limit", "config", "file_lines")) {
+                if (!(spec.get(key) instanceof Map<?, ?> next)) throw new IOException("Missing shared policy key: " + key);
+                spec = next;
+            }
+            int value = limit(properties, "file_lines", (int) spec.get("default"));
+            if (value < (int) spec.get("minimum") || value > (int) spec.get("maximum"))
                 throw new IOException("file_lines outside the shared policy range");
             return value;
         }

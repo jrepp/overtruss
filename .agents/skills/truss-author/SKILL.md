@@ -6,7 +6,7 @@ description: Implement or revise an OverTruss structural check and establish lan
 State the observable claim and choose the language, family and rule name. Check the existing catalogs for a matching concern. Keep an existing code stable when refining its implementation preserves the claim.
 
 For a claim shared across languages, bind the native acceptance code in
-`truss/shared-policies.json` and state the implementation's scope. Put portable
+`truss/shared-policies.yml` and state the implementation's scope. Put portable
 setting defaults and ranges on the shared rule. Run `just shared-conformance`
 for its declared workloads and inspect `overtruss capabilities --json` to
 verify the shipped binding.

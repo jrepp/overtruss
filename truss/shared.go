@@ -2,54 +2,58 @@ package truss
 
 import (
 	_ "embed"
-	"encoding/json"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-//go:embed shared-policies.json
+//go:embed shared-policies.yml
 var sharedPolicies string
 
-// SharedPolicies returns the versioned policy catalog as shipped.
+// SharedPolicies returns the versioned policy catalog as shipped, in YAML.
 func SharedPolicies() string { return sharedPolicies }
 
 // PolicyCatalog describes shared claims and their native implementations.
 type PolicyCatalog struct {
-	Schema    string                `json:"schema"`
-	Languages []string              `json:"languages"`
-	Rules     map[string]SharedRule `json:"rules"`
+	Schema    string                `json:"schema" yaml:"schema"`
+	Languages []string              `json:"languages" yaml:"languages"`
+	Rules     map[string]SharedRule `json:"rules" yaml:"rules"`
 }
 
 // SharedRule defines a claim independently of the worker that measures it.
 type SharedRule struct {
-	Usage           string                    `json:"usage"`
-	Config          map[string]IntegerOption  `json:"config"`
-	Implementations map[string]Implementation `json:"implementations"`
-	Performance     *Workload                 `json:"performance,omitempty"`
+	Usage           string                    `json:"usage" yaml:"usage"`
+	Config          map[string]IntegerOption  `json:"config" yaml:"config"`
+	Implementations map[string]Implementation `json:"implementations" yaml:"implementations"`
+	Performance     *Workload                 `json:"performance,omitempty" yaml:"performance,omitempty"`
 }
 
 // IntegerOption gives the portable range and default of a shared setting.
 type IntegerOption struct {
-	Type    string `json:"type"`
-	Minimum int    `json:"minimum"`
-	Maximum int    `json:"maximum"`
-	Default int    `json:"default"`
+	Type    string `json:"type" yaml:"type"`
+	Minimum int    `json:"minimum" yaml:"minimum"`
+	Maximum int    `json:"maximum" yaml:"maximum"`
+	Default int    `json:"default" yaml:"default"`
 }
 
 // Implementation binds a claim to the code in the native acceptance index.
 type Implementation struct {
-	Code  string `json:"code"`
-	Scope string `json:"scope"`
+	Code  string `json:"code" yaml:"code"`
+	Scope string `json:"scope" yaml:"scope"`
 }
 
 // Workload sets the end-to-end budget for one conformance fixture.
 type Workload struct {
-	Workload   string `json:"workload"`
-	Files      int    `json:"files"`
-	MaxSeconds int    `json:"max_seconds"`
+	Workload   string `json:"workload" yaml:"workload"`
+	Files      int    `json:"files" yaml:"files"`
+	MaxSeconds int    `json:"max_seconds" yaml:"max_seconds"`
 }
 
 // ReadPolicyCatalog returns an independent copy of the embedded definitions.
 func ReadPolicyCatalog() (PolicyCatalog, error) {
 	var catalog PolicyCatalog
-	err := json.Unmarshal([]byte(sharedPolicies), &catalog)
+	decoder := yaml.NewDecoder(strings.NewReader(sharedPolicies))
+	decoder.KnownFields(true)
+	err := decoder.Decode(&catalog)
 	return catalog, err
 }

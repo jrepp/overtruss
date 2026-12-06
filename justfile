@@ -1,6 +1,9 @@
 build:
     go build -o bin/overtruss ./cmd/overtruss
 
+format-catalog:
+    node site/scripts/catalog-format.mjs
+
 # Install the Go CLI from this checkout into ~/.local/bin.
 install:
     GOBIN="$HOME/.local/bin" go install ./cmd/overtruss

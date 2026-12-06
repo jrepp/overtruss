@@ -42,7 +42,7 @@ func TestBootstrapMatchesSource(t *testing.T) {
 }
 
 func TestSharedPoliciesMatchSource(t *testing.T) {
-	data, err := os.ReadFile("shared-policies.json")
+	data, err := os.ReadFile("shared-policies.yml")
 	if err != nil {
 		t.Fatal(err)
 	}

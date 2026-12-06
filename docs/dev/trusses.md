@@ -19,8 +19,14 @@ To adopt enforcement, run `overtruss init`, select the trusses for that reposito
 `overtruss capabilities` prints the matrix of declared implementations. A dash
 means the catalog has no binding for that language. Use `--json` to get the
 versioned catalog, including each native rule code, scope and portable settings.
-Language-specific checks can ship independently. [Shared policies](../../truss/shared-policies.json)
+Language-specific checks can ship independently. [Shared policies](../../truss/shared-policies.yml)
 and [format schema](../../truss/schema/shared-policies-v1.schema.json).
+
+Use `overtruss capabilities --yaml` for the exact shipped source. Edit the
+YAML catalog, then run `just format-catalog` (install its dependencies
+with `npm --prefix site ci` on a fresh checkout). Languages, rule IDs, option
+names and language bindings sort lexically. Each entry uses a fixed field
+order, with one setting or binding per block. CI checks the committed format.
 
 To share a rule, declare its observable behavior under a `family.rule` ID,
 then bind each implementation to its native acceptance code. Record scope and

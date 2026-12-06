@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -14,19 +15,28 @@ import (
 )
 
 func capabilitiesCmd(stdout, stderr io.Writer, args []string) int {
-	if slices.Equal(args, []string{"--json"}) {
+	if slices.Equal(args, []string{"--yaml"}) {
 		if err := writeOutput(stdout, []byte(truss.SharedPolicies())); err != nil {
 			return outputFailure(stderr, "capabilities", err)
 		}
 		return 0
 	}
-	if len(args) != 0 {
-		say(stderr, "usage: overtruss capabilities [--json]\n")
+	asJSON := slices.Equal(args, []string{"--json"})
+	if len(args) != 0 && !asJSON {
+		say(stderr, "usage: overtruss capabilities [--json | --yaml]\n")
 		return exitCommandError
 	}
 	catalog, err := truss.ReadPolicyCatalog()
 	if err != nil {
 		return outputFailure(stderr, "capabilities", err)
+	}
+	if asJSON {
+		encoder := json.NewEncoder(stdout)
+		encoder.SetIndent("", "  ")
+		if err := encoder.Encode(catalog); err != nil {
+			return outputFailure(stderr, "capabilities", err)
+		}
+		return 0
 	}
 	var matrix strings.Builder
 	matrix.WriteString("Shared policy\t" + strings.Join(catalog.Languages, "\t") + "\tWorkload budget\n")

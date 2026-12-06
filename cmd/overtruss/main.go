@@ -148,7 +148,7 @@ func usage() {
 
   overtruss                     what is enforced here, and what to do next
   overtruss version             print the version
-  overtruss capabilities [--json]  show shared policies and their language bindings
+  overtruss capabilities [--json | --yaml]  show shared policies and their language bindings
   overtruss init [--root DIR]   generate a project registry with default thresholds
   overtruss check [paths]       gate a change; scope defaults to changed packages
   overtruss audit [paths]       inventory debt for every mechanical truss;

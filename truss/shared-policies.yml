@@ -1,0 +1,55 @@
+schema: overtruss/shared-policies/v1
+languages:
+  - go
+  - java
+  - javascript
+  - kotlin
+  - rust
+  - typescript
+rules:
+  architecture.file-size-limit:
+    usage: Count physical source lines, including comments and blank lines. Flag a file only when its line count exceeds file_lines.
+    config:
+      file_lines:
+        type: integer
+        minimum: 1
+        maximum: 2147483647
+        default: 1000
+    implementations:
+      go:
+        code: go.architecture.file-size-limit
+        scope: Non-generated Go files. Supports path-specific limits and weights debt by declaration count.
+      java:
+        code: java.architecture.file-size-limit
+        scope: Discovered Java sources. Counts each oversized file once.
+    performance:
+      workload: file-line-boundary
+      files: 32
+      max_seconds: 30
+  architecture.layered-imports:
+    usage: Declare dependency boundaries for a project. Report a source unit that refers to a forbidden target. Each engine uses its native boundary configuration.
+    config: {}
+    implementations:
+      go:
+        code: go.architecture.layered-imports
+        scope: Package import restrictions from the depguard layered-imports configuration.
+      java:
+        code: java.architecture.forbidden-imports
+        scope: Explicit imports between package prefixes configured with forbid-imports.
+      rust:
+        code: rust.architecture.layered-imports
+        scope: Resolved production references between modules in declared Cargo layers.
+  hygiene.internal-jdk-imports:
+    usage: Flag each explicit import of jdk.internal members, sun.misc.Unsafe, or its members. Resolve the original imported name before comparing. Ignore occurrences in comments and strings.
+    config: {}
+    implementations:
+      java:
+        code: java.hygiene.internal-jdk-imports
+        scope: Java imports including static imports.
+      kotlin:
+        code: kotlin.hygiene.internal-jdk-imports
+        scope: Kotlin and script imports including aliases.
+    performance:
+      workload: restricted-jdk-import
+      files: 32
+      max_seconds: 30
