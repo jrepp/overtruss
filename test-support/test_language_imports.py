@@ -88,6 +88,31 @@ class ImportChecks(unittest.TestCase):
         policy.write_text(json.dumps({"files": ["*.js"], "eslint": mapping}))
         self.check(command, 2)
 
+    def test_java_policy_and_partial_compiler_evidence(self):
+        cli = ROOT / "java/overtruss-jvm"
+        audit = [cli, "audit", "--json", self.work]
+        typed = "java.types.javac-generic-warnings"
+        source = self.work / "src"
+        source.mkdir()
+        (source / "Example.java").write_text("class Example { MissingType field; }")
+        (self.work / "outside.java").write_text("class Outside { MissingType field; }")
+        (self.work / "example.kt").write_text("class Healthy")
+        policy = self.work / "overtruss-java.properties"
+        policy.write_text("javac.sources=src\n")
+        outcomes = {r["truss_code"]: r for r in json.loads(self.check(audit, 1))["outcomes"]}
+        self.assertEqual(outcomes[typed]["status"], "not_run")
+        self.assertEqual(outcomes[typed]["coverage_scope"], {"targets": ["src"], "complete": False})
+        self.assertIn("src/Example.java", outcomes[typed]["detail"])
+        self.assertEqual(outcomes[JAVA]["status"], "pass")
+        (source / "Example.java").write_text("class Example {}")
+        self.check(audit, 0)
+        policy.write_text("javac.sources=src\njavac.classpath=absent.jar\n")
+        self.assertIn("Missing javac.classpath", self.check(audit, 1))
+        policy.write_text("max-parameters=0")
+        outcomes = {r["truss_code"]: r for r in json.loads(self.check(audit, 1))["outcomes"]}
+        self.assertIn("positive integer", outcomes[JAVA]["detail"])
+        self.assertEqual(outcomes[KOTLIN]["status"], "pass")
+
     def test_kotlin_and_java_share_one_audit(self):
         cli = ROOT / "java/overtruss-jvm"
         command = [cli, "check", KOTLIN, self.work]
@@ -105,8 +130,9 @@ class ImportChecks(unittest.TestCase):
         self.assertEqual(kotlin_only["excluded"][0]["truss_code"], JAVA)
         (self.work / "Example.java").write_text("import java.util.List; class Example {}")
         mixed = json.loads(self.check(audit, 0))["outcomes"]
-        self.assertEqual([(r["truss_code"], r["status"], r["existing_count"]) for r in mixed],
+        self.assertEqual([(r["truss_code"], r["status"], r["existing_count"]) for r in mixed
+                          if r["truss_code"] in (JAVA, KOTLIN)],
                          [(JAVA, "pass", 0), (KOTLIN, "violation", 2)])
         src.write_text("import jdk.\nclass {")
         partial = json.loads(self.check(audit, 1))["outcomes"]
-        self.assertEqual([r["status"] for r in partial], ["pass", "not_run"])
+        self.assertEqual([r["status"] for r in partial if r["truss_code"] in (JAVA, KOTLIN)], ["pass", "not_run"])

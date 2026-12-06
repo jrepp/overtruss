@@ -1,0 +1,1 @@
+Example.java:1 java.errors.empty-catch empty catch block

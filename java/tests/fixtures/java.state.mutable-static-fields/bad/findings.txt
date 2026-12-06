@@ -1,0 +1,1 @@
+Example.java:1 java.state.mutable-static-fields reassignable static field count

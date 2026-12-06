@@ -1,0 +1,1 @@
+Example.java:1 java.architecture.file-size-limit 3 lines (limit 2)

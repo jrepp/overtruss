@@ -1,4 +1,6 @@
 import com.sun.source.tree.ImportTree;
+import com.sun.source.tree.CompilationUnitTree;
+import com.sun.source.util.SourcePositions;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.Trees;
 import java.io.IOException;
@@ -20,16 +22,20 @@ import javax.tools.ToolProvider;
 /** Source-launchable Java frontend. Parsing imports does not require a project classpath. */
 public final class OverTruss {
     static final String CODE = "java.hygiene.internal-jdk-imports";
-    record Finding(String file, long line, String imported) {}
-    record Scan(String code, int files, List<Finding> findings, List<String> errors) {
+    record Finding(String file, long line, String message) {}
+    record Scan(String code, int files, List<Finding> findings, List<String> errors, String scope) {
+        Scan(String code, int files, List<Finding> findings, List<String> errors) {
+            this(code, files, findings, errors, "");
+        }
         int printCheck() {
             if (files == 0 && errors.isEmpty()) {
                 System.err.println(code + ": no matching sources");
                 return 2;
             }
-            for (var f : findings) System.out.printf("%s:%d %s %s%n", f.file(), f.line(), code, f.imported());
+            for (var f : findings) System.out.printf("%s:%d %s %s%n", f.file(), f.line(), code, f.message());
             errors.forEach(System.err::println);
-            System.out.printf("%s: %d restricted imports in %d files checked%n", code, findings.size(), files);
+            System.out.printf("%s: %d %s in %d files checked%n", code, findings.size(),
+                    code.endsWith(".internal-jdk-imports") ? "restricted imports" : "findings", files);
             return !errors.isEmpty() ? 2 : findings.isEmpty() ? 0 : 1;
         }
     }
@@ -75,23 +81,25 @@ public final class OverTruss {
     }
 
     static Scan scanJava(Path root, List<Path> files) throws IOException {
-        if (files.isEmpty()) return new Scan(CODE, 0, List.of(), List.of());
+        var findings = new ArrayList<Finding>();
+        var errors = parse(files, (unit, positions) -> imports(root, unit, positions, findings));
+        return new Scan(CODE, files.size(), findings, errors);
+    }
+
+    interface UnitVisitor {
+        void visit(CompilationUnitTree unit, SourcePositions positions) throws IOException;
+    }
+
+    static List<String> parse(List<Path> files, UnitVisitor visitor) throws IOException {
+        if (files.isEmpty()) return List.of();
         var compiler = ToolProvider.getSystemJavaCompiler();
         var errors = new DiagnosticCollector<JavaFileObject>();
-        List<Finding> findings = new ArrayList<>();
         try (var manager = compiler.getStandardFileManager(errors, null, StandardCharsets.UTF_8)) {
             var task = (JavacTask) compiler.getTask(null, manager, errors, List.of("-proc:none"), null,
                     manager.getJavaFileObjectsFromPaths(files));
             var positions = Trees.instance(task).getSourcePositions();
             for (var unit : task.parse()) {
-                for (ImportTree declaration : unit.getImports()) {
-                    String name = declaration.getQualifiedIdentifier().toString();
-                    if (restricted(name)) {
-                        long line = unit.getLineMap().getLineNumber(positions.getStartPosition(unit, declaration));
-                        Path file = root.relativize(Path.of(unit.getSourceFile().toUri()));
-                        findings.add(new Finding(file.toString(), line, name));
-                    }
-                }
+                visitor.visit(unit, positions);
             }
         }
         List<String> messages = new ArrayList<>();
@@ -100,6 +108,17 @@ public final class OverTruss {
                 messages.add(diagnostic.toString());
             }
         }
-        return new Scan(CODE, files.size(), findings, messages);
+        return messages;
+    }
+
+    static void imports(Path root, CompilationUnitTree unit, SourcePositions positions, List<Finding> findings) {
+        for (ImportTree declaration : unit.getImports()) {
+            String name = declaration.getQualifiedIdentifier().toString();
+            if (restricted(name)) {
+                long line = unit.getLineMap().getLineNumber(positions.getStartPosition(unit, declaration));
+                Path file = root.relativize(Path.of(unit.getSourceFile().toUri()));
+                findings.add(new Finding(file.toString(), line, name));
+            }
+        }
     }
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,7 +32,7 @@ func TestJVMAcceptance(t *testing.T) {
 			require.True(t, strings.HasPrefix(code, language+"."))
 			require.NotContains(t, indexed, code)
 			indexed = append(indexed, code)
-			require.Equal(t, "syntax", c.Kind)
+			require.Contains(t, []string{"syntax", "typed"}, c.Kind)
 			validateRegressions(t, index.Fixtures, c)
 		}
 		for _, c := range index.measuredCases() {
@@ -51,6 +52,26 @@ func TestJVMAcceptance(t *testing.T) {
 		}
 	}
 	require.ElementsMatch(t, listed, indexed, "every JVM rule needs exactly one acceptance case")
+	if filter == "" || filter == "java.architecture.file-size-limit" {
+		t.Run("shared-file-line-threshold", func(t *testing.T) {
+			const code = "java.architecture.file-size-limit"
+			var limit int
+			for _, truss := range loadRepoRegistry(t).Trusses {
+				if truss.ID == "go.architecture.file-size-limit" {
+					limit = truss.Control.Limits.FileLines
+				}
+			}
+			require.Positive(t, limit)
+			dir := t.TempDir()
+			file := filepath.Join(dir, "Example.java")
+			source := strings.Repeat("// line\n", limit-1) + "class Example {}\n"
+			require.NoError(t, os.WriteFile(file, []byte(source), 0600))
+			checkJVMFixture(t, cli, code, dir, nil)
+			require.NoError(t, os.WriteFile(file, []byte(source+"// line\n"), 0600))
+			want := fmt.Sprintf("Example.java:1 %s %d lines (limit %d)", code, limit+1, limit)
+			checkJVMFixture(t, cli, code, dir, []string{want})
+		})
+	}
 	if filter != "" {
 		require.Contains(t, listed, filter)
 	}
@@ -82,9 +103,14 @@ func checkJVMFixture(t *testing.T, cli string, code engine.Code, dir string, wan
 	require.NoError(t, err, "%s", stderr.String())
 	var audit engine.Result
 	require.NoError(t, json.Unmarshal(raw, &audit))
-	require.Len(t, audit.Outcomes, 1)
-	o := audit.Outcomes[0]
-	require.Equal(t, code, o.TrussCode)
+	var matches []engine.TrussOutcome
+	for _, outcome := range audit.Outcomes {
+		if outcome.TrussCode == code {
+			matches = append(matches, outcome)
+		}
+	}
+	require.Len(t, matches, 1)
+	o := matches[0]
 	require.Equal(t, status, string(o.Status))
 	require.Equal(t, len(want), o.ExistingCount)
 	require.Len(t, o.Sites, len(want))

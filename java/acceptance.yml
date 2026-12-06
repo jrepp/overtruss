@@ -10,3 +10,31 @@ cases:
     regressions:
       - name: static-members
         count: 1
+  - truss: java.architecture.file-size-limit
+    kind: syntax
+    negative: java.architecture.file-size-limit/bad
+    positive: java.architecture.file-size-limit/good
+  - truss: java.architecture.forbidden-imports
+    kind: syntax
+    negative: java.architecture.forbidden-imports/bad
+    positive: java.architecture.forbidden-imports/good
+  - truss: java.complexity.parameter-limit
+    kind: syntax
+    negative: java.complexity.parameter-limit/bad
+    positive: java.complexity.parameter-limit/good
+  - truss: java.errors.empty-catch
+    kind: syntax
+    negative: java.errors.empty-catch/bad
+    positive: java.errors.empty-catch/good
+  - truss: java.state.mutable-static-fields
+    kind: syntax
+    negative: java.state.mutable-static-fields/bad
+    positive: java.state.mutable-static-fields/good
+  - truss: java.concurrency.string-literal-lock
+    kind: syntax
+    negative: java.concurrency.string-literal-lock/bad
+    positive: java.concurrency.string-literal-lock/good
+  - truss: java.types.javac-generic-warnings
+    kind: typed
+    negative: java.types.javac-generic-warnings/bad
+    positive: java.types.javac-generic-warnings/good

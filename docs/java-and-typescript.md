@@ -21,6 +21,51 @@ Choose a source directory to control whether tests and examples are included.
 The walker skips symlinks and directories named `.git`, `.gradle`, `.idea`,
 `build`, `out`, `target`, or `node_modules`.
 
+### Java audit policies
+
+Run `just jvm-tools`, then `java/overtruss-jvm audit --json PROJECT` for the
+Java and Kotlin inventory. Use `java/overtruss-jvm check CODE PROJECT` to
+enforce a single policy. The source-launchable `OverTruss.java` command above
+covers the internal JDK import rule.
+
+The JVM frontend parses the Java sources once for these syntax checks.
+Each row names the unit a reviewer will see in the finding count.
+
+| Java rule (prefix each with `java.`) | One finding counts |
+| --- | --- |
+| `architecture.forbidden-imports` | One explicit import from a forbidden package by the configured source package or a subpackage. Static and wildcard imports count. Fully qualified uses in method bodies are outside its scope. |
+| `architecture.file-size-limit` | One source file over the physical line limit, including comments and blank lines. Default 1000. |
+| `complexity.parameter-limit` | One method or constructor declaring more parameters than the limit. Default 7. |
+| `errors.empty-catch` | One catch block containing zero statements. A comment alone leaves the block empty. |
+| `state.mutable-static-fields` | One explicitly static, reassignable field. Final references to mutable objects are outside its scope. |
+| `concurrency.string-literal-lock` | One synchronized block whose monitor expression is a string literal, including a parenthesized literal. |
+| `hygiene.internal-jdk-imports` | One explicit import of a restricted JDK name. |
+| `types.javac-generic-warnings` | One raw type or unchecked diagnostic from javac attribution for the configured compilation. Compiler errors leave this check incomplete. |
+
+Place optional settings in `overtruss-java.properties` at the audit root.
+Both limits accept positive integers. Values exactly at the limit pass.
+
+```properties
+file_lines=450
+max-parameters=5
+forbid-imports.example.ui=example.storage.internal,example.transport.internal
+javac.sources=src/main/java
+javac.classpath=build/classes/kotlin/main,lib/api.jar
+```
+
+Each `forbid-imports.` key names one source package. Its value lists forbidden
+target packages. Both match whole package segments. The audit excludes this
+rule until a boundary is declared.
+
+`javac.sources` opts one source subtree into compiler lint. Supply its
+classpath as a comma-separated list of existing directories or jars. A
+JDK-only compilation can omit the classpath. The worker uses the running JDK,
+disables annotation processing, and writes no classes. Use it on a compilation
+whose dependencies and generated types are available locally. Separate release
+targets, Gradle variants and Error Prone configuration need build-aware workers.
+The JSON outcome records the compilation subtree. The syntax checks cover the
+entire audit root even when compiler attribution fails.
+
 ## TypeScript and JavaScript
 
 Use Node 24 or newer. Install the parser once in the OverTruss checkout.
