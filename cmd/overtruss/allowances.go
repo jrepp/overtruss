@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jrepp/overtruss/go/scan"
 	"github.com/jrepp/overtruss/internal/engine"
 )
 
@@ -218,21 +219,38 @@ func readRevision(ctx context.Context, repo, commit string) (revisionSnapshot, e
 		if truss.Mode != engine.ModeRatchet {
 			continue
 		}
-		if err := validateGitPath(truss.Baseline); err != nil {
-			return revisionSnapshot{}, fmt.Errorf("truss %s baseline: %w", truss.ID, err)
-		}
-		baselineBytes, err := gitBlob(ctx, repo, treeID, len(commit)/hexCharactersPerByte, truss.Baseline)
+		baseline, err := committedBaseline(ctx, repo, treeID, len(commit)/hexCharactersPerByte, truss)
 		if err != nil {
 			return revisionSnapshot{}, fmt.Errorf("truss %s baseline %s: %w", truss.ID, truss.Baseline, err)
 		}
-		baseline, err := engine.ParseBaseline(strings.NewReader(string(baselineBytes)))
-		if err != nil {
-			return revisionSnapshot{}, fmt.Errorf("truss %s baseline %s: %w", truss.ID, truss.Baseline, err)
-		}
-		snapshot.baselines[truss.ID] = revisionBaseline{path: truss.Baseline, counts: baseline}
+		snapshot.baselines[truss.ID] = baseline
 	}
 	return snapshot, nil
 }
+
+func committedBaseline(ctx context.Context, repo, tree string, idBytes int, truss engine.Truss) (revisionBaseline, error) {
+	if truss.Control.Tool == engine.ToolScan && truss.Control.Check == scan.CheckImportEdges {
+		data, err := gitBlob(ctx, repo, tree, idBytes, architectureTarget)
+		if err == nil {
+			counts, parseErr := parseTargetEdgeAllowlist(data)
+			if parseErr != nil {
+				return revisionBaseline{}, fmt.Errorf("%s: %w", architectureTarget, parseErr)
+			}
+			return revisionBaseline{path: architectureTarget, counts: counts}, nil
+		}
+		if !errors.Is(err, errMissingGitPath) {
+			return revisionBaseline{}, err
+		}
+	}
+	data, err := gitBlob(ctx, repo, tree, idBytes, truss.Baseline)
+	if err != nil {
+		return revisionBaseline{}, err
+	}
+	counts, err := engine.ParseBaseline(bytes.NewReader(data))
+	return revisionBaseline{path: truss.Baseline, counts: counts}, err
+}
+
+var errMissingGitPath = errors.New("missing committed path")
 
 func validCommitID(value string) bool {
 	if len(value) != 40 && len(value) != 64 {
@@ -278,7 +296,7 @@ func gitBlob(ctx context.Context, repo, rootTree string, objectIDBytes int, file
 		}
 		entry, exists := entries[component]
 		if !exists {
-			return nil, fmt.Errorf("committed path %q is missing", file)
+			return nil, fmt.Errorf("%w %q", errMissingGitPath, file)
 		}
 		last := index == len(components)-1
 		if !last {
