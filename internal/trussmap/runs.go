@@ -39,16 +39,16 @@ type KeptRun struct {
 
 // RunName names a run's directory after the commit it counted: its date,
 // its short hash, the family when one was chosen, and whether the tree had
-// changes. A tree outside git is one unversioned run.
+// changes. A tree outside git is one unversioned run per family.
 func RunName(p Profile) string {
-	if p.Head == "" {
-		return unversioned
+	name := unversioned
+	if p.Head != "" {
+		day := undated
+		if t, err := time.Parse(time.RFC3339, p.Committed); err == nil {
+			day = t.UTC().Format(dayLayout)
+		}
+		name = day + "-" + p.Head[:min(len(p.Head), shortHeadAt)]
 	}
-	day := undated
-	if t, err := time.Parse(time.RFC3339, p.Committed); err == nil {
-		day = t.UTC().Format(dayLayout)
-	}
-	name := day + "-" + p.Head[:min(len(p.Head), shortHeadAt)]
 	if p.Family != "" {
 		name += "-" + strings.ToLower(p.Family)
 	}

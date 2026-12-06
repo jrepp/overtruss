@@ -122,7 +122,7 @@ Nothing in the core is tied to one repository's layout. Units, groups and edges 
 
 ## Runs, profiles and comparison
 
-Each map run is kept as a directory under `.overtruss/maps/`, named after the commit it counted, not the clock: `<commit date>-<short head>`, with `-<family>` when one family was chosen and `-dirty` when the tree had changes. A tree outside git is one `unversioned` run. Running the map again at one commit replaces that run. The directory holds the page, `index.html`, and the run's record, `profile.json`. `--runs DIR` names another directory; `--runs ''` keeps no history. `--out` still writes the page to `.overtruss/map.html`.
+Each map run is kept as a directory under `.overtruss/maps/`, named after the commit it counted, not the clock: `<commit date>-<short head>`, with `-<family>` when one family was chosen and `-dirty` when the tree had changes. A tree outside git keeps one `unversioned` run, with the family suffix when one was chosen. Running the map again at one commit replaces that run. The directory holds the page, `index.html`, and the run's record, `profile.json`. `--runs DIR` names another directory; `--runs ''` keeps no history. `--out` still writes the page to `.overtruss/map.html`.
 
 `profile.json` is `overtruss/map-profile/v1` (`truss/schema/map-profile-v1.schema.json`): the language, project, registry label and digest, family, head, commit date, dirty flag, the lines measured, and for each family the trusses it has, how many were measured, found clean, and the findings they sum to, then one row per truss with its mode, outcome status and total. It holds counts, not ratios, so a reader derives any rate. A truss's total is its existing and new counts; recorded occurrences are approved and not counted.
 

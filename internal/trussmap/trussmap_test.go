@@ -127,6 +127,7 @@ func TestForFamilyKeepsOneFamilyAndTheGraph(t *testing.T) {
 
 func TestRunNameFollowsTheCommitNotTheClock(t *testing.T) {
 	require.Equal(t, "unversioned", RunName(Profile{}))
+	require.Equal(t, "unversioned-hygiene", RunName(Profile{Family: "hygiene"}), "a family run never replaces the whole run")
 	require.Equal(t, "20261201-0123456789ab", RunName(Profile{Head: headCommit, Committed: committedAt}))
 	require.Equal(t, "undated-0123456789ab-hygiene-dirty", RunName(Profile{Head: headCommit, Family: "Hygiene", Dirty: true}))
 	require.Equal(t, "shop (java) 0123456 2026-12-01 · hygiene (changes)",
