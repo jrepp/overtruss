@@ -509,14 +509,129 @@ td, th, figcaption, .sides > div {
   align-items: center;
 }
 
-.layer-row {
-  border-top: 2px solid var(--line);
-  padding: .6rem 0;
+#dependency-layers { scroll-margin-top: 4rem; }
+.layer-controls { justify-content: flex-start; margin-bottom: .6rem; }
+.layer-controls #layer-scope { margin: 0; }
+#layer-previous:disabled { display: none; }
+.layer-controls input, .layer-controls button { height: 2.25rem; margin: 0; border-radius: var(--radius); }
+.layer-controls input { margin-inline-start: auto; width: min(16rem, 100%); }
+#layer-scope { margin: 1rem 0 .5rem; font-weight: 650; overflow-wrap: anywhere; }
+.layer-overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(4.5rem, 100%), 1fr));
+  gap: 1px;
+  background: var(--line);
+  border-bottom: 1px solid var(--line);
 }
-
-.layer-row h3 {
-  margin: 0 0 .4rem;
-  font-size: 1rem;
+.layer-overview:empty { display: none; }
+.layer-overview button {
+  display: grid;
+  align-content: end;
+  gap: .25rem;
+  padding: .45rem .6rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--panel);
+  text-align: left;
+  font: 600 .75rem/1.4 system-ui, sans-serif;
+}
+.layer-overview button:hover, .layer-overview button:focus-visible { background: var(--accent-soft); }
+.layer-overview button:focus-visible { outline-offset: -3px; }
+.layer-bar { display: flex; align-items: end; height: 2rem; border-bottom: 1px solid var(--gutter); }
+.layer-bar i { width: 100%; min-height: 2px; background: var(--muted); }
+.layer-overview button:hover i, .layer-overview button:focus-visible i { background: var(--accent); }
+.layer-row {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+  border-top: 1px solid var(--line);
+  padding: .8rem 0;
+}
+.layer-row h3 { margin: 0; font: 800 1.05rem/1.35 system-ui, sans-serif; letter-spacing: -.025em; }
+.layer-row h3 small { display: block; margin-top: .15rem; font: 400 .75rem/1.5 system-ui, sans-serif; letter-spacing: normal; color: var(--muted); }
+.layer-row .layer-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
+  gap: .15rem .75rem;
+}
+.layer-row button {
+  min-width: 0;
+  padding: .32rem .45rem;
+  border: 0;
+  border-inline-start: 2px solid var(--line);
+  border-radius: 0;
+  font: .83rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.layer-row button:hover, .layer-row button:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
+.layer-path { color: var(--muted); }
+.layer-name { font-weight: 650; }
+.layer-list button[aria-pressed="true"] .layer-path { color: inherit; }
+.layer-wires { display: none; }
+#layer-rows button[data-size]::after {
+  content: attr(data-size);
+  display: block;
+  color: var(--muted);
+  font: 400 .75rem/1.5 system-ui, sans-serif;
+}
+#layer-rows button[aria-pressed="true"]::after { color: inherit; }
+@media (min-width: 52rem) {
+  #layer-rows.layer-diagram {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: repeat(var(--ranks), minmax(0, 1fr));
+    max-height: none;
+    padding: 0;
+    overflow: visible;
+  }
+  .layer-diagram .layer-row {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-inline-end: 1px dashed var(--line);
+  }
+  .layer-diagram .layer-row:last-of-type { border: 0; }
+  .layer-diagram h3 {
+    padding: .55rem .8rem;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+    font: 650 .8rem/1.4 system-ui, sans-serif;
+  }
+  .layer-diagram h3 small { display: none; }
+  .layer-diagram .layer-list {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    padding: var(--wire-space) 16% 1.4rem;
+  }
+  .layer-diagram .layer-list button {
+    border: 1px solid var(--gutter);
+    border-radius: var(--radius);
+    padding: .5rem .65rem;
+    background: var(--bg);
+    font-size: .93rem;
+  }
+  .layer-diagram .layer-list button:is(:hover,:focus-visible,[aria-pressed="true"]) {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--fg);
+  }
+  .layer-diagram .layer-wires {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: -1;
+  }
+  .layer-wires path { fill: none; stroke: var(--gutter); stroke-width: 1.5; }
+  .layer-wires .traced { stroke: var(--accent); stroke-width: 2.5; }
+  .layer-wires .quiet { opacity: .2; }
 }
 
 .layer-list button {
@@ -525,10 +640,71 @@ td, th, figcaption, .sides > div {
 }
 
 .layer-detail {
-  border-left: 3px solid var(--accent);
-  padding-left: 1rem;
-  margin: 1rem 0;
+  background: var(--panel);
+  border-top: 3px solid var(--accent);
+  padding: 1rem;
   overflow-wrap: anywhere;
+}
+.layer-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+#layer-rows, #layer-detail { max-height: 56vh; overflow: auto; }
+#layer-rows { padding: 0 1rem; }
+.layer-row:first-child { border: 0; }
+.layer-list button[aria-pressed="true"] { color: var(--accent-fg); background: var(--accent); }
+#layer-detail h3 { margin-top: 0; }
+#layer-detail:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2.4rem;
+  align-items: start;
+}
+.flow-center {
+  position: sticky;
+  top: 0;
+  padding: 1rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+}
+.flow-center::before, .flow-center::after {
+  content: '→';
+  position: absolute;
+  top: .65rem;
+  width: 2.4rem;
+  text-align: center;
+  color: var(--muted);
+  font-size: 1.4rem;
+}
+.flow-center::before { right: 100%; }
+.flow-center::after { left: 100%; }
+.flow-side h4 { display: flex; justify-content: space-between; margin: .7rem 0; }
+.flow-side h4 small { color: var(--muted); font-variant-numeric: tabular-nums; }
+#layer-detail .layer-list { display: grid; }
+#layer-detail .layer-list button { width: 100%; }
+.layer-workspace:has(#layer-detail:not([hidden])) #layer-rows { max-height: 24vh; }
+.layer-workspace:has(#layer-detail[hidden]) { grid-template-columns: 1fr; }
+.layer-workspace.package-focus #layer-detail { grid-row: 1; max-height: none; border-top: 0; }
+.package-focus #layer-index-toggle { grid-row: 2; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: .65rem 1rem; }
+.package-focus:has(#layer-index-toggle[aria-expanded="false"]) :is(#layer-overview,#layer-rows) { display: none; }
+.package-focus #layer-detail .layer-list { gap: .2rem; }
+.package-focus #layer-detail .layer-list button { font: .85rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; padding: .4rem .6rem; border-radius: var(--radius); }
+.package-focus .flow-center { border-inline-start: 3px solid var(--accent); }
+.package-focus .flow-center h3 { font: 700 1.05rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+@media (max-width: 44rem) {
+  #layer-detail:not([hidden]) { grid-template-columns: 1fr; gap: .8rem; }
+  .flow-center { position: relative; }
+  .flow-center::before, .flow-center::after { content: none; }
+  .flow-side .layer-list { max-height: 8rem; overflow: auto; }
+  .layer-workspace { grid-template-columns: 1fr; }
+  .layer-row { grid-template-columns: 1fr; gap: .4rem; }
+  .layer-row h3 small { display: inline; margin-inline-start: .5rem; }
+  .layer-controls input { flex: 1 1 11rem; min-width: 0; }
+  .layer-workspace:has(#layer-detail:not([hidden])) #layer-rows { max-height: 28vh; }
 }
 
 .module-overview {
@@ -979,11 +1155,12 @@ nav {
 <p class="meta" id="scope-note"></p></div>
 <figure class="import-network"><figcaption id="graph-caption"></figcaption>
 <div class="graph-controls"><label>Zoom level<select id="graph-zoom" aria-label="Dependency graph zoom level"></select></label><label>Labels<select id="graph-labels" aria-label="Dependency graph label visibility"><option value="auto">Auto</option><option value="always">Always</option><option value="none">None</option></select></label></div>
+<div id="graph-index" hidden><label>Find by name <input id="graph-query" type="search"></label><p id="graph-count" class="meta" role="status"></p><div id="graph-results" class="layer-list"></div></div>
 <svg id="import-network" viewBox="-190 -132 380 264" aria-label="Dependencies. Select a node to see its edges."></svg></figure>
 <figure id="families" class="family-chart"><figcaption>Rule families · clean share of measured checks</figcaption><svg id="family-radar" viewBox="-155 -155 310 310" aria-label="Clean checks by family"></svg><p class="meta">Outer ring = 100% clean.</p></figure></section>
 <section id="dependency-layers"><h2>Dependency layers</h2>
-<p id="layer-explanation"></p><div class="layer-controls"><button id="layer-back" hidden></button><label>Filter <input id="layer-filter" type="search"></label></div>
-<p id="layer-scope" class="meta" aria-live="polite"></p><div id="layer-detail" class="layer-detail" hidden aria-live="polite"></div><div id="layer-rows"></div></section>
+<p id="layer-explanation"></p><div class="layer-controls"><button id="layer-previous" disabled>← Back</button><button id="layer-back" hidden></button><p id="layer-scope" class="meta" aria-live="polite"></p><input id="layer-filter" type="search" aria-label="Filter layers by name"></div>
+<div class="layer-workspace"><div id="layer-detail" class="layer-detail" hidden tabindex="-1"></div><button id="layer-index-toggle" hidden aria-controls="layer-rows layer-overview" aria-expanded="false"></button><div role="navigation" id="layer-overview" class="layer-overview" aria-label="Jump to a layer"></div><div id="layer-rows"></div></div></section>
 <details class="family-table"><summary>Results by family</summary><table><thead><tr><th>Family</th><th>Clean</th><th>With findings</th><th>Review or unmeasured</th></tr></thead><tbody id="familyRows"></tbody></table></details>
 <section id="heatmap"><h2>Heatmap</h2>
 <p id="coverage-source" hidden></p>
@@ -1170,7 +1347,7 @@ const scope = [
 $('#scope-metrics').append(...scope.map(([label, value]) => h('div', {}, h('dt', {text: label}), h('dd', {text: value}))));
 $('#scope-note').textContent = 'Physical lines in scanned ' + vocab.language + ' files include tests, comments and blank lines. Connections count distinct '
   + unitSingular + '-to-' + unitSingular + ' ' + edge.plural + ' within this project.';
-$('#graph-caption').textContent = capital(edge.singular) + ' graph · arrows point from a ' + unitSingular + ' to the ' + unitPlural + ' it ' + lower(edge.outgoing);
+const graphCaption = capital(edge.singular) + ' graph · arrows point from a ' + unitSingular + ' to the ' + unitPlural + ' it ' + lower(edge.outgoing);
 $('#graph-zoom').append(h('option', {value: 'unit', selected: units.length <= 16, text: capital(unitSingular)}), h('option', {value: 'group', selected: units.length > 16, text: capital(groupSingular)}));
 $('#heat-zoom').append(
   h('option', {value: 'group', text: capital(groupSingular)}), h('option', {value: 'unit', selected: true, text: capital(unitSingular)}),
@@ -1641,65 +1818,161 @@ function dependencyLayers(nodes) {
 
 let layerGroup = '', layerSelected = '', layerGroupSelected = '', layerLimit = new Map();
 const layerBatch = 20;
-$('#layer-explanation').textContent = 'Higher layers depend on lower layers. ↔ marks a cycle whose members share a layer. Layers describe the observed graph, not an architecture policy. Select a '
-  + groupSingular + ' to see its connections and inspect its ' + unitPlural + ', then select a ' + unitSingular + ' to see its direct connections.';
+const layerHistory = [];
+function rememberLayer() {
+  layerHistory.push({group: layerGroup, unit: layerSelected, selectedGroup: layerGroupSelected,
+    indexOpen: $('#layer-index-toggle').getAttribute('aria-expanded') === 'true',
+    filter: $('#layer-filter').value, limits: new Map(layerLimit), scroll: $('#layer-rows').scrollTop, detailScroll: $('#layer-detail').scrollTop});
+}
+$('#layer-previous').onclick = () => {
+  const previous = layerHistory.pop();
+  if (!previous) return;
+  layerGroup = previous.group;
+  layerSelected = previous.unit;
+  layerGroupSelected = previous.selectedGroup;
+  layerLimit = previous.limits;
+  $('#layer-filter').value = previous.filter;
+  drawLayers(previous.indexOpen);
+  $('#layer-rows').scrollTop = previous.scroll;
+  $('#layer-detail').scrollTop = previous.detailScroll;
+};
 $('#layer-filter').placeholder = 'Filter by name';
 
 function drawLayerDetail() {
   const detail = $('#layer-detail');
-  detail.replaceChildren();
-  if (!layerGroup && layerGroupSelected) {
-    const group = groups.find(entry => entry.id === layerGroupSelected);
-    if (!group) { detail.hidden = true; return; }
-    detail.hidden = false;
-    const incoming = groups.filter(entry => entry.imports.includes(group.id)).map(entry => entry.id);
-    const open = h('button', {type: 'button', text: 'View ' + unitPlural + ' in ' + group.id});
-    open.addEventListener('click', () => { layerGroup = group.id; layerSelected = ''; $('#layer-filter').value = ''; layerLimit.clear(); drawLayers(); });
-    detail.append(h('h3', {text: group.id}), open);
-    for (const [label, ids] of [[edge.outgoing, group.imports], [edge.incoming, incoming]]) {
-      const list = h('div', {class: 'layer-list'});
-      for (const id of ids) {
-        const button = h('button', {type: 'button', text: id});
-        button.addEventListener('click', () => { layerGroupSelected = id; drawLayers(); });
-        list.append(button);
-      }
-      detail.append(h('p', {}, h('strong', {text: label + ' (' + ids.length + ')'})), ids.length ? list : h('p', {text: 'None'}));
-    }
-    return;
-  }
   const unit = unitById.get(layerSelected);
-  detail.hidden = !unit;
-  if (!unit) return;
-  detail.append(h('h3', {text: unit.id}));
-  for (const [label, ids] of [[edge.outgoing, unit.imports], [edge.incoming, importers.get(unit.id) || []]]) {
+  const selected = layerGroup ? unit : groups.find(group => group.id === layerGroupSelected);
+  detail.replaceChildren();
+  detail.hidden = !selected;
+  if (!selected) return;
+
+  const incoming = unit ? importers.get(unit.id) || [] : groups.filter(group => group.imports.includes(selected.id)).map(group => group.id);
+  const center = h('div', {class: 'flow-center'}, h('small', {text: capital(unit ? unitSingular : groupSingular)}), h('h3', {text: selected.id}));
+  if (unit) {
+    center.append(h('a', {href: '#unit-' + encodeURIComponent(unit.id), text: 'Open details'}));
+  } else {
+    const open = h('button', {type: 'button', text: 'View ' + unitPlural + ' in ' + selected.id});
+    open.onclick = () => {
+      rememberLayer();
+      layerGroup = selected.id;
+      layerSelected = '';
+      $('#layer-filter').value = '';
+      layerLimit.clear();
+      drawLayers();
+      $('#layer-filter').focus();
+    };
+    center.append(open);
+  }
+
+  function neighbors(label, ids) {
     const list = h('div', {class: 'layer-list'});
     let shown = 0;
     function showMore() {
       list.querySelector('.layer-more')?.remove();
       for (const id of ids.slice(shown, shown + layerBatch)) {
         const button = h('button', {type: 'button', text: id});
-        button.addEventListener('click', () => { layerGroup = unitById.get(id).group; layerSelected = id; $('#layer-filter').value = ''; layerLimit.clear(); drawLayers(); });
+        button.onclick = () => {
+          rememberLayer();
+          if (unit) {
+            layerGroup = unitById.get(id).group;
+            layerSelected = id;
+          } else {
+            layerGroupSelected = id;
+          }
+          $('#layer-filter').value = '';
+          layerLimit.clear();
+          drawLayers();
+          focusLayerDetail();
+        };
         list.append(button);
       }
       shown = Math.min(shown + layerBatch, ids.length);
       if (shown < ids.length) {
         const more = h('button', {type: 'button', class: 'layer-more', text: 'Show more (' + (ids.length - shown) + ')'});
-        more.addEventListener('click', showMore);
+        more.onclick = showMore;
         list.append(more);
       }
     }
     showMore();
-    detail.append(h('p', {}, h('strong', {text: label + ' (' + ids.length + ')'})), ids.length ? list : h('p', {text: 'None'}));
+    return h('section', {class: 'flow-side'}, h('h4', {}, label, h('small', {text: String(ids.length)})), ids.length ? list : h('span', {class: 'meta', text: 'None'}));
   }
-  detail.append(h('p', {}, h('a', {href: '#unit-' + encodeURIComponent(unit.id), text: 'Open ' + unitSingular + ' details'})));
+  detail.append(neighbors(edge.incoming, incoming), center, neighbors(edge.outgoing, selected.imports));
 }
 
-function drawLayers() {
+function focusLayerDetail() {
+  const panel = $('#layer-detail');
+  panel.scrollTop = 0;
+  panel.focus();
+}
+
+let wireObserver;
+function drawDirectoryWires(rows, nodes, selected) {
+  const svg = svgNode(rows, 'svg', {class: 'layer-wires', 'aria-hidden': 'true'});
+  const buttons = new Map([...rows.querySelectorAll('button[title]')].map(button => [button.title, button]));
+  const links = nodes.flatMap(node => node.imports.filter(id => buttons.has(node.id) && buttons.has(id))
+    .map(id => ({from: node.id, to: id, path: svgNode(svg, 'path', {})})));
+  function trace(id) {
+    for (const link of links) {
+      const active = id === link.from || id === link.to;
+      link.path.setAttribute('class', active ? 'traced' : id ? 'quiet' : '');
+    }
+  }
+  for (const [id, button] of buttons) {
+    button.onpointerenter = button.onfocus = () => trace(id);
+    button.onpointerleave = button.onblur = () => trace(selected);
+  }
+  trace(selected);
+  function layout() {
+    if (!svg.clientWidth) return;
+    const bounds = svg.getBoundingClientRect();
+    let lane = 0;
+    for (const {from, to, path} of links) {
+      const a = buttons.get(from).getBoundingClientRect(), b = buttons.get(to).getBoundingClientRect();
+      const x = a.right - bounds.left, y = a.top + a.height / 2 - bounds.top;
+      const end = b.left - bounds.left, bottom = b.top + b.height / 2 - bounds.top;
+      const gap = end - x;
+      let route;
+      if (gap > 0 && gap < bounds.width / Number(rows.style.getPropertyValue('--ranks'))) {
+        route = 'C ' + (x + gap / 2) + ' ' + y + ' ' + (end - gap / 2) + ' ' + bottom + ' ' + end + ' ' + bottom;
+      } else {
+        const track = buttons.get(from).closest('section').querySelector('h3').getBoundingClientRect().bottom - bounds.top + 8 + 5 * lane++;
+        route = 'H ' + (x + 7) + ' V ' + track + ' H ' + (end - 7) + ' V ' + bottom + ' H ' + end;
+      }
+      path.setAttribute('d', 'M ' + x + ' ' + y + ' ' + route + ' m -5 -3 5 3 -5 3');
+    }
+  }
+  if (typeof ResizeObserver !== 'undefined') {
+    wireObserver = new ResizeObserver(layout);
+    wireObserver.observe(rows);
+    for (const button of buttons.values()) wireObserver.observe(button);
+  }
+  layout();
+}
+
+function drawLayers(indexOpen = Boolean($('#layer-filter').value)) {
+  wireObserver?.disconnect();
+  $('#layer-previous').disabled = !layerHistory.length;
   const inGroup = layerGroup !== '';
+  const focused = inGroup && Boolean(layerSelected);
+  const toggle = $('#layer-index-toggle');
+  const workspace = $('.layer-workspace');
+  workspace.classList.toggle('package-focus', focused);
+  if (focused) workspace.prepend($('#layer-detail'));
+  else workspace.append($('#layer-detail'));
+  toggle.hidden = !focused;
+  const setIndexOpen = open => {
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.textContent = (open ? '▾ ' : '▸ ') + capital(unitPlural) + ' in ' + layerGroup;
+  };
+  setIndexOpen(indexOpen);
+  toggle.onclick = () => setIndexOpen(toggle.getAttribute('aria-expanded') !== 'true');
   const nodes = inGroup ? units.filter(unit => unit.group === layerGroup).map(unit => ({id: unit.id, imports: unit.imports}))
     : groups.map(group => ({id: group.id, imports: group.imports}));
   const filter = $('#layer-filter').value.trim().toLocaleLowerCase();
   const exactLayers = dependencyLayers(nodes);
+  const hasCycle = exactLayers.some(layer => layer.members.some(member => member.cycle));
+  $('#layer-explanation').textContent = 'Higher layers depend on lower layers. Select a name to trace its direct connections.'
+    + (hasCycle ? ' ↔ marks members of a dependency cycle.' : '');
   // A deep chain can have thousands of ranks. Bucket adjacent ranks to keep
   // the overview navigable while retaining the exact range in each heading.
   const span = Math.max(1, Math.ceil((exactLayers[0]?.level + 1 || 0) / 12));
@@ -1711,27 +1984,51 @@ function drawLayers() {
     entry.low = layer.level;
     for (const member of layer.members) entry.members.push(member);
   }
-  const layers = [...buckets.values()];
+  const layers = [...buckets.values()].map(layer => ({
+    ...layer, members: layer.members.filter(member => member.id.toLocaleLowerCase().includes(filter))
+  })).filter(layer => layer.members.length);
+  const overview = $('#layer-overview');
+  overview.replaceChildren();
+  overview.setAttribute('aria-label', 'Jump to a layer by ' + (inGroup ? unitSingular : groupSingular) + ' count');
+  const peak = Math.max(1, ...layers.map(layer => layer.members.length));
   const rows = $('#layer-rows');
   rows.replaceChildren();
+  const linkCount = nodes.reduce((sum, node) => sum + node.imports.length, 0);
+  const diagram = !inGroup && layers.length > 0 && layers.length <= 6 && nodes.length <= 14 && linkCount <= 24;
+  rows.classList.toggle('layer-diagram', diagram);
+  rows.style.setProperty('--ranks', layers.length);
+  rows.style.setProperty('--wire-space', (20 + linkCount * 5) + 'px');
+  const groupSizes = new Map();
+  if (!inGroup) for (const unit of units) groupSizes.set(unit.group, (groupSizes.get(unit.group) || 0) + 1);
   const back = $('#layer-back');
   back.hidden = !inGroup;
   back.textContent = 'All ' + vocab.group.plural;
-  $('#layer-scope').textContent = inGroup ? capital(groupSingular) + ': ' + layerGroup + ' · layers use connections within this ' + groupSingular + '.'
-    : capital(vocab.group.plural) + ' · connections are aggregated from ' + unitPlural + '.';
+  $('#layer-scope').textContent = [capital(vocab.group.plural), layerGroup || layerGroupSelected].filter(Boolean).join('  /  ');
   drawLayerDetail();
   let matches = 0;
   for (const layer of layers) {
-    const members = layer.members.filter(member => member.id.toLocaleLowerCase().includes(filter));
-    if (!members.length) continue;
+    const members = layer.members;
     matches += members.length;
     const list = h('div', {class: 'layer-list'}), limit = layerLimit.get(layer.level) || layerBatch;
     for (const member of members.slice(0, limit)) {
-      const button = h('button', {type: 'button', text: member.id + (member.cycle ? ' ↔' : ''), 'aria-label': member.id + (member.cycle ? ' (part of a cycle)' : '')});
+      const prefix = layerGroup + '/';
+      const name = inGroup && member.id.startsWith(prefix) ? member.id.slice(prefix.length) : member.id;
+      const split = name.lastIndexOf('/') + 1;
+      const button = h('button', {type: 'button', title: member.id, 'aria-label': member.id + (member.cycle ? ' (part of a cycle)' : '')},
+        h('span', {class: 'layer-path', text: name.slice(0, split)}),
+        h('span', {class: 'layer-name', text: name.slice(split)}), member.cycle ? ' ↔' : '');
+      button.setAttribute('aria-pressed', String(member.id === (inGroup ? layerSelected : layerGroupSelected)));
+      if (!inGroup) {
+        const size = groupSizes.get(member.id);
+        button.dataset.size = size + ' ' + (size === 1 ? unitSingular : unitPlural);
+        button.setAttribute('aria-label', button.getAttribute('aria-label') + ', ' + button.dataset.size);
+      }
       button.addEventListener('click', () => {
+        rememberLayer();
         if (inGroup) layerSelected = member.id;
         else layerGroupSelected = member.id;
         drawLayers();
+        focusLayerDetail();
       });
       list.append(button);
     }
@@ -1741,17 +2038,70 @@ function drawLayers() {
       list.append(more);
     }
     const title = layer.high === layer.low ? 'Layer ' + (layer.high + 1) : 'Layers ' + (layer.high + 1) + '–' + (layer.low + 1);
-    rows.append(h('section', {class: 'layer-row'}, h('h3', {text: title + ' · ' + members.length + (members.length === 1 ? ' item' : ' items')}), list));
+    const noun = inGroup ? vocab.unit : vocab.group;
+    const count = members.length + ' ' + (members.length === 1 ? noun.singular : noun.plural);
+    const heading = h('h3', {tabindex: '-1'}, title + ' ', h('small', {text: count}));
+    rows.append(h('section', {class: 'layer-row'}, heading, list));
+    if (diagram) continue;
+    const bar = h('i');
+    bar.style.height = (100 * members.length / peak) + '%';
+    const label = title + ' · ' + count;
+    const jump = h('button', {type: 'button', title: label, 'aria-label': label},
+      h('span', {class: 'layer-bar', 'aria-hidden': 'true'}, bar), title, h('span', {text: count}));
+    jump.onclick = () => {
+      heading.focus({preventScroll: true});
+      rows.scrollTop += heading.getBoundingClientRect().top - rows.getBoundingClientRect().top - 10;
+    };
+    overview.append(jump);
   }
+  if (diagram) drawDirectoryWires(rows, nodes, layerGroupSelected);
   if (!matches) rows.append(h('p', {text: nodes.length ? 'No names match the filter.' : 'No dependencies to display.'}));
 }
-$('#layer-back').addEventListener('click', () => { layerGroup = ''; layerSelected = ''; layerGroupSelected = ''; layerLimit.clear(); $('#layer-filter').value = ''; drawLayers(); });
+$('#layer-back').addEventListener('click', () => { rememberLayer(); layerGroup = ''; layerSelected = ''; layerGroupSelected = ''; layerLimit.clear(); $('#layer-filter').value = ''; drawLayers(); $('#layer-filter').focus(); });
 $('#layer-filter').addEventListener('input', () => { layerLimit.clear(); drawLayers(); });
 drawLayers();
 
 function graphNodes() {
   if ($('#graph-zoom').value === 'group') return groups.map(group => ({id: group.id, label: group.id, imports: group.imports}));
   return units.map(unit => ({id: unit.id, label: unit.id, imports: unit.imports}));
+}
+
+function drawGraphIndex(nodes, zoom) {
+  const incoming = new Map();
+  for (const node of nodes) for (const id of node.imports) incoming.set(id, (incoming.get(id) || 0) + 1);
+  const degree = node => node.imports.length + (incoming.get(node.id) || 0);
+  nodes.sort((a, b) => degree(b) - degree(a) || a.id.localeCompare(b.id));
+  const query = $('#graph-query');
+  query.value = '';
+  function render(limit) {
+    const needle = query.value.trim().toLowerCase();
+    const matches = nodes.filter(node => node.id.toLowerCase().includes(needle));
+    $('#graph-count').textContent = Math.min(limit, matches.length) + ' of ' + matches.length + ' '
+      + (zoom === 'unit' ? unitPlural : vocab.group.plural) + ' · most connections first';
+    const results = $('#graph-results');
+    results.replaceChildren();
+    for (const node of matches.slice(0, limit)) {
+      const link = h('a', {href: '#layer-detail', text: node.id + ' · ' + edge.outgoing + ' ' + node.imports.length
+        + ' · ' + edge.incoming + ' ' + (incoming.get(node.id) || 0)});
+      link.addEventListener('click', () => {
+        rememberLayer();
+        layerGroup = zoom === 'unit' ? unitById.get(node.id).group : '';
+        layerSelected = zoom === 'unit' ? node.id : '';
+        layerGroupSelected = zoom === 'group' ? node.id : '';
+        $('#layer-filter').value = '';
+        layerLimit.clear();
+        drawLayers();
+      });
+      results.append(link);
+    }
+    if (matches.length > limit) {
+      const more = h('button', {type: 'button', text: 'Show more'});
+      more.onclick = () => render(limit + layerBatch);
+      results.append(more);
+    }
+  }
+  query.oninput = () => render(layerBatch);
+  render(layerBatch);
 }
 
 function drawGraph() {
@@ -1761,6 +2111,15 @@ function drawGraph() {
   const labelMode = $('#graph-labels').value;
   const nodes = graphNodes();
   svg.replaceChildren();
+  const dense = nodes.length > 32 || nodes.reduce((sum, node) => sum + node.imports.length, 0) > 80;
+  $('#graph-index').hidden = !dense;
+  $('#graph-caption').textContent = dense ? capital(edge.singular) + ' connections' : graphCaption;
+  $('#graph-labels').parentElement.hidden = dense;
+  svg.style.display = dense ? 'none' : '';
+  if (dense) {
+    drawGraphIndex(nodes, zoom);
+    return;
+  }
   if (!nodes.length) {
     svg.replaceWith('No ' + vocab.language + ' ' + unitPlural + ' found.');
     return;
