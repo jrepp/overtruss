@@ -5,6 +5,21 @@ permissions:
   contents: read
 
 jobs:
+  language-imports:
+    name: Java and TypeScript / import checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: extractions/setup-just@v4
+      - run: just language-imports
+
   go:
     name: Go / ${{ matrix.lane }}
     runs-on: ubuntu-latest
@@ -74,7 +89,7 @@ jobs:
       - run: just contract-test
 
   publish:
-    needs: [go, rust, site, contract]
+    needs: [go, rust, site, contract, language-imports]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
       contents: read

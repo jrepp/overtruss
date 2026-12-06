@@ -1,0 +1,9 @@
+{
+  "name": "overtruss-typescript",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": { "overtruss-typescript": "./cli.mjs" },
+  "engines": { "node": ">=24" },
+  "dependencies": { "typescript": "6.0.3" }
+}

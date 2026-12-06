@@ -106,6 +106,10 @@ rust-test:
     cargo run --quiet --locked -p overtruss-rust -- check --all
     cargo run --quiet --locked -p overtruss-rust -- llms | cmp - truss/llms.txt
 
+language-imports:
+    npm --prefix typescript ci --ignore-scripts --no-audit --no-fund
+    python3 -B -m unittest discover -s test-support -p test_language_imports.py
+
 vendored-consumer:
     bash test-support/vendored-consumer.sh
 
@@ -143,4 +147,4 @@ contract-test: site-test
     node site/test/contract.mjs "$work/go.json" "$work/rust.json"
 
 [parallel]
-ci: go-unit truss-acceptance self-check rust-test contract-test journeys vendored-consumer design-check
+ci: go-unit truss-acceptance self-check rust-test contract-test journeys vendored-consumer design-check language-imports
