@@ -12,6 +12,7 @@ import (
 
 	"github.com/jrepp/overtruss/go/typed"
 	"github.com/jrepp/overtruss/internal/engine"
+	"github.com/jrepp/overtruss/internal/trussmap"
 )
 
 // TestMapWritesTheSharedBundle checks the overtruss/map/v1 artifact through
@@ -45,16 +46,16 @@ func TestMapWritesTheSharedBundle(t *testing.T) {
 	require.Zerof(t, mapCmdWithConfig(t.Context(), &stdout, &stderr, args, testProcessConfig()), "%s", stderr.String())
 	data, err := os.ReadFile(filepath.Join(root, bundlePath))
 	require.NoError(t, err)
-	var bundle mapBundle
+	var bundle trussmap.Bundle
 	require.NoError(t, json.Unmarshal(data, &bundle))
 
-	require.Equal(t, mapBundleSchema, bundle.Schema)
-	require.Equal(t, bundleLanguage, bundle.Language)
+	require.Equal(t, trussmap.Schema, bundle.Schema)
+	require.Equal(t, goLanguage, bundle.Language)
 	require.Equal(t, "example.test/bundle", bundle.Project)
 	require.Equal(t, goVocabulary(), bundle.Vocabulary)
-	require.Equal(t, []bundleUnit{
-		{ID: moduleRootDir, Group: moduleRootDir, DependsOn: []string{childUnit}, Files: []bundleFile{}},
-		{ID: childUnit, Group: childUnit, DependsOn: []string{}, Files: []bundleFile{}},
+	require.Equal(t, []trussmap.Unit{
+		{ID: moduleRootDir, Group: moduleRootDir, DependsOn: []string{childUnit}, Files: []trussmap.File{}},
+		{ID: childUnit, Group: childUnit, DependsOn: []string{}, Files: []trussmap.File{}},
 	}, bundle.Units)
 	require.Len(t, bundle.Catalog, 1)
 	require.Equal(t, engine.Code(edgeID), bundle.Catalog[0].Code)
@@ -82,9 +83,9 @@ func TestBundleUnitPlacesFilesInTheRepository(t *testing.T) {
 		},
 	}
 	covered := percent
-	require.Equal(t, bundleUnit{
+	require.Equal(t, trussmap.Unit{
 		ID: dir, Group: "internal", DependsOn: []string{}, Coverage: &covered, Components: []string{"gate.go"},
-		Files: []bundleFile{{Path: "internal/engine/gate.go", Lines: 9, Uses: []string{"internal/engine/plan.go"}}},
+		Files: []trussmap.File{{Path: "internal/engine/gate.go", Lines: 9, Uses: []string{"internal/engine/plan.go"}}},
 	}, page.bundleUnit(dir, nil))
-	require.Equal(t, []bundleFile{{Path: "main.go", Lines: 4}}, page.bundleUnit(moduleRootDir, nil).Files)
+	require.Equal(t, []trussmap.File{{Path: "main.go", Lines: 4}}, page.bundleUnit(moduleRootDir, nil).Files)
 }

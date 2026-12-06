@@ -74,6 +74,7 @@ The schema fixes shape. The pages also depend on references resolving, so the ch
 - Every preview names a catalog code, and no code has two previews.
 - Every result site label is a unit id.
 - A file's `uses` name files of the same unit.
+- When `run.family` is set, every catalog truss belongs to that family.
 
 The site-label rule is the one that makes the heatmap and the per-unit finding lists work identically in every language.
 
