@@ -7,7 +7,7 @@
   <script>/* Apply a saved color theme before first paint. */
     (function(){try{var t=localStorage.getItem('overtruss-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(_){}})();
   </script>
-  <title>Truss Map</title>
+  <title>OverTruss</title>
   <style>
 :root {
   color-scheme: light dark;
@@ -289,18 +289,38 @@ header {
 }
 
 .header-title {
+  flex: 1 1 16rem;
   min-width: 0;
 }
 
-.report-kind {
-  display: block;
-  font: 500 12px ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--muted);
-  margin-bottom: .35rem;
+.theme-control {
+  display: flex;
+  gap: .25rem;
 }
 
-.theme-control {
-  justify-self: end;
+.theme-control button {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border-radius: var(--radius);
+}
+
+.theme-control button[aria-pressed="true"] {
+  color: var(--accent);
+  border: 2px solid currentColor;
+  background: var(--accent-soft);
+}
+
+.theme-control svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .meta, #matches, .rule-mode, .rule-name code {
@@ -1142,9 +1162,13 @@ nav {
 <!-- design:brand -->
 <a class="brand" href="https://github.com/jrepp/overtruss"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 256" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round"><path d="M141.0 220.0L141.0 104.0" stroke-width="11"/><path d="M256.0 220.0L256.0 44.0" stroke-width="11"/><path d="M371.0 220.0L371.0 104.0" stroke-width="11"/><path d="M256.0 44.0L141.0 220.0" stroke-width="11"/><path d="M256.0 44.0L371.0 220.0" stroke-width="11"/><path d="M26.0 220.0L486.0 220.0" stroke-width="22"/><path d="M26.0 220.0L141.0 104.0" stroke-width="22"/><path d="M141.0 104.0L256.0 44.0" stroke-width="22"/><path d="M256.0 44.0L371.0 104.0" stroke-width="22"/><path d="M371.0 104.0L486.0 220.0" stroke-width="22"/></g><path d="M271.0 205.0L343.3 205.0L271.0 94.4Z" fill="var(--accent)" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round"/><path d="M356.0 169.6L356.0 113.1L300.0 83.9Z" fill="var(--amber)" stroke="var(--amber)" stroke-width="3" stroke-linejoin="round"/><path d="M386.0 205.0L450.0 205.0L386.0 140.4Z" fill="var(--teal)" stroke="var(--teal)" stroke-width="3" stroke-linejoin="round"/></svg><span>OverTruss</span></a>
 <!-- /design:brand -->
-<div class="header-row"><div class="header-title"><span class="report-kind" id="project"></span><h1>Truss Map</h1>
+<div class="header-row"><div class="header-title"><h1 id="project"></h1>
 <p class="meta" id="run-meta"></p></div>
-<label class="theme-control">Theme<select id="theme" aria-label="Color theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>
+<div class="theme-control" role="group" aria-label="Color theme">
+  <button type="button" data-mode="system" aria-label="Use system theme" title="Use system theme"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></svg></button>
+  <button type="button" data-mode="light" aria-label="Use light theme" title="Use light theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
+  <button type="button" data-mode="dark" aria-label="Use dark theme" title="Use dark theme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.7 14A9 9 0 0 1 10 3.3 9 9 0 1 0 20.7 14Z"/></svg></button>
+</div></div>
 <div class="stats" id="stats"></div>
 </header>
 <nav aria-label="Report sections" id="sections"></nav>
@@ -1177,7 +1201,7 @@ nav {
 <script type="application/json" id="overtruss-manual"></script>
 <script>
 'use strict';
-// The Truss Map viewer. It renders one overtruss/map/v1 bundle, read from the
+// This viewer renders one overtruss/map/v1 bundle, read from the
 // #overtruss-map slot, and nothing else. Every noun the page prints comes from
 // bundle.vocabulary, so no language's terms live in this file.
 const bundle = JSON.parse(document.getElementById('overtruss-map').textContent);
@@ -1321,7 +1345,7 @@ const groups = (() => {
 
 // ---- Header, scope and sections ------------------------------------------
 
-document.title = 'Truss Map · ' + bundle.project;
+document.title = bundle.project + ' · OverTruss';
 $('#project').textContent = bundle.project;
 $('#run-meta').append('Registry ', code(bundle.registry));
 if (audit.head_commit) $('#run-meta').append(' · Commit ', code(audit.head_commit));
@@ -2174,13 +2198,19 @@ $('#heat-zoom').addEventListener('change', () => {
 $('#graph-zoom').addEventListener('change', drawGraph);
 $('#graph-labels').addEventListener('change', drawGraph);
 
-const theme = $('#theme');
-theme.value = document.documentElement.dataset.theme || 'system';
-theme.addEventListener('change', () => {
-  if (theme.value === 'light' || theme.value === 'dark') document.documentElement.dataset.theme = theme.value;
-  else delete document.documentElement.dataset.theme;
-  try { localStorage.setItem('overtruss-theme', theme.value); } catch (_) {}
-});
+const themeButtons = document.querySelectorAll('.theme-control button');
+function showTheme(mode) {
+  if (mode === 'system') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = mode;
+  for (const button of themeButtons) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+}
+showTheme(document.documentElement.dataset.theme || 'system');
+for (const button of themeButtons) {
+  button.addEventListener('click', () => {
+    showTheme(button.dataset.mode);
+    try { localStorage.setItem('overtruss-theme', button.dataset.mode); } catch (_) {}
+  });
+}
 
 drawHeatmap();
 drawGraph();
