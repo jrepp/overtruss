@@ -80,19 +80,39 @@ for (const language of ["go", "rust"]) {
     const document = render(bundle);
     const rows = () => [...document.querySelectorAll("#layer-rows .layer-row")];
     assert.deepEqual(rows().map((row) => row.querySelector("button").textContent), ["app", "base"]);
+    assert.equal(document.querySelectorAll(".layer-wires path").length, 1);
+    assert.equal(rows()[0].querySelector("button").dataset.size, "2 " + bundle.vocabulary.unit.plural);
+    rows()[0].querySelector("button").focus();
+    assert.equal(document.querySelectorAll(".layer-wires .traced").length, 1);
     rows()[0].querySelector("button").click();
     assert.match(text(document.querySelector("#layer-detail")), /base/);
-    document.querySelector("#layer-detail button").click();
+    document.querySelector("#layer-detail .flow-center button").click();
     assert.equal(rows().length, 1);
-    assert.deepEqual([...rows()[0].querySelectorAll("button")].map((button) => button.textContent), ["app/a ↔", "app/b ↔"]);
+    const members = [...rows()[0].querySelectorAll("button")];
+    assert.deepEqual(members.map(button => button.textContent), ["a ↔", "b ↔"]);
+    assert.equal(members[0].getAttribute("aria-label"), "app/a (part of a cycle)");
+    const jump = document.querySelector("#layer-overview button");
+    assert.equal(jump.title, "Layer 1 · 2 " + bundle.vocabulary.unit.plural);
+    jump.click();
+    assert.equal(document.activeElement, rows()[0].querySelector("h3"));
     rows()[0].querySelector("button").click();
     const detail = document.querySelector("#layer-detail");
     assert.equal(detail.hidden, false);
+    const toggle = document.querySelector("#layer-index-toggle");
+    assert.equal(detail.parentElement.firstElementChild, detail);
+    assert.equal(toggle.getAttribute("aria-expanded"), "false");
+    toggle.click();
+    assert.deepEqual([...detail.querySelectorAll(".flow-side h4")].map(node => node.textContent),
+      [bundle.vocabulary.edge.incoming + "1", bundle.vocabulary.edge.outgoing + "2"]);
     assert.match(text(detail), /app\/b/);
     assert.match(text(detail), /base\/c/);
     [...detail.querySelectorAll("button")].find((button) => button.textContent === "base/c").click();
     assert.equal(document.querySelector("#layer-detail h3").textContent, "base/c");
     assert.match(text(document.querySelector("#layer-detail")), /app\/a/);
+    document.querySelector("#layer-previous").click();
+    assert.equal(document.querySelector("#layer-detail h3").textContent, "app/a");
+    assert.equal(toggle.getAttribute("aria-expanded"), "true");
+    assert.equal(document.querySelector("#layer-rows [aria-pressed=true]").title, "app/a");
     document.querySelector("#layer-back").click();
     assert.equal(rows().length, 2);
     const filter = document.querySelector("#layer-filter");
@@ -108,8 +128,9 @@ for (const language of ["go", "rust"]) {
     const outcome = bundle.result.outcomes.pop();
     bundle.result.excluded = [...(bundle.result.excluded ?? []), { truss_code: outcome.truss_code, reason: diagnostic }];
     bundle.coverage_note = diagnostic;
-    for (let i = 0; i < 17; i++) {
-      bundle.units.push({ id: `extra${i}`, group: "extra", depends_on: [], files: [] });
+    for (let i = 0; i < 200; i++) {
+      const neighbors = [1, 2, 3, 4].map(offset => "extra" + ((i + offset) % 200));
+      bundle.units.push({ id: `extra${i}`, group: "extra", depends_on: neighbors, files: [] });
     }
     const document = render(bundle);
     const section = document.querySelector("#measurement-gaps");
@@ -123,6 +144,17 @@ for (const language of ["go", "rust"]) {
     assert.ok(section.querySelector(`a[href="#${outcome.truss_code}"]`));
     assert.equal(document.querySelectorAll("unsafe").length, 0);
     assert.equal(document.querySelector("#graph-zoom").value, "group");
+    const zoom = document.querySelector("#graph-zoom");
+    zoom.value = "unit";
+    zoom.dispatchEvent(new document.defaultView.Event("change"));
+    assert.equal(document.querySelectorAll("#graph-results a").length, 20);
+    assert.equal(document.querySelectorAll("#import-network line").length, 0);
+    const query = document.querySelector("#graph-query");
+    query.value = "extra199";
+    query.dispatchEvent(new document.defaultView.Event("input"));
+    document.querySelector("#graph-results a").click();
+    assert.equal(document.querySelector("#layer-detail h3").textContent, "extra199");
+    assert.match(text(document.querySelector("#layer-detail")), /extra0/);
     const lens = document.querySelector("#heat-lens");
     lens.value = "coverage";
     lens.dispatchEvent(new document.defaultView.Event("change"));
