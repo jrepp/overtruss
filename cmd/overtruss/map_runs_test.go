@@ -147,7 +147,7 @@ func TestMapRendersAnotherLanguagesBundle(t *testing.T) {
 	var data trussmap.Bundle
 	require.NoError(t, json.Unmarshal(raw, &data))
 	require.Equal(t, bundle.Catalog, data.Catalog)
-	run, err := trussmap.ReadRun(filepath.Join(root, filepath.FromSlash(trussmap.RunsDir), "unversioned"))
+	run, err := trussmap.ReadRun(filepath.Join(root, filepath.FromSlash(trussmap.RunsDir), "unversioned-architecture"))
 	require.NoError(t, err)
 	require.Equal(t, trussmap.Language("rust"), run.Profile.Language)
 }

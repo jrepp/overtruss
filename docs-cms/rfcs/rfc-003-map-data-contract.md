@@ -133,7 +133,7 @@ The bundle gains two optional fields, so a v1 page or checker that predates them
 | `run` | The family the run was limited to, and the head commit's date |
 | `overlays` | Other runs' profiles, each with the label the page shows |
 
-The overlays are, in order: the latest earlier run of the same project, language and family under the runs directory, without being asked; then each `--compare PATH`, which names a run directory, a directory of runs, or a repository where the map has run, whose latest run is taken. A run counted under a different registry digest is labelled as such, because its families may hold different rules. Families compare across languages by name, so a Go run and a Rust run can be laid over each other.
+The overlays are, in order: the latest earlier run of the same project, language and family under the runs directory, without being asked; then each `--compare PATH`, which names a run directory, a directory of runs, or a repository where the map has run, whose latest run is taken. A run counted under a different registry digest is labeled as such, because its families may hold different rules. Families compare across languages by name, so a Go run and a Rust run can be laid over each other.
 
 `--family NAME` limits the run to one family: the Go adapter audits only that family's trusses, and `ForFamily` limits a bundle read with `--bundle` the same way.
 

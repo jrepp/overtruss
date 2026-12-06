@@ -158,7 +158,7 @@ func Previous(runsDir, current string, p Profile) (KeptRun, bool) {
 	return Latest(same)
 }
 
-// OverlayOf is a kept run as the page draws it over this one, labelled
+// OverlayOf is a kept run as the page draws it over this one, labeled
 // when its registry differs from the current run's.
 func OverlayOf(r KeptRun, current Profile, prefix string) Overlay {
 	label := prefix + Label(r.Profile)
