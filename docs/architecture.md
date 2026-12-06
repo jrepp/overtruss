@@ -19,25 +19,32 @@ graph, and a move tool applies the resulting plan.
 
 ## Architecture target file
 
-`truss/architecture.yml` uses the `overtruss/architecture-target/v1` schema.
+In `truss/architecture.yml`, read each package's `imports` list as the local
+packages it may import directly. Adding or removing a permission changes one
+list item. A YAML comment beside that item can explain the decision.
 
 ```yaml
-schema: overtruss/architecture-target/v1
+schema: overtruss/architecture-target/v2
 module: github.com/jrepp/overtruss
 layers: [cmd, internal, go]
 packages:
-  cmd/overtruss: { layer: cmd, owner: cli }
+  cmd/overtruss:
+    layer: cmd
+    owner: cli
+    imports:
+      - internal/engine
   internal/engine: { layer: internal, owner: core }
-edges:
-  - { from: cmd/overtruss, to: internal/engine }
 ```
 
-- `layers` is ordered from outer to inner. Every package names its layer.
+- `layers` is ordered from outer to inner. A package can import a declared
+  dependency in its own layer or a deeper one. Packages without a layer
+  still use their explicit import lists.
 - `packages` places each package directory in a layer and optionally names its
   owner.
-- `edges` is the allowed dependency surface. An edge present in the current
-  graph but absent here is a candidate for removal; an edge declared here but
-  absent from the code is a candidate to introduce.
+- A package with no `imports` declares zero direct local imports. A package
+  with no metadata or imports can be written as `internal/limits: {}`.
+- Existing v1 files with a top-level `edges` list still work. New targets use
+  v2. Older OverTruss binaries require v1.
 
 The Go types live in `go/arch`. `arch.Parse` reads a target and rejects an
 unexpected schema or a missing module path, and `(*Target).Encode` writes the

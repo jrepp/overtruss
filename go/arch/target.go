@@ -5,16 +5,34 @@
 package arch
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 
 	"gopkg.in/yaml.v3"
 )
 
 // SchemaTarget names the architecture-target file format this package reads
 // and writes.
-const SchemaTarget = "overtruss/architecture-target/v1"
+const SchemaTarget = "overtruss/architecture-target/v2"
+
+const legacyTarget = "overtruss/architecture-target/v1"
+
+type packageDeclaration struct {
+	Package `yaml:",inline"`
+	Imports []string `yaml:"imports,omitempty"`
+}
+
+type targetFile struct {
+	Schema   string                        `yaml:"schema"`
+	Module   string                        `yaml:"module"`
+	Layers   []string                      `yaml:"layers,omitempty"`
+	Packages map[string]packageDeclaration `yaml:"packages,omitempty"`
+	Moves    []Relocation                  `yaml:"moves,omitempty"`
+}
 
 // Target is the declared architecture a module should have: its packages, the
 // layers and owners they belong to, and the allowed dependency surface.
@@ -50,12 +68,36 @@ type Relocation struct {
 // Parse reads a target file. It rejects a missing or unexpected schema and a
 // missing module path; soundness of the layers and edges is a later step.
 func Parse(data []byte) (*Target, error) {
-	var target Target
-	if err := yaml.Unmarshal(data, &target); err != nil {
+	var header struct{ Schema string }
+	if err := yaml.Unmarshal(data, &header); err != nil {
 		return nil, fmt.Errorf("parse architecture target: %w", err)
 	}
-	if target.Schema != SchemaTarget {
-		return nil, fmt.Errorf("architecture target schema %q, want %q", target.Schema, SchemaTarget)
+	var target Target
+	switch header.Schema {
+	case legacyTarget:
+		if err := yaml.Unmarshal(data, &target); err != nil {
+			return nil, fmt.Errorf("parse architecture target: %w", err)
+		}
+	case SchemaTarget:
+		var file targetFile
+		decoder := yaml.NewDecoder(bytes.NewReader(data))
+		decoder.KnownFields(true)
+		if err := decoder.Decode(&file); err != nil {
+			return nil, fmt.Errorf("parse architecture target: %w", err)
+		}
+		target = Target{Schema: file.Schema, Module: file.Module, Layers: file.Layers, Moves: file.Moves}
+		if file.Packages != nil {
+			target.Packages = make(map[string]Package, len(file.Packages))
+		}
+		for _, from := range slices.Sorted(maps.Keys(file.Packages)) {
+			pkg := file.Packages[from]
+			target.Packages[from] = pkg.Package
+			for _, to := range pkg.Imports {
+				target.Edges = append(target.Edges, Edge{From: from, To: to})
+			}
+		}
+	default:
+		return nil, fmt.Errorf("architecture target schema %q, want %q or %q", header.Schema, legacyTarget, SchemaTarget)
 	}
 	if target.Module == "" {
 		return nil, errors.New("architecture target: module is required")
@@ -70,7 +112,23 @@ const yamlIndent = 2
 func (t *Target) Encode(w io.Writer) error {
 	enc := yaml.NewEncoder(w)
 	enc.SetIndent(yamlIndent)
-	if err := enc.Encode(t); err != nil {
+	file := targetFile{Schema: SchemaTarget, Module: t.Module, Layers: t.Layers, Moves: t.Moves,
+		Packages: make(map[string]packageDeclaration, len(t.Packages))}
+	for name, pkg := range t.Packages {
+		file.Packages[name] = packageDeclaration{Package: pkg}
+	}
+	for _, edge := range t.Edges {
+		pkg, ok := file.Packages[edge.From]
+		if !ok {
+			return fmt.Errorf("encode architecture target: unknown importing package %q", edge.From)
+		}
+		pkg.Imports = append(pkg.Imports, edge.To)
+		file.Packages[edge.From] = pkg
+	}
+	for _, pkg := range file.Packages {
+		slices.Sort(pkg.Imports)
+	}
+	if err := enc.Encode(file); err != nil {
 		return fmt.Errorf("encode architecture target: %w", err)
 	}
 	return nil
