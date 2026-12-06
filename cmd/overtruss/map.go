@@ -288,8 +288,6 @@ func (page *mapPage) collectRules(root string, reg *engine.Registry, tallies map
 	}
 }
 
-// ---- The Go adapter ----
-
 // goLanguage is the first segment of every truss code this CLI reports.
 const goLanguage trussmap.Language = "go"
 
