@@ -13,4 +13,6 @@ For Go, bind the worker in truss/registry.yml and add a case to go/acceptance.ym
 
 For Rust, register the code in the native tool, add the corresponding workspace pair to rust/tests/fixtures, add its case to `rust/acceptance.yml`, and run `cargo test --workspace --locked`. Cover the rule's edge cases with in-memory programs beside the rule in `rust/src/checks.rs` or `rust/src/workspace.rs`. Make the negative assertion identify the dependency that caused the finding.
 
-Record new counterexamples under the truss’s `regressions/NAME/` fixtures. Add the exact count in `go/acceptance.yml` or `rust/acceptance.yml`; a Rust pair also records its expected diagnostics in `bad/findings.txt`. Run `just regression TRUSS_CODE` before and after the fix. See [the fixture formats](../../../docs/dev/trusses.md#recording-a-regression).
+For Java and Kotlin, add the code to the JVM CLI and its language's acceptance index. Put the source pair under `LANGUAGE/tests/fixtures/CODE/`. Run `just jvm-acceptance` to verify both catalogs and replay the fixtures through the CLI and JSON audit.
+
+Record new counterexamples under the truss’s `regressions/NAME/` fixtures. Add the exact count in the language's `acceptance.yml`. Rust, Java and Kotlin pairs also record their expected diagnostics in `bad/findings.txt`. Run `just regression TRUSS_CODE` before and after the fix. See [the fixture formats](../../../docs/dev/trusses.md#recording-a-regression).

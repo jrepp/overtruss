@@ -1,0 +1,12 @@
+schema: truss-acceptance/v1
+language: java
+fixtures: java/tests/fixtures
+
+cases:
+  - truss: java.hygiene.internal-jdk-imports
+    kind: syntax
+    negative: java.hygiene.internal-jdk-imports/bad
+    positive: java.hygiene.internal-jdk-imports/good
+    regressions:
+      - name: static-members
+        count: 1

@@ -61,7 +61,8 @@ regression code:
     case "$1" in
       go.*) OVERTRUSS_ACCEPTANCE=1 go test -count=1 -v ./cmd/overtruss -run '^Test(TrussAcceptance|AcceptanceIndexCoversEveryTruss)$' ;;
       rust.*) cargo test --locked -p overtruss-rust --test acceptance -- acceptance_index_covers_every_truss truss_acceptance ;;
-      *) echo "expected a Go or Rust truss code" >&2; exit 2 ;;
+      java.*|kotlin.*) just jvm-acceptance "$1" ;;
+      *) echo "expected a Go, Rust, Java or Kotlin truss code" >&2; exit 2 ;;
     esac
 
 [positional-arguments]
@@ -106,11 +107,17 @@ rust-test:
     cargo run --quiet --locked -p overtruss-rust -- check --all
     cargo run --quiet --locked -p overtruss-rust -- llms | cmp - truss/llms.txt
 
-import-tools:
+jvm-tools:
     mvn -q -f java/pom.xml package
+
+[positional-arguments]
+jvm-acceptance code="": jvm-tools
+    OVERTRUSS_JVM_ACCEPTANCE=1 OVERTRUSS_REGRESSION_CODE="$1" go test -count=1 -v ./cmd/overtruss -run '^TestJVMAcceptance$'
+
+import-tools: jvm-tools
     npm --prefix typescript ci --ignore-scripts --no-audit --no-fund
 
-language-imports: import-tools
+language-imports: import-tools jvm-acceptance
     python3 -B -m unittest discover -s test-support -p test_language_imports.py
 
 # Audit a mixed JVM and JavaScript/TypeScript tree with the checkout's frontends.

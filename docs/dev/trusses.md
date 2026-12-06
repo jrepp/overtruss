@@ -58,6 +58,17 @@ Use `bad/` and `good/` for source checks, `bad.out` and `good.out` for coverage 
 
 For Rust, put another `bad/` and `good/` workspace pair under `rust/tests/fixtures/CODE/regressions/NAME/` and append the same record to the truss in `rust/acceptance.yml`, which uses the schema of the Go index. Record the expected diagnostic lines in `bad/findings.txt`; the count is the number of those lines. The Rust acceptance lane fails for an unregistered pair, a record without its pair, a missing workspace or an unexpected measurement. Try `just regression rust.workspace.git-dependencies-pin-commits`.
 
+Java and Kotlin use the same acceptance index format in `java/acceptance.yml` and
+`kotlin/acceptance.yml`. Each syntax rule has a `bad/` and `good/` source tree.
+Record the exact CLI finding lines in `bad/findings.txt`. A named regression
+adds another pair under `CODE/regressions/NAME/` and a count in its language's
+index. The runner checks the JVM catalog against both indexes and compares the
+source locations and counts from `check` and `audit --json`.
+
+Run both matrices with `just jvm-acceptance`. To replay a single rule, run
+`just regression java.hygiene.internal-jdk-imports` or
+`just regression kotlin.hygiene.internal-jdk-imports`.
+
 ### Reviewing allowances
 
 The shipped Go registry stores two inventories. Import keys name the importer and dependency. Suppression keys bind a directive and rule to its source site. A source change that removes a counted occurrence passes without a bookkeeping commit. The unused allowance remains visible in the whole-module audit and may be removed in a later cleanup. Until removed, an identical occurrence can consume it again. Removing a row revokes that allowance.
