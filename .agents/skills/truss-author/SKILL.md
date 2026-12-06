@@ -5,6 +5,12 @@ description: Implement or revise an OverTruss structural check and establish lan
 
 State the observable claim and choose the language, family and rule name. Check the existing catalogs for a matching concern. Keep an existing code stable when refining its implementation preserves the claim.
 
+For a claim shared across languages, bind the native acceptance code in
+`truss/shared-policies.json` and state the implementation's scope. Put portable
+setting defaults and ranges on the shared rule. Run `just shared-conformance`
+for its declared workloads and inspect `overtruss capabilities --json` to
+verify the shipped binding.
+
 When correcting a false positive, keep the reported shape as a clean regression case. Pair it with the smallest change that should still trigger the rule. For reachability, exercise both a shared helper imported by another package’s test and an abandoned internal package exercised only by its own tests.
 
 Define what one finding counts. For an allowlist, test the same observed key against an empty list, a matching entry, a stale entry and an unreadable list. If the rule promises per-site approval, replace an approved occurrence with another at the same file count and assert that the replacement is detected. If the rule promises reviewed growth, exercise the gate with the baseline changed in the candidate as well as the code. Keep recorded occurrences visible in the report. For a debt ratchet, the audit still counts existing debt.

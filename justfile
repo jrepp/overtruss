@@ -117,7 +117,12 @@ jvm-acceptance code="": jvm-tools
 import-tools: jvm-tools
     npm --prefix typescript ci --ignore-scripts --no-audit --no-fund
 
-language-imports: import-tools jvm-acceptance
+[positional-arguments]
+shared-conformance *policies: build jvm-tools
+    python3 -B scripts/shared_defaults.py
+    python3 -B test-support/shared_policies.py "$@"
+
+language-imports: import-tools jvm-acceptance shared-conformance
     python3 -B -m unittest discover -s test-support -p test_language_imports.py
 
 # Audit a mixed JVM and JavaScript/TypeScript tree with the checkout's frontends.

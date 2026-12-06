@@ -209,7 +209,7 @@ trusses:
     aliases: [TR-GO-ARC-012, TR-ARC-012, POL-ARC-12]
     family: architecture
     title: Bounded files
-    rule: A Go source file over the configured file_lines limit (default 1000 lines) is a finding.
+    rule: Flag Go source files above file_lines. The shared file-size policy supplies the default.
     fix: "Split the file along responsibility boundaries, keeping each file within the limit and each package focused. If the split calls for a new package, name it for the concern it owns."
     mode: block
     waiver_role: review
@@ -217,8 +217,6 @@ trusses:
     control:
       tool: go-analysis
       check: large-file
-      limits:
-        file_lines: 1000
 
   - code: go.architecture.no-reexports
     aliases: [TR-GO-ARC-013, TR-ARC-013, POL-ARC-13]

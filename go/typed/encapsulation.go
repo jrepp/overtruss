@@ -34,9 +34,6 @@ const (
 	typeMethodLimit     = 30
 	typeFieldLimit      = 20
 	typeBehaviorMethods = 5
-	// fileLineLimit is the size past which a file takes no new
-	// declarations.
-	fileLineLimit = 1000
 )
 
 // packageCohesion reports a package whose declarations fall into parts
@@ -321,7 +318,7 @@ func largeFile(p *pass) {
 			continue
 		}
 		tf := p.pkg.Fset.File(file.Pos())
-		limit := p.limits.Value(limits.FileLines, p.fileKey(file), fileLineLimit)
+		limit := p.limits.Value(limits.FileLines, p.fileKey(file), p.limits.FileLines)
 		if tf == nil || tf.LineCount() <= limit {
 			continue
 		}

@@ -1,0 +1,57 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/jrepp/overtruss/truss"
+)
+
+func TestCapabilitiesMatchNativeAcceptance(t *testing.T) {
+	catalog, err := truss.ReadPolicyCatalog()
+	require.NoError(t, err)
+	claimed := map[string]bool{}
+	indexes := map[string]acceptanceIndex{}
+	for id, rule := range catalog.Rules {
+		for key, option := range rule.Config {
+			require.LessOrEqual(t, option.Minimum, option.Default, "%s.%s", id, key)
+			require.LessOrEqual(t, option.Default, option.Maximum, "%s.%s", id, key)
+		}
+		for lang, binding := range rule.Implementations {
+			require.Contains(t, catalog.Languages, lang)
+			require.NotContains(t, claimed, binding.Code)
+			claimed[binding.Code] = true
+			if _, ok := indexes[lang]; !ok {
+				indexes[lang] = readAcceptanceIndex(t, filepath.Join(lang, "acceptance.yml"), lang)
+			}
+			require.Regexp(t, "^"+lang+"[.]", binding.Code)
+			var cases []string
+			for _, c := range indexes[lang].Cases {
+				cases = append(cases, string(c.Truss))
+			}
+			require.Contains(t, cases, binding.Code, "%s needs executable %s evidence", id, lang)
+		}
+	}
+	var out, stderr bytes.Buffer
+	require.Zero(t, capabilitiesCmd(&out, &stderr, []string{"--json"}))
+	require.Equal(t, truss.SharedPolicies(), out.String())
+	out.Reset()
+	require.Zero(t, capabilitiesCmd(&out, &stderr, nil))
+	for key := range catalog.Rules {
+		require.Contains(t, out.String(), key)
+	}
+	require.Equal(t, exitCommandError, capabilitiesCmd(&out, &stderr, []string{"--unknown"}))
+}
+
+func TestGeneratedRegistryUsesSharedDefault(t *testing.T) {
+	catalog, err := truss.ReadPolicyCatalog()
+	require.NoError(t, err)
+	generated, err := generatedRegistry()
+	require.NoError(t, err)
+	want := catalog.Rules["architecture.file-size-limit"].Config["file_lines"].Default
+	require.Contains(t, string(generated), fmt.Sprintf("file_lines: %d", want))
+}

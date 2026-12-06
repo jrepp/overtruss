@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"go/types"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -130,6 +131,19 @@ func Run(pkgs []*Package, names []string) ([]Finding, error) {
 
 // RunWithLimits applies project thresholds to the named checks.
 func RunWithLimits(pkgs []*Package, names []string, configured limits.Config) ([]Finding, error) {
+	if slices.Contains(names, checkLargeFile) {
+		if configured.FileLines == 0 {
+			configured.FileLines = limits.DefaultFileLines
+		}
+		if configured.FileLines < limits.MinFileLines || configured.FileLines > limits.MaxFileLines {
+			return nil, fmt.Errorf("file_lines must be between %d and %d", limits.MinFileLines, limits.MaxFileLines)
+		}
+		for _, override := range configured.Paths {
+			if n := override.FileLines; n != 0 && (n < limits.MinFileLines || n > limits.MaxFileLines) {
+				return nil, fmt.Errorf("file_lines for %s must be between %d and %d", override.Path, limits.MinFileLines, limits.MaxFileLines)
+			}
+		}
+	}
 	for _, name := range names {
 		if !Known(name) {
 			return nil, fmt.Errorf("trusstyped: unknown check %q (known: %s)", name, strings.Join(Checks(), ", "))

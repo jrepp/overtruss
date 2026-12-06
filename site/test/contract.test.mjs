@@ -1,7 +1,14 @@
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import test from "node:test";
+import Ajv from "ajv/dist/2020.js";
 import { violations } from "./contract.mjs";
+
+test("the shared policy catalog conforms to its published format", async () => {
+  const load = async (path) => JSON.parse(await readFile(new URL(path, import.meta.url), "utf8"));
+  const validate = new Ajv().compile(await load("../../truss/schema/shared-policies-v1.schema.json"));
+  assert.ok(validate(await load("../../truss/shared-policies.json")), JSON.stringify(validate.errors));
+});
 
 const sample = async (language) =>
   JSON.parse(

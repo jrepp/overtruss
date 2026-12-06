@@ -6,6 +6,9 @@ import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 import javax.lang.model.SourceVersion;
+import com.google.gson.JsonParser;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 
 record JavaPolicy(int fileLines, int parameters, List<Boundary> boundaries, Path javacSources, List<Path> classpath) {
     record Boundary(String from, String forbidden) {
@@ -45,8 +48,21 @@ record JavaPolicy(int fileLines, int parameters, List<Boundary> boundaries, Path
         if (source != null && source.isBlank()) throw new IOException("Empty javac.sources");
         Path sources = source == null ? null : root.resolve(source.strip()).normalize();
         if (sources != null && !sources.startsWith(root)) throw new IOException("javac.sources must be under the audit root");
-        return new JavaPolicy(limit(properties, "file_lines", 1000), limit(properties, "max-parameters", 7),
+        return new JavaPolicy(fileLines(properties), limit(properties, "max-parameters", 7),
                 boundaries, sources, classpath);
+    }
+
+    private static int fileLines(Properties properties) throws IOException {
+        try (var input = JavaPolicy.class.getResourceAsStream("/shared-policies.json")) {
+            if (input == null) throw new IOException("Missing shared-policies.json in JVM frontend");
+            var catalog = JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject();
+            var spec = catalog.getAsJsonObject("rules").getAsJsonObject("architecture.file-size-limit")
+                    .getAsJsonObject("config").getAsJsonObject("file_lines");
+            int value = limit(properties, "file_lines", spec.get("default").getAsInt());
+            if (value < spec.get("minimum").getAsInt() || value > spec.get("maximum").getAsInt())
+                throw new IOException("file_lines outside the shared policy range");
+            return value;
+        }
     }
 
     private static int limit(Properties properties, String key, int fallback) throws IOException {

@@ -40,3 +40,17 @@ func TestBootstrapMatchesSource(t *testing.T) {
 		t.Fatal("embedded bootstrap differs from llms.txt")
 	}
 }
+
+func TestSharedPoliciesMatchSource(t *testing.T) {
+	data, err := os.ReadFile("shared-policies.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != SharedPolicies() {
+		t.Fatal("embedded policy catalog differs from source")
+	}
+	catalog, err := ReadPolicyCatalog()
+	if err != nil || len(catalog.Rules) == 0 {
+		t.Fatalf("read shared policies: %v", err)
+	}
+}

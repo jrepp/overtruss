@@ -62,6 +62,7 @@ func TestEncapsulationKeysAndWeights(t *testing.T) {
 	write("glued/b.go", "package glued\n"+glued("Retry"))
 
 	var big strings.Builder
+	const fileLineLimit = limits.DefaultFileLines
 	big.WriteString("// Package big has one long file.\npackage big\n\nimport \"strings\"\n\nvar _ = strings.ToUpper\n\n// Rows is data.\nvar Rows = []int{\n")
 	for i := range fileLineLimit {
 		fmt.Fprintf(&big, "\t%d,\n", i)

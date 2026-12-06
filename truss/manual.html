@@ -1544,7 +1544,7 @@ control:
 <section id="go.architecture.file-size-limit">
 <h3 class="check-heading"><a href="#go.architecture.file-size-limit">Bounded files</a></h3>
 <p class="id"><code>go.architecture.file-size-limit</code> <span class="mode block">block</span></p>
-<p>A Go source file over the configured file_lines limit (default 1000 lines) is a finding.</p>
+<p>Flag Go source files above file_lines. The shared file-size policy supplies the default.</p>
 <dl><dt>How to fix</dt><dd>Split the file along responsibility boundaries, keeping each file within the limit and each package focused. If the split calls for a new package, name it for the concern it owns.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
 <h4>Default configuration</h4>
 <pre class="report"><code>mode: observe

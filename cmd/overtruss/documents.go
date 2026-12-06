@@ -4,11 +4,57 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strings"
+	"text/tabwriter"
 
 	"github.com/jrepp/overtruss/truss"
 )
+
+func capabilitiesCmd(stdout, stderr io.Writer, args []string) int {
+	if slices.Equal(args, []string{"--json"}) {
+		if err := writeOutput(stdout, []byte(truss.SharedPolicies())); err != nil {
+			return outputFailure(stderr, "capabilities", err)
+		}
+		return 0
+	}
+	if len(args) != 0 {
+		say(stderr, "usage: overtruss capabilities [--json]\n")
+		return exitCommandError
+	}
+	catalog, err := truss.ReadPolicyCatalog()
+	if err != nil {
+		return outputFailure(stderr, "capabilities", err)
+	}
+	var matrix strings.Builder
+	matrix.WriteString("Shared policy\t" + strings.Join(catalog.Languages, "\t") + "\tWorkload budget\n")
+	for _, id := range slices.Sorted(maps.Keys(catalog.Rules)) {
+		rule := catalog.Rules[id]
+		row := []string{id}
+		for _, lang := range catalog.Languages {
+			cell := "—"
+			if _, ok := rule.Implementations[lang]; ok {
+				cell = "yes"
+			}
+			row = append(row, cell)
+		}
+		budget := "—"
+		if w := rule.Performance; w != nil {
+			budget = fmt.Sprintf("%d files / %ds", w.Files, w.MaxSeconds)
+		}
+		matrix.WriteString(strings.Join(append(row, budget), "\t") + "\n")
+	}
+	w := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
+	if _, err := io.WriteString(w, matrix.String()); err != nil {
+		return outputFailure(stderr, "capabilities", err)
+	}
+	if err := w.Flush(); err != nil {
+		return outputFailure(stderr, "capabilities", err)
+	}
+	return 0
+}
 
 func bootstrapCmd(stdout, stderr io.Writer, args []string) int {
 	if len(args) != 0 {

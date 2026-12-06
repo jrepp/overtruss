@@ -118,6 +118,8 @@ func main() {
 		code = findingsCmdWithConfig(ctx, os.Stdout, os.Stderr, args, config)
 	case "llms":
 		code = bootstrapCmd(os.Stdout, os.Stderr, args)
+	case "capabilities":
+		code = capabilitiesCmd(os.Stdout, os.Stderr, args)
 	case "manual":
 		code = manualCmd(os.Stdout, os.Stderr, args)
 	case "baseline":
@@ -146,6 +148,7 @@ func usage() {
 
   overtruss                     what is enforced here, and what to do next
   overtruss version             print the version
+  overtruss capabilities [--json]  show shared policies and their language bindings
   overtruss init [--root DIR]   generate a project registry with default thresholds
   overtruss check [paths]       gate a change; scope defaults to changed packages
   overtruss audit [paths]       inventory debt for every mechanical truss;

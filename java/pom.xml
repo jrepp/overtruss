@@ -20,6 +20,12 @@
     </dependency>
   </dependencies>
   <build>
+    <resources>
+      <resource>
+        <directory>${project.basedir}/../truss</directory>
+        <includes><include>shared-policies.json</include></includes>
+      </resource>
+    </resources>
     <sourceDirectory>${project.basedir}</sourceDirectory>
     <plugins>
       <plugin>
