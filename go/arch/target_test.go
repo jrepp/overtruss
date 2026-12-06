@@ -39,6 +39,21 @@ func TestTargetRoundTrip(t *testing.T) {
 	require.Equal(t, in, out)
 }
 
+func TestLegacyImportDecisionHasSameMeaningInPackageList(t *testing.T) {
+	legacy := []byte("schema: overtruss/architecture-target/v1\nmodule: example.test/m\npackages:\n  app: {}\n  core: {}\nedges:\n  - {from: app, to: core}\n")
+	before, err := Parse(legacy)
+	require.NoError(t, err)
+	var buf bytes.Buffer
+	require.NoError(t, before.Encode(&buf))
+	require.Contains(t, buf.String(), "  app:\n    imports:\n      - core\n  core: {}")
+	after, err := Parse(buf.Bytes())
+	require.NoError(t, err)
+	require.Equal(t, before.Edges, after.Edges)
+	require.Equal(t, before.Packages, after.Packages)
+	_, err = Parse(bytes.Replace(buf.Bytes(), []byte("imports:"), []byte("import:"), 1))
+	require.ErrorContains(t, err, "field import not found")
+}
+
 func TestWriteGraphSnapshot(t *testing.T) {
 	graph := scan.DependencyGraph{
 		Schema: testGraphSchema,
