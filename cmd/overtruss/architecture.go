@@ -217,6 +217,10 @@ func targetEdgeAllowlist(root string) (engine.Baseline, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseTargetEdgeAllowlist(data)
+}
+
+func parseTargetEdgeAllowlist(data []byte) (engine.Baseline, error) {
 	target, err := arch.Parse(data)
 	if err != nil {
 		return nil, err

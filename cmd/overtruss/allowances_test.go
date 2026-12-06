@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -26,6 +27,33 @@ type allowanceTrussSpec struct {
 	include  []string
 	baseline string
 	rule     string
+}
+
+func TestAllowancesReviewsEffectiveImportTargetAcrossRevisions(t *testing.T) {
+	repo := allowanceTestRepo(t)
+	registry := bytes.ReplaceAll(allowanceRegistry(allowanceTrussSpec{
+		code: allowanceTrussCode, mode: engine.ModeRatchet, baseline: allowanceBaselinePath,
+	}), []byte("package-files"), []byte("import-edges"))
+	base := commitAllowanceTree(t, repo, registry, map[string]string{allowanceBaselinePath: "1 app -> core\n"}, nil)
+	target := "schema: overtruss/architecture-target/v2\nmodule: example.test/m\npackages:\n  app:\n    imports:\n      - core\n  core: {}\n  ui: {}\n"
+	adopt := commitAllowanceTree(t, repo, registry, map[string]string{architectureTarget: target}, nil)
+	report, err := compareAllowances(t.Context(), repo, base, adopt)
+	require.NoError(t, err)
+	require.Empty(t, report.RatchetGrowth)
+	require.Empty(t, report.RatchetReductions)
+
+	changed := strings.Replace(target, "      - core", "      - ui", 1)
+	head := commitAllowanceTree(t, repo, registry, map[string]string{architectureTarget: changed}, nil)
+	report, err = compareAllowances(t.Context(), repo, adopt, head)
+	require.NoError(t, err)
+	require.Len(t, report.RatchetGrowth, 1)
+	require.Equal(t, architectureTarget, report.RatchetGrowth[0].CandidateBaseline)
+	require.Equal(t, []baselineCount{{Key: "app -> ui", Count: 1}}, report.RatchetGrowth[0].Added)
+	require.Equal(t, []baselineCount{{Key: "app -> core", Count: 1}}, report.RatchetReductions[0].Removed)
+
+	bad := commitAllowanceTree(t, repo, registry, map[string]string{architectureTarget: "invalid target"}, nil)
+	_, err = compareAllowances(t.Context(), repo, head, bad)
+	require.ErrorContains(t, err, architectureTarget)
 }
 
 func TestAllowancesReportsQuotedKeyChangesAndReductions(t *testing.T) {
