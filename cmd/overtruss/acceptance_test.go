@@ -69,14 +69,19 @@ type acceptanceCase struct {
 
 func loadAcceptanceIndex(t *testing.T) acceptanceIndex {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(repoRoot, acceptanceIndexPath))
+	return readAcceptanceIndex(t, acceptanceIndexPath, "go")
+}
+
+func readAcceptanceIndex(t *testing.T, path, language string) acceptanceIndex {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(repoRoot, path))
 	require.NoError(t, err)
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	var idx acceptanceIndex
 	require.NoError(t, dec.Decode(&idx))
 	require.Equal(t, acceptanceSchema, idx.Schema)
-	require.Equal(t, "go", idx.Language)
+	require.Equal(t, language, idx.Language)
 	require.NotEmpty(t, idx.Fixtures)
 	return idx
 }

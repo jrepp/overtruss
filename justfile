@@ -1,6 +1,9 @@
 build:
     go build -o bin/overtruss ./cmd/overtruss
 
+format-catalog:
+    node site/scripts/catalog-format.mjs
+
 # Install the Go CLI from this checkout into ~/.local/bin.
 install:
     GOBIN="$HOME/.local/bin" go install ./cmd/overtruss
@@ -61,7 +64,8 @@ regression code:
     case "$1" in
       go.*) OVERTRUSS_ACCEPTANCE=1 go test -count=1 -v ./cmd/overtruss -run '^Test(TrussAcceptance|AcceptanceIndexCoversEveryTruss)$' ;;
       rust.*) cargo test --locked -p overtruss-rust --test acceptance -- acceptance_index_covers_every_truss truss_acceptance ;;
-      *) echo "expected a Go or Rust truss code" >&2; exit 2 ;;
+      java.*|kotlin.*) just jvm-acceptance "$1" ;;
+      *) echo "expected a Go, Rust, Java or Kotlin truss code" >&2; exit 2 ;;
     esac
 
 [positional-arguments]
@@ -106,6 +110,53 @@ rust-test:
     cargo run --quiet --locked -p overtruss-rust -- check --all
     cargo run --quiet --locked -p overtruss-rust -- llms | cmp - truss/llms.txt
 
+jvm-tools:
+    mvn -q -f java/pom.xml package
+
+[positional-arguments]
+jvm-acceptance code="": jvm-tools
+    OVERTRUSS_JVM_ACCEPTANCE=1 OVERTRUSS_REGRESSION_CODE="$1" go test -count=1 -v ./cmd/overtruss -run '^TestJVMAcceptance$'
+
+import-tools: jvm-tools
+    npm --prefix typescript ci --ignore-scripts --no-audit --no-fund
+
+[positional-arguments]
+capabilities *args:
+    go run scripts/capabilities.go "$@"
+
+# Checkout-only acceptance authoring, coverage audit, replay and guidance.
+[positional-arguments]
+maintainer *args:
+    go run scripts/maintainer.go scripts/maintainer_acceptance.go "$@"
+
+[positional-arguments]
+maintainer-test:
+    go test scripts/maintainer.go scripts/maintainer_acceptance.go scripts/maintainer_test.go
+
+[positional-arguments]
+shared-conformance *policies: build jvm-tools
+    go test scripts/capabilities.go scripts/capabilities_test.go
+    just maintainer-test
+    just maintainer audit --json > /dev/null
+    python3 -B scripts/shared_defaults.py
+    python3 -B test-support/shared_policies.py "$@"
+
+language-imports: import-tools jvm-acceptance shared-conformance
+    python3 -B -m unittest discover -s test-support -p test_language_imports.py
+
+# Audit a mixed JVM and JavaScript/TypeScript tree with the checkout's frontends.
+[positional-arguments]
+audit-imports root policy *options:
+    #!/usr/bin/env bash
+    set -eu
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    go build -o "$work/overtruss" ./cmd/overtruss
+    java/overtruss-jvm audit --json "$1" >"$work/jvm.json" || [[ $? == 1 ]]
+    node typescript/cli.mjs audit --json "$1" "$2" >"$work/typescript.json" || [[ $? == 1 ]]
+    shift 2
+    (cd "$work" && ./overtruss report "$@" jvm.json typescript.json)
+
 vendored-consumer:
     bash test-support/vendored-consumer.sh
 
@@ -143,4 +194,4 @@ contract-test: site-test
     node site/test/contract.mjs "$work/go.json" "$work/rust.json"
 
 [parallel]
-ci: go-unit truss-acceptance self-check rust-test contract-test journeys vendored-consumer design-check
+ci: go-unit truss-acceptance self-check rust-test contract-test journeys vendored-consumer design-check language-imports

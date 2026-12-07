@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+target="$(dirname "$0")/target"
+exec java -cp "$target/classes:$target/dependency/*" JvmCli "$@"

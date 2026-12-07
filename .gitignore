@@ -11,6 +11,8 @@
 *.exe
 
 /site/node_modules/
+/typescript/node_modules/
 /site/.astro/
 /site/dist/
 /target/
+/java/target/

@@ -1,0 +1,12 @@
+schema: truss-acceptance/v1
+language: kotlin
+fixtures: kotlin/tests/fixtures
+
+cases:
+  - truss: kotlin.hygiene.internal-jdk-imports
+    kind: syntax
+    negative: kotlin.hygiene.internal-jdk-imports/bad
+    positive: kotlin.hygiene.internal-jdk-imports/good
+    regressions:
+      - name: aliased-script-import
+        count: 1

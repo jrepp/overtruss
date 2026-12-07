@@ -1,0 +1,1 @@
+Example.java:2 java.architecture.forbidden-imports example.ui.widgets imports example.store.internal.Keys.DEFAULT

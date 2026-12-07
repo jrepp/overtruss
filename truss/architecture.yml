@@ -50,4 +50,7 @@ packages:
     imports:
       - internal/testgit
   internal/testworkspace: {}
+  scripts:
+    imports:
+      - truss
   truss: {}

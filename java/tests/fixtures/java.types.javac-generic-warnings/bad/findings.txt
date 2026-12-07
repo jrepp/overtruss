@@ -1,0 +1,2 @@
+Example.java:2 java.types.javac-generic-warnings found raw type: java.util.List
+Example.java:2 java.types.javac-generic-warnings unchecked cast

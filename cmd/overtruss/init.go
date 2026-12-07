@@ -82,8 +82,16 @@ func generatedRegistry() ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load embedded registry: %w", err)
 	}
+	catalog, err := truss.ReadPolicyCatalog()
+	if err != nil {
+		return nil, err
+	}
+	size := catalog.Rules["architecture.file-size-limit"]
 	for i := range reg.Trusses {
 		p := &reg.Trusses[i]
+		if string(p.ID) == size.Implementations["go"].Code && p.Control.Limits.FileLines == 0 {
+			p.Control.Limits.FileLines = size.Config["file_lines"].Default
+		}
 		if p.Mode == engine.ModeBlock || p.Mode == engine.ModeRatchet {
 			p.Mode = engine.ModeObserve
 			p.PromoteWhen = "promote after reviewing findings and configuring the project control"

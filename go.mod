@@ -2,6 +2,8 @@ module github.com/jrepp/overtruss
 
 go 1.27.4
 
+ignore ./typescript/node_modules
+
 require (
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/spf13/afero v1.15.0

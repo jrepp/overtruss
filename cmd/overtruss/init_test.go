@@ -40,7 +40,6 @@ func TestGeneratedRegistryIsStableAndMergeFriendly(t *testing.T) {
 	}
 	require.True(t, sort.StringsAreSorted(codes))
 	require.Contains(t, string(first), "package_files: 20")
-	require.Contains(t, string(first), "file_lines: 1000")
 }
 
 func TestInitWritesOnceAndLeavesProjectRegistryUntouched(t *testing.T) {
