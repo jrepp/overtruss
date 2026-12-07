@@ -3,13 +3,18 @@
 //! inside the `font` shorthand — are held to the scale and weight set the
 //! project declares in its config. A `var()` reference is read structurally
 //! from the token list, never resolved: its fallback is checked when one is
-//! written, and an unverifiable slot passes silently.
+//! written, and an unverifiable slot passes silently. The same parse also
+//! yields the custom-property facts `css.design.tokens-defined` reads: the
+//! names the sheet defines and the `var()` references it writes.
 
 use crate::catalog::Truss;
 use crate::config::{Config, SizeUnit, number};
+use crate::tokens::{Reference, TokenFacts};
 use lightningcss::declaration::DeclarationBlock;
 use lightningcss::printer::PrinterOptions;
-use lightningcss::properties::custom::{Function, Token, TokenOrValue, Variable};
+use lightningcss::properties::custom::{
+    CustomPropertyName, Function, Token, TokenOrValue, Variable,
+};
 use lightningcss::properties::font::{AbsoluteFontWeight, FontSize, FontWeight};
 use lightningcss::properties::{Property, PropertyId};
 use lightningcss::rules::{CssRule, Location};
@@ -36,10 +41,74 @@ pub fn scan(source: &str, file: &str, config: &Config) -> Result<Vec<SlotFinding
     let sheet = StyleSheet::parse(source, ParserOptions::default())
         .map_err(|error| format!("{file}: {error}"))?;
     let mut findings = Vec::new();
-    visit_rules(&sheet.rules.0, file, config, &mut findings);
+    let mut visit = |block: &DeclarationBlock, loc: Location| {
+        visit_block(block, loc, file, config, &mut findings);
+    };
+    for_each_block(&sheet.rules.0, &mut visit);
     findings
         .sort_by(|a, b| (a.finding.line, &a.finding.text).cmp(&(b.finding.line, &b.finding.text)));
     Ok(findings)
+}
+
+/// The custom-property facts of one stylesheet held in memory: the names
+/// its `--name:` declarations define, and the `var(--name)` references its
+/// declaration values write, each at its rule line. The parser leaves a
+/// `var()` in a raw token list — an unparsed property's value or a custom
+/// property's — and both are searched, nested functions and fallbacks
+/// included. An invalid sheet is an input error, not a finding.
+pub fn token_facts(source: &str, file: &str) -> Result<TokenFacts, String> {
+    let sheet = StyleSheet::parse(source, ParserOptions::default())
+        .map_err(|error| format!("{file}: {error}"))?;
+    let mut facts = TokenFacts::for_file(file);
+    let mut visit = |block: &DeclarationBlock, loc: Location| {
+        let line = loc.line + 1;
+        for property in block
+            .important_declarations
+            .iter()
+            .chain(&block.declarations)
+        {
+            match property {
+                Property::Custom(custom) => {
+                    // A name the parser cannot make a custom property of
+                    // (`-x:`) is outside the token vocabulary.
+                    if let CustomPropertyName::Custom(name) = &custom.name {
+                        facts.definitions.insert(name.as_ref().to_owned());
+                    }
+                    var_references(&custom.value.0, line, &mut facts.references);
+                }
+                // A value with a `var()` in it stays unparsed; its token
+                // list is where the references live.
+                Property::Unparsed(unparsed) => {
+                    var_references(&unparsed.value.0, line, &mut facts.references);
+                }
+                _ => {}
+            }
+        }
+    };
+    for_each_block(&sheet.rules.0, &mut visit);
+    Ok(facts)
+}
+
+/// The `var(--name)` names in a token list, recursing into function
+/// arguments and fallbacks, where the parser nests them.
+fn var_references<'i>(tokens: &[TokenOrValue<'i>], line: u32, references: &mut Vec<Reference>) {
+    for token in tokens {
+        match token {
+            TokenOrValue::Var(variable) => {
+                references.push(Reference {
+                    name: variable.name.ident.as_ref().to_owned(),
+                    line,
+                });
+                if let Some(fallback) = &variable.fallback {
+                    var_references(&fallback.0, line, references);
+                }
+            }
+            TokenOrValue::Function(function) => {
+                var_references(&function.arguments.0, line, references);
+            }
+            _ => {}
+        }
+    }
 }
 
 /// The raw value a slot wrote, before the declared scale judges it.
@@ -67,33 +136,34 @@ fn off(property: &'static str, value: String) -> Candidate {
     }
 }
 
-fn visit_rules(rules: &[CssRule], file: &str, config: &Config, findings: &mut Vec<SlotFinding>) {
+/// Walks every style declaration block in the sheet — including blocks
+/// inside media, supports, document, layer, container, scope and
+/// starting-style rules, nesting and keyframes — and hands each block with
+/// its rule's location to `visit`.
+fn for_each_block<'i>(
+    rules: &[CssRule<'i>],
+    visit: &mut impl FnMut(&DeclarationBlock<'i>, Location),
+) {
     for rule in rules {
         match rule {
             CssRule::Style(style) => {
-                visit_block(&style.declarations, style.loc, file, config, findings);
-                visit_rules(&style.rules.0, file, config, findings);
+                visit(&style.declarations, style.loc);
+                for_each_block(&style.rules.0, visit);
             }
             CssRule::Nesting(nesting) => {
-                visit_block(
-                    &nesting.style.declarations,
-                    nesting.style.loc,
-                    file,
-                    config,
-                    findings,
-                );
-                visit_rules(&nesting.style.rules.0, file, config, findings);
+                visit(&nesting.style.declarations, nesting.style.loc);
+                for_each_block(&nesting.style.rules.0, visit);
             }
-            CssRule::Media(rule) => visit_rules(&rule.rules.0, file, config, findings),
-            CssRule::Supports(rule) => visit_rules(&rule.rules.0, file, config, findings),
-            CssRule::MozDocument(rule) => visit_rules(&rule.rules.0, file, config, findings),
-            CssRule::LayerBlock(rule) => visit_rules(&rule.rules.0, file, config, findings),
-            CssRule::Container(rule) => visit_rules(&rule.rules.0, file, config, findings),
-            CssRule::Scope(rule) => visit_rules(&rule.rules.0, file, config, findings),
-            CssRule::StartingStyle(rule) => visit_rules(&rule.rules.0, file, config, findings),
+            CssRule::Media(rule) => for_each_block(&rule.rules.0, visit),
+            CssRule::Supports(rule) => for_each_block(&rule.rules.0, visit),
+            CssRule::MozDocument(rule) => for_each_block(&rule.rules.0, visit),
+            CssRule::LayerBlock(rule) => for_each_block(&rule.rules.0, visit),
+            CssRule::Container(rule) => for_each_block(&rule.rules.0, visit),
+            CssRule::Scope(rule) => for_each_block(&rule.rules.0, visit),
+            CssRule::StartingStyle(rule) => for_each_block(&rule.rules.0, visit),
             CssRule::Keyframes(rule) => {
                 for frame in &rule.keyframes {
-                    visit_block(&frame.declarations, rule.loc, file, config, findings);
+                    visit(&frame.declarations, rule.loc);
                 }
             }
             _ => {}
@@ -830,10 +900,123 @@ mod tests {
         );
     }
 
+    /// The font checks are ratchets that count by site; the token check is
+    /// structural and takes no baseline.
     #[test]
-    fn both_codes_key_by_site_and_value() {
-        for truss in Truss::ALL {
-            assert!(truss.keyed());
-        }
+    fn the_ratchets_count_by_site_and_take_a_baseline() {
+        assert!(Truss::TypeScale.takes_baseline());
+        assert!(Truss::TypeWeightSet.takes_baseline());
+        assert!(!Truss::TokensDefined.takes_baseline());
+    }
+
+    fn sheet_facts(source: &str) -> TokenFacts {
+        token_facts(source, "site.css").unwrap()
+    }
+
+    fn names(facts: &TokenFacts) -> Vec<&str> {
+        facts.definitions.iter().map(String::as_str).collect()
+    }
+
+    fn references(facts: &TokenFacts) -> Vec<(&str, u32)> {
+        facts
+            .references
+            .iter()
+            .map(|reference| (reference.name.as_str(), reference.line))
+            .collect()
+    }
+
+    #[test]
+    fn a_custom_property_declaration_is_a_definition() {
+        let facts = sheet_facts(
+            ":root {
+  --scale-body: 1rem;
+  --scale-small: 0.875rem;
+}
+.a { --font-size: 21px; }
+",
+        );
+        // Names come back sorted; `--font-size` is a token like any other,
+        // which the font checks rightly ignore.
+        assert_eq!(
+            names(&facts),
+            ["--font-size", "--scale-body", "--scale-small"]
+        );
+    }
+
+    #[test]
+    fn every_var_usage_is_a_reference_at_its_rule_line() {
+        let facts = sheet_facts(
+            ".a { color: var(--color-canvas); }
+
+.b { font: 600 var(--scale-body)/1.5 var(--mono); }
+",
+        );
+        assert_eq!(
+            references(&facts),
+            [("--color-canvas", 1), ("--scale-body", 3), ("--mono", 3)]
+        );
+    }
+
+    #[test]
+    fn a_definition_chain_writes_both_facts() {
+        // The reference's line is the rule's line — the best the parser
+        // exposes — not the declaration's.
+        let facts = sheet_facts(
+            ":root {
+  --space-3: var(--space-base);
+}
+",
+        );
+        assert_eq!(names(&facts), ["--space-3"]);
+        assert_eq!(references(&facts), [("--space-base", 1)]);
+    }
+
+    #[test]
+    fn a_fallback_writes_its_reference() {
+        let facts = sheet_facts(
+            ".a { font-weight: var(--weight, 650); }
+.b { margin: var(--space-nested, var(--space-base)); }
+",
+        );
+        assert_eq!(
+            references(&facts),
+            [("--weight", 1), ("--space-nested", 2), ("--space-base", 2)]
+        );
+    }
+
+    #[test]
+    fn a_var_inside_a_function_is_found() {
+        let facts = sheet_facts(
+            ".a { font-size: calc(var(--scale-body) + 2px); }
+",
+        );
+        assert_eq!(references(&facts), [("--scale-body", 1)]);
+    }
+
+    #[test]
+    fn custom_properties_in_nesting_and_keyframes_are_read() {
+        let facts = sheet_facts(
+            ".x {
+  --in-nesting: 1;
+  &:hover { color: var(--hover-ink); }
+}
+@keyframes spin {
+  from { --frame: a; color: var(--frame-ink); }
+}
+@media (min-width: 40em) {
+  .y { --in-media: 2; }
+}
+",
+        );
+        assert_eq!(names(&facts), ["--frame", "--in-media", "--in-nesting"]);
+        // The keyframes frames carry the @keyframes rule's line, the one
+        // position the parser exposes for them.
+        assert_eq!(references(&facts), [("--hover-ink", 3), ("--frame-ink", 5)]);
+    }
+
+    #[test]
+    fn an_unparsable_sheet_is_an_input_error_for_the_facts_too() {
+        let error = token_facts(".a { font-size", "site.css").unwrap_err();
+        assert!(error.starts_with("site.css:"), "{error}");
     }
 }

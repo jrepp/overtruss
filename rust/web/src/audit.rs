@@ -11,10 +11,15 @@ use overtruss_core::result::{
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
-/// One truss and what its check concluded over the audit root.
+/// One truss and what its check concluded over the audit root. A run can
+/// hold findings and an error at once: a file that fails to parse leaves
+/// the outcome not run while the findings of the files that did parse stay
+/// visible, the way the JVM and TypeScript frontends report a partial run.
 pub struct Run {
     pub truss: Truss,
-    pub outcome: Result<Vec<Finding>, String>,
+    pub findings: Vec<Finding>,
+    /// Why the check could not run over the whole root, when it could not.
+    pub error: Option<String>,
     /// The truss's baseline, when the audit root records one.
     pub allowance: Option<Allowance>,
 }
@@ -31,23 +36,11 @@ impl Run {
 }
 
 /// The outcome of one run: its findings clustered by the directory that
-/// holds them, or why the check could not run.
+/// holds them — kept even when the run was partial — or, beside them, why
+/// the check could not run.
 pub fn outcome(run: &Run) -> Outcome {
-    let findings = match &run.outcome {
-        Ok(findings) => findings,
-        Err(reason) => {
-            return Outcome {
-                truss_code: run.truss.code().to_owned(),
-                status: Status::NotRun,
-                existing_count: 0,
-                sites: Vec::new(),
-                detail: reason.clone(),
-                ratchet_baseline: None,
-            };
-        }
-    };
     let mut sites: BTreeMap<&str, (usize, BTreeSet<&str>)> = BTreeMap::new();
-    for finding in findings {
+    for finding in &run.findings {
         let file = finding.file.as_deref().unwrap_or_default();
         let label = match file.rsplit_once('/') {
             Some((directory, _)) => directory,
@@ -59,12 +52,14 @@ pub fn outcome(run: &Run) -> Outcome {
     }
     Outcome {
         truss_code: run.truss.code().to_owned(),
-        status: if findings.is_empty() {
+        status: if run.error.is_some() {
+            Status::NotRun
+        } else if run.findings.is_empty() {
             Status::Pass
         } else {
             Status::Violation
         },
-        existing_count: findings.len(),
+        existing_count: run.findings.len(),
         sites: sites
             .into_iter()
             .map(|(label, (count, files))| Site {
@@ -73,7 +68,7 @@ pub fn outcome(run: &Run) -> Outcome {
                 files: files.into_iter().map(str::to_owned).collect(),
             })
             .collect(),
-        detail: String::new(),
+        detail: run.error.clone().unwrap_or_default(),
         // An audit counts all of a ratchet's debt, as the Go CLI's does, and
         // says which baseline it read.
         ratchet_baseline: run
@@ -164,7 +159,7 @@ pub fn inventory(root: &str, runs: &[Run]) -> String {
         if !sites.is_empty() {
             let _ = writeln!(out, "            where: {}", sites.join(", "));
         }
-        if let Some(first) = run.outcome.iter().flatten().next() {
+        if let Some(first) = run.findings.first() {
             let _ = writeln!(out, "            rule:  {}", run.truss.rule());
             let _ = writeln!(out, "            e.g.:  {first}");
             let _ = writeln!(out, "            fix:   {}", run.truss.fix());
@@ -191,7 +186,8 @@ mod tests {
     fn run(findings: Vec<Finding>) -> Run {
         Run {
             truss: Truss::TypeScale,
-            outcome: Ok(findings),
+            findings,
+            error: None,
             allowance: None,
         }
     }
@@ -240,12 +236,43 @@ mod tests {
     fn a_check_that_could_not_run_is_not_run() {
         let run = Run {
             truss: Truss::TypeScale,
-            outcome: Err("site.css: parse error".to_owned()),
+            findings: Vec::new(),
+            error: Some("site.css: parse error".to_owned()),
             allowance: None,
         };
         let outcome = outcome(&run);
         assert_eq!(outcome.status, Status::NotRun);
         assert_eq!(outcome.detail, "site.css: parse error");
+        assert_eq!(outcome.existing_count, 0);
+        assert!(outcome.sites.is_empty());
+    }
+
+    /// The partial shape the JVM and TypeScript frontends report: a file
+    /// that failed to parse leaves the outcome not run and names the file,
+    /// while the findings of the files that parsed stay visible.
+    #[test]
+    fn a_partial_run_is_not_run_and_retains_its_findings() {
+        let run = Run {
+            truss: Truss::TokensDefined,
+            findings: run(Vec::new())
+                .findings
+                .into_iter()
+                .chain([Finding {
+                    file: Some("src/Card.tsx".to_owned()),
+                    line: 2,
+                    text: "src/Card.tsx var(--x) resolves to no definition".to_owned(),
+                    module: None,
+                    key: Some("src/Card.tsx var(--x)".to_owned()),
+                }])
+                .collect(),
+            error: Some("src/broken.ts: expected ';'.".to_owned()),
+            allowance: None,
+        };
+        let outcome = outcome(&run);
+        assert_eq!(outcome.status, Status::NotRun);
+        assert_eq!(outcome.detail, "src/broken.ts: expected ';'.");
+        assert_eq!(outcome.existing_count, 1);
+        assert_eq!(outcome.sites[0].files, ["src/Card.tsx"]);
     }
 
     #[test]
@@ -258,7 +285,7 @@ mod tests {
         let artifact = result(&partition(".a { font-size: 19px; }"), "v0.1.0", &metrics);
         assert_eq!(artifact.schema, "truss-result/v1");
         assert_eq!(artifact.producer.tool, "overtruss-web");
-        assert_eq!(artifact.outcomes.len(), 2);
+        assert_eq!(artifact.outcomes.len(), 3);
     }
 
     #[test]
@@ -266,10 +293,11 @@ mod tests {
         let baseline = Baseline::parse("1 styles/site.css font-size:19px\n").unwrap();
         let run = Run {
             truss: Truss::TypeScale,
-            outcome: Ok(scanned(".a { font-size: 19px; }")
+            findings: scanned(".a { font-size: 19px; }")
                 .into_iter()
                 .map(|slot| slot.finding)
-                .collect()),
+                .collect(),
+            error: None,
             allowance: Some(Allowance {
                 path: "truss/baselines/css.design.type-scale.txt".to_owned(),
                 baseline: Ok(baseline),
@@ -287,7 +315,7 @@ mod tests {
         let text = inventory("example", &runs);
         assert!(text.contains("truss audit: example"), "{text}");
         assert!(
-            text.contains("2 audited: 2 with findings, 0 clean, 0 not run"),
+            text.contains("3 audited: 2 with findings, 1 clean, 0 not run"),
             "{text}"
         );
         assert!(text.contains("css.design.type-scale"), "{text}");

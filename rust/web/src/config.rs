@@ -42,6 +42,9 @@ impl TypeWeight {
 pub struct Config {
     pub font_sizes: Vec<TypeSize>,
     pub font_weights: Vec<TypeWeight>,
+    /// The custom-property prefixes `css.design.tokens-defined` checks;
+    /// empty checks every `--name`.
+    pub token_prefixes: Vec<String>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -49,6 +52,7 @@ pub struct Config {
 struct RawConfig {
     font_sizes: Vec<serde_json::Value>,
     font_weights: Vec<serde_json::Value>,
+    token_prefixes: Option<Vec<String>>,
 }
 
 impl Config {
@@ -74,10 +78,33 @@ impl Config {
                     .map_err(|error| format!("{CONFIG_NAME}: font-weights[{index}]: {error}"))
             })
             .collect::<Result<_, _>>()?;
+        let mut token_prefixes = Vec::new();
+        if let Some(prefixes) = raw.token_prefixes {
+            for (index, prefix) in prefixes.into_iter().enumerate() {
+                if !prefix.starts_with("--") {
+                    return Err(format!(
+                        "{CONFIG_NAME}: token-prefixes[{index}]: expected a custom-property prefix such as \"--fs\", got \"{prefix}\""
+                    ));
+                }
+                token_prefixes.push(prefix);
+            }
+        }
         Ok(Config {
             font_sizes,
             font_weights,
+            token_prefixes,
         })
+    }
+
+    /// Whether a custom-property reference is checked: every `--name`
+    /// unless `token-prefixes` narrows the check to names with those
+    /// prefixes.
+    pub fn checks_token(&self, name: &str) -> bool {
+        self.token_prefixes.is_empty()
+            || self
+                .token_prefixes
+                .iter()
+                .any(|prefix| name.starts_with(prefix.as_str()))
     }
 
     /// Whether a numeric weight is declared.
@@ -273,6 +300,36 @@ mod tests {
         let config = parse(r#"{"font-sizes": [], "font-weights": []}"#);
         assert!(!config.allows_size(16.0, SizeUnit::Px));
         assert!(!config.allows_weight(400.0));
+    }
+
+    #[test]
+    fn token_prefixes_are_optional_and_must_name_custom_properties() {
+        let config = parse(
+            r#"{"font-sizes": ["16px"], "font-weights": [400], "token-prefixes": ["--fs", "--space"]}"#,
+        );
+        assert_eq!(config.token_prefixes, ["--fs", "--space"]);
+        // Without the key every `--name` is checked.
+        assert!(
+            parse(r#"{"font-sizes": ["16px"], "font-weights": [400]}"#)
+                .token_prefixes
+                .is_empty()
+        );
+        let error = Config::parse(
+            r#"{"font-sizes": ["16px"], "font-weights": [400], "token-prefixes": ["fs"]}"#,
+        )
+        .unwrap_err();
+        assert!(error.contains("token-prefixes[0]"), "{error}");
+    }
+
+    #[test]
+    fn a_prefix_list_narrows_the_checked_names() {
+        let prefix_config =
+            parse(r#"{"font-sizes": ["16px"], "font-weights": [400], "token-prefixes": ["--fs"]}"#);
+        assert!(prefix_config.checks_token("--fs-body"));
+        assert!(!prefix_config.checks_token("--space-4"));
+        assert!(
+            parse(r#"{"font-sizes": ["16px"], "font-weights": [400]}"#).checks_token("--space-4")
+        );
     }
 
     #[test]

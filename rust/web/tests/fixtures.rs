@@ -39,7 +39,11 @@ fn check(code: &str, root: &Path) -> (Option<i32>, String, String) {
 /// The negative root reports exactly its recorded diagnostics.
 #[test]
 fn a_bad_root_reports_its_recorded_findings() {
-    for code in ["css.design.type-scale", "css.design.type-weight-set"] {
+    for code in [
+        "css.design.type-scale",
+        "css.design.type-weight-set",
+        "css.design.tokens-defined",
+    ] {
         let root = fixture_root(code, "bad");
         let (status, findings, _) = check(code, &root);
         assert_eq!(status, Some(1), "{code}");
@@ -51,7 +55,11 @@ fn a_bad_root_reports_its_recorded_findings() {
 /// The positive root is clean.
 #[test]
 fn a_clean_root_reports_nothing() {
-    for code in ["css.design.type-scale", "css.design.type-weight-set"] {
+    for code in [
+        "css.design.type-scale",
+        "css.design.type-weight-set",
+        "css.design.tokens-defined",
+    ] {
         let (status, findings, _) = check(code, &fixture_root(code, "clean"));
         assert_eq!((status, findings.as_str()), (Some(0), ""), "{code}");
     }
@@ -73,7 +81,7 @@ fn an_audit_emits_the_shared_result() {
     assert_eq!(result["producer"]["tool"], "overtruss-web");
     assert_eq!(result["scope"]["whole"], true);
     let outcomes = result["outcomes"].as_array().unwrap();
-    assert_eq!(outcomes.len(), 2);
+    assert_eq!(outcomes.len(), 3);
     assert_eq!(outcomes[0]["truss_code"], "css.design.type-scale");
     assert_eq!(outcomes[0]["status"], "pass");
     assert_eq!(outcomes[0]["existing_count"], 0);
@@ -84,6 +92,11 @@ fn an_audit_emits_the_shared_result() {
     assert_eq!(site["label"], ".");
     assert_eq!(site["count"], 5);
     assert_eq!(site["files"][0], "site.css");
+    // The root references two tokens it never defines, one through a
+    // fallback; both are findings.
+    assert_eq!(outcomes[2]["truss_code"], "css.design.tokens-defined");
+    assert_eq!(outcomes[2]["status"], "violation");
+    assert_eq!(outcomes[2]["existing_count"], 2);
     assert!(result["metrics"]["workers"][0]["kind"] == "css");
 }
 
@@ -100,12 +113,17 @@ fn the_audit_text_names_the_findings() {
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.contains("truss audit:"), "{text}");
     assert!(
-        text.contains("1 with findings, 1 clean, 0 not run"),
+        text.contains("3 audited: 2 with findings, 1 clean, 0 not run"),
         "{text}"
     );
     assert!(text.contains("where: . 5"), "{text}");
     assert!(
         text.contains("e.g.:  font-weight 550 is not in the declared weight set"),
+        "{text}"
+    );
+    assert!(text.contains("css.design.tokens-defined"), "{text}");
+    assert!(
+        text.contains("Custom-property references resolve to defined tokens"),
         "{text}"
     );
 }
@@ -201,6 +219,68 @@ fn an_invalid_config_exits_2() {
     assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("font-sizes[0]"), "{stderr}");
+}
+
+/// A file that fails to parse leaves the token check unable to answer: the
+/// run names the file on stderr and exits 2, while the findings of the
+/// files that parsed stay on stdout. The audit reports the same partial
+/// shape in the shared artifact: the outcome is `not run` with the file
+/// named, and its retained findings are counted.
+#[test]
+fn an_unparsable_file_makes_the_token_outcome_partial() {
+    let root = copy_root("css.design.tokens-defined", "bad", "unparsable-script");
+    fs::write(root.join("src/broken.ts"), "const broken = (").unwrap();
+    let output = Command::new(BIN)
+        .args(["check", "css.design.tokens-defined"])
+        .arg(&root)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let recorded = fs::read_to_string(root.join("findings.txt")).unwrap();
+    assert_eq!(stdout, recorded, "the parsed files' findings stay visible");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("src/broken.ts"), "{stderr}");
+
+    let output = Command::new(BIN)
+        .args(["audit", "--json"])
+        .arg(&root)
+        .output()
+        .unwrap();
+    // The audit exits 1: a check could not run over the whole root.
+    assert_eq!(output.status.code(), Some(1));
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let outcomes = result["outcomes"].as_array().unwrap();
+    assert_eq!(outcomes.len(), 3);
+    let tokens = &outcomes[2];
+    assert_eq!(tokens["truss_code"], "css.design.tokens-defined");
+    assert_eq!(tokens["status"], "not_run");
+    assert_eq!(tokens["existing_count"], 3);
+    assert!(
+        tokens["detail"].as_str().unwrap().contains("src/broken.ts"),
+        "{}",
+        tokens["detail"]
+    );
+    assert_eq!(tokens["sites"][0]["count"], 2);
+    assert_eq!(tokens["sites"][1]["count"], 1);
+    // A structural check takes no baseline: a recorded one is invalid
+    // input, never a ratchet the check is held to. The unparsable file is
+    // removed first so the run itself can run.
+    fs::remove_file(root.join("src/broken.ts")).unwrap();
+    fs::create_dir_all(root.join("truss/baselines")).unwrap();
+    fs::write(
+        root.join("truss/baselines/css.design.tokens-defined.txt"),
+        "1 site.css var(--space-base)\n",
+    )
+    .unwrap();
+    let output = Command::new(BIN)
+        .args(["check", "css.design.tokens-defined"])
+        .arg(&root)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("takes no baseline"), "{stderr}");
 }
 
 /// Copies a fixture root into a scratch directory, so the ratchet tests can

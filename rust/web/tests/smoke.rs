@@ -25,6 +25,7 @@ fn list_prints_the_implemented_checks() {
         [
             "css.design.type-scale  Font sizes stay within the declared type scale",
             "css.design.type-weight-set  Font weights stay within the declared weight set",
+            "css.design.tokens-defined  Custom-property references resolve to defined tokens",
         ]
     );
 }
@@ -33,7 +34,7 @@ fn list_prints_the_implemented_checks() {
 #[test]
 fn invalid_invocations_exit_2() {
     for args in [
-        vec!["check", "css.design.tokens-defined", "nowhere"],
+        vec!["check", "css.design.unknown-check", "nowhere"],
         vec!["check", "css.design.type-scale"],
         vec!["check", "css.design.type-scale", "a", "b"],
         vec!["audit"],
@@ -81,7 +82,7 @@ fn an_audit_without_a_config_reports_its_checks_as_not_run() {
     assert_eq!(result["kind"], "audit");
     assert_eq!(result["producer"]["tool"], "overtruss-web");
     let outcomes = result["outcomes"].as_array().unwrap();
-    assert_eq!(outcomes.len(), 2);
+    assert_eq!(outcomes.len(), 3);
     for outcome in outcomes {
         assert_eq!(outcome["status"], "not_run");
         assert!(

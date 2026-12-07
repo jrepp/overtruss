@@ -7,6 +7,8 @@ mod audit;
 mod catalog;
 mod config;
 mod css;
+mod js;
+mod tokens;
 
 use catalog::Truss;
 use config::{CONFIG_NAME, Config};
@@ -69,11 +71,33 @@ fn run(args: &[OsString]) -> Result<ExitCode, String> {
 
 /// Runs one truss over the audit root and holds it to its baseline when the
 /// root records one. Exit 0 is clean, 1 is findings, 2 is an input or
-/// config error: a sheet that does not parse, or a malformed baseline.
+/// config error: a source file that does not parse, or a malformed
+/// baseline. A file that fails to parse leaves the token check unable to
+/// answer, so its run reports the file on stderr, keeps the findings of
+/// the files that parsed, and exits 2.
 fn check(code: &OsString, root: &Path) -> Result<ExitCode, String> {
     let truss =
         Truss::parse(code).ok_or_else(|| format!("unknown truss: {}", code.to_string_lossy()))?;
     let config = read_config(root)?;
+    if !truss.takes_baseline() {
+        // A structural check takes no baseline; a recorded one is invalid
+        // input, not a ratchet the check is held to.
+        read_baseline(root, truss.code())?;
+        let scanned = tokens::scan(&sheets(root)?, &scripts(root)?, &config);
+        for finding in &scanned.findings {
+            println!("{} {finding}", truss.code());
+        }
+        for error in &scanned.errors {
+            eprintln!("overtruss-web: {error}");
+        }
+        return Ok(if !scanned.errors.is_empty() {
+            ExitCode::from(2)
+        } else if scanned.findings.is_empty() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::from(1)
+        });
+    }
     let sheets = sheets(root)?;
     let findings = scan(&sheets, &config)?;
     let findings: Vec<_> = findings
@@ -109,8 +133,8 @@ fn check(code: &OsString, root: &Path) -> Result<ExitCode, String> {
 }
 
 /// A whole-root audit: every implemented check over one collection of
-/// stylesheets. Debt is the expected content of an inventory, so the audit
-/// exits 1 only when a check could not run.
+/// stylesheets and scripts. Debt is the expected content of an inventory,
+/// so the audit exits 1 only when a check could not run.
 fn audit(root: &Path, json: bool, version: &str) -> Result<ExitCode, String> {
     let started = Instant::now();
     let since_epoch = SystemTime::now()
@@ -126,24 +150,44 @@ fn audit(root: &Path, json: bool, version: &str) -> Result<ExitCode, String> {
     } else {
         sheets(root)
     };
+    let scripts = if config_error.is_some() {
+        Ok(Vec::new())
+    } else {
+        scripts(root)
+    };
     let mut runs = Vec::new();
     for truss in Truss::ALL {
-        let outcome = match (&config_error, &sheets) {
-            (Some(reason), _) => Err(reason.clone()),
-            (None, Ok(sheets)) => {
-                let findings = scan(sheets, &config)?;
-                let owned: Vec<_> = findings
-                    .into_iter()
-                    .filter(|slot| slot.truss == truss)
-                    .map(|slot| slot.finding)
-                    .collect();
-                Ok(owned)
-            }
-            (None, Err(reason)) => Err(reason.clone()),
+        let (findings, error) = match (&config_error, &sheets, &scripts) {
+            (Some(reason), ..) => (Vec::new(), Some(reason.clone())),
+            (_, Err(reason), _) | (_, _, Err(reason)) => (Vec::new(), Some(reason.clone())),
+            (_, Ok(sheets), Ok(scripts)) => match truss {
+                Truss::TokensDefined => {
+                    let scanned = tokens::scan(sheets, scripts, &config);
+                    let error = match scanned.errors.as_slice() {
+                        [] => None,
+                        errors => Some(errors.join("; ")),
+                    };
+                    (scanned.findings, error)
+                }
+                _ => match scan(sheets, &config) {
+                    Ok(all) => {
+                        let owned: Vec<_> = all
+                            .into_iter()
+                            .filter(|slot| slot.truss == truss)
+                            .map(|slot| slot.finding)
+                            .collect();
+                        (owned, None)
+                    }
+                    // A stylesheet that does not parse leaves the check
+                    // unable to answer for the root.
+                    Err(reason) => (Vec::new(), Some(reason)),
+                },
+            },
         };
         runs.push(audit::Run {
             truss,
-            outcome,
+            findings,
+            error,
             allowance: allowance(root, truss.code()),
         });
     }
@@ -161,7 +205,7 @@ fn audit(root: &Path, json: bool, version: &str) -> Result<ExitCode, String> {
     } else {
         print!("{}", audit::inventory(&root.to_string_lossy(), &runs));
     }
-    let could_run = runs.iter().all(|run| run.outcome.is_ok());
+    let could_run = runs.iter().all(|run| run.error.is_none());
     Ok(if could_run {
         ExitCode::SUCCESS
     } else {
@@ -196,7 +240,8 @@ fn read_config(root: &Path) -> Result<Config, String> {
 }
 
 /// Reads a truss's baseline under the audit root. An absent file is no
-/// baseline; an unreadable or malformed one is an error.
+/// baseline; an unreadable or malformed one is an error. A structural
+/// check takes no baseline, so a recorded one is invalid input.
 fn read_baseline(root: &Path, code: &str) -> Result<Option<Baseline>, String> {
     let relative = baseline::path(code);
     let text = match std::fs::read_to_string(root.join(&relative)) {
@@ -204,10 +249,10 @@ fn read_baseline(root: &Path, code: &str) -> Result<Option<Baseline>, String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(format!("baseline {relative}: {error}")),
     };
-    let keyed = Truss::parse(OsStr::new(code)).is_some_and(|truss| truss.keyed());
-    if !keyed {
+    let takes = Truss::parse(OsStr::new(code)).is_some_and(|truss| truss.takes_baseline());
+    if !takes {
         return Err(format!(
-            "baseline {relative}: {code} does not count findings by key, so it takes no baseline"
+            "baseline {relative}: {code} is structural and counts every finding, so it takes no baseline"
         ));
     }
     Baseline::parse(&text)
@@ -215,8 +260,12 @@ fn read_baseline(root: &Path, code: &str) -> Result<Option<Baseline>, String> {
         .map_err(|error| format!("baseline {relative}: {error}"))
 }
 
-/// The baseline an audit reports beside a truss, when its file exists.
+/// The baseline an audit reports beside a truss, when the truss takes one
+/// and its file exists.
 fn allowance(root: &Path, code: &str) -> Option<Allowance> {
+    if !Truss::parse(OsStr::new(code)).is_some_and(|truss| truss.takes_baseline()) {
+        return None;
+    }
     let path = baseline::path(code);
     let baseline = match read_baseline(root, code) {
         Ok(None) => return None,
@@ -230,13 +279,28 @@ fn allowance(root: &Path, code: &str) -> Option<Allowance> {
 /// forward-slash path and its text, in path order. Hidden directories and
 /// `node_modules` are not project sources and are skipped.
 fn sheets(root: &Path) -> Result<Vec<(String, String)>, String> {
+    sources(root, &["css"])
+}
+
+/// Every TypeScript or JavaScript source under the audit root: `.ts`,
+/// `.tsx`, `.js` and `.jsx`, in path order.
+fn scripts(root: &Path) -> Result<Vec<(String, String)>, String> {
+    sources(root, &["ts", "tsx", "js", "jsx"])
+}
+
+fn sources(root: &Path, extensions: &[&str]) -> Result<Vec<(String, String)>, String> {
     let mut out = Vec::new();
-    collect(root, root, &mut out)?;
+    collect(root, root, extensions, &mut out)?;
     out.sort();
     Ok(out)
 }
 
-fn collect(base: &Path, dir: &Path, out: &mut Vec<(String, String)>) -> Result<(), String> {
+fn collect(
+    base: &Path,
+    dir: &Path,
+    extensions: &[&str],
+    out: &mut Vec<(String, String)>,
+) -> Result<(), String> {
     let entries =
         std::fs::read_dir(dir).map_err(|error| format!("reading {}: {error}", dir.display()))?;
     for entry in entries {
@@ -248,8 +312,11 @@ fn collect(base: &Path, dir: &Path, out: &mut Vec<(String, String)>) -> Result<(
             if name.starts_with('.') || name == "node_modules" {
                 continue;
             }
-            collect(base, &path, out)?;
-        } else if path.extension().is_some_and(|ext| ext == "css") {
+            collect(base, &path, extensions, out)?;
+        } else if path
+            .extension()
+            .is_some_and(|ext| extensions.contains(&ext.to_string_lossy().as_ref()))
+        {
             let relative = path
                 .strip_prefix(base)
                 .map_err(|error| format!("reading {}: {error}", path.display()))?;

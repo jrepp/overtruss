@@ -14,7 +14,7 @@ the `overtruss/map/v1` bundle, with no adapter code.
   truss code, two spaces, the title.
 - `overtruss-web check CODE ROOT` runs one check over the audit root.
   Exit 0 is clean, 1 is findings, 2 is invalid input: a missing or invalid
-  config, a stylesheet that does not parse, or a malformed baseline.
+  config, a source file that does not parse, or a malformed baseline.
 - `overtruss-web audit [--json] ROOT` inventories every implemented check
   over the audit root. It prints the text inventory, or `--json` prints the
   `truss-result/v1` artifact. Debt is the expected content of an inventory,
@@ -22,8 +22,8 @@ the `overtruss/map/v1` bundle, with no adapter code.
 
 ## The checks
 
-Both checks hold the text styles a project writes to the values its design
-system declares, so a locked system can be enforced rather than suggested.
+The checks hold the styles a project writes to the system it declares, so
+a locked design system can be enforced rather than suggested.
 
 - `css.design.type-scale` reports a font size that is not one of the sizes
   the project declares. It reads `font-size` longhands and the size slot of
@@ -33,8 +33,15 @@ system declares, so a locked system can be enforced rather than suggested.
   weight slot of the `font` shorthand, where `bold` and `normal` carry
   their numeric weights (700 and 400) and `bolder` and `lighter` are
   outside any numeric set.
+- `css.design.tokens-defined` reports a custom-property reference that
+  names no token the audited tree defines: a `var()` in CSS, or a
+  `var(--name)` written inside a TypeScript, JavaScript or JSX string or a
+  JSX attribute value. A reference resolves against every audited file, so
+  a token can be declared in CSS and used in a component, or the reverse.
 
-Both checks key their findings, so both take a baseline.
+The two font checks are ratchets: both key their findings and both take a
+baseline. The token check is structural — every unresolved reference
+counts, there is no baseline, and a recorded one is invalid input.
 
 ## Configuration
 
@@ -45,7 +52,8 @@ styles to, so `check` exits 2.
 ```json
 {
   "font-sizes": ["0.75rem", "0.875rem", "1rem", "16px", "18px"],
-  "font-weights": [400, 500, 600, 700]
+  "font-weights": [400, 500, 600, 700],
+  "token-prefixes": ["--scale", "--space"]
 }
 ```
 
@@ -55,8 +63,12 @@ styles to, so `check` exits 2.
   `"16.0px"` are the same size.
 - `font-weights` is a list of weights from 1 to 1000, or the keywords
   `"normal"` (400) and `"bold"` (700).
-- An unknown key, a size in another unit, or a weight outside the range is
-  invalid config and exits 2; it is never a finding and never a panic.
+- `token-prefixes` is optional and narrows `css.design.tokens-defined` to
+  the references whose name carries one of these prefixes; without it every
+  `--name` is checked. Every entry starts with `--`.
+- An unknown key, a size in another unit, a weight outside the range, or a
+  prefix without its dashes is invalid config and exits 2; it is never a
+  finding and never a panic.
 
 ## What the scanner reads
 
@@ -79,6 +91,30 @@ judged as `16px`; a `calc()` over a variable is judged as written.
 Custom property definitions (`--x: 21px`) are not font values and are not
 read.
 
+## What the token check reads
+
+Stylesheets contribute both sides: every `--name:` declaration defines its
+name, and every `var(--name)` in a declaration value — longhand,
+shorthand, custom-property value, nested in a function or a fallback — is
+a reference at its rule's line.
+
+Scripts (`.ts`, `.tsx`, `.js`, `.jsx`) are parsed with oxc (compile-time
+only; the binary needs no Node, no npm install). Every string the AST
+holds is read literally, wherever it sits: a quoted object key in an
+inline style object, a `style.setProperty` argument, a JSX attribute
+value, or any other string. A string that is exactly a `--name` defines
+the token; a string containing `var(--name)` is a reference at its line.
+Aliases are never resolved — the literal counts wherever it is written.
+
+A template literal without expressions (`\`--space-4\``) names its token
+like any string. A template built from parts (`\`--space-${n}\``) is
+acknowledged but never resolved: its quasis define nothing, and a
+`var(--` whose name runs past the quasi — its `)` lives behind an
+expression — is a template-built reference and is skipped. The same skip
+covers the empty name of a bare `var()`. These skips are by design: a
+name assembled at run time cannot be pinned to a declared token, and the
+check never guesses.
+
 ## Findings and keys
 
 A finding is a core `Finding`: the file relative to the audit root, a line,
@@ -90,9 +126,29 @@ The line is the rule's first line, not the declaration's: the parser keeps
 positions per rule only. The finding text names the property and value, so
 a row is findable in the rule; no per-declaration line is fabricated.
 
+The token check's finding is one unresolved reference: the text is
+`<relative-file> var(--name) resolves to no definition`, and the key is
+`<relative-file> var(--name)`, line-free. Two unresolved references to the
+same name are two findings: the check is structural, so every occurrence
+counts. A reference in a script carries the line its string is written on;
+a reference in a stylesheet carries its rule's line.
+
+## Files that do not parse
+
+The font checks read stylesheets only, and a stylesheet that does not
+parse is invalid input: `check` exits 2 and the audit reports the reason.
+The token check reads the scripts too, and one file failing there cannot
+silently shrink the answer — its definitions might have resolved another
+file's reference. So a file that fails to parse makes the token outcome
+`not run`, with the file named in the diagnostics, while the findings of
+the files that parsed stay visible — the same partial shape the JVM and
+TypeScript frontends report. `check` prints the retained findings, names
+the file on stderr and exits 2; the audit keeps the retained findings in
+the outcome and exits 1.
+
 ## Baselines
 
-Both checks are ratchets in the shared format: a baseline lives at
+The font checks are ratchets in the shared format: a baseline lives at
 `truss/baselines/CODE.txt` under the audit root, with `#` comment lines and
 one `<count> <key>` row per key, sorted. `check` holds the check to it:
 every key at or below its row passes, a key above its row — including a key
@@ -101,20 +157,26 @@ noted on stderr, still passing, until the row is lowered. The recording
 semantics are the core crate's: a rise needs a grow reason, which is kept
 in the file's header.
 
+`css.design.tokens-defined` takes no baseline. Every unresolved reference
+counts, so there is nothing to record, and a baseline file for it is
+invalid input: `check` exits 2.
+
 ## Audit
 
-`audit` runs both checks over one walk of the audit root. The JSON artifact
-clusters each truss's findings by directory under `sites`, reports the
-`ratchet_baseline` entries when the root records one, and records the css
-worker's time under `metrics` — the same shape the gate, `overtruss report`
-and the map bundles read from every other producer.
+`audit` runs all three checks over one walk of the audit root. The JSON
+artifact clusters each truss's findings by directory under `sites`, keeps
+those sites when an outcome is `not run` by a partial parse, reports the
+`ratchet_baseline` entries for the ratchets when the root records one, and
+records the css worker's time under `metrics` — the same shape the gate,
+`overtruss report` and the map bundles read from every other producer.
 
 ## Scope
 
-`check` and `audit` read every `.css` file under the audit root, in path
-order. Directories whose names start with `.` and `node_modules` are
-skipped; they are not project sources. TypeScript and JavaScript checks
-follow in later work, under the same config file and the same pipeline.
+`check` and `audit` read every `.css`, `.ts`, `.tsx`, `.js` and `.jsx` file
+under the audit root, in path order. Directories whose names start with `.`
+and `node_modules` are skipped; they are not project sources. Module
+specifiers and imports are not resolved — names are read as written — and
+minified scripts are read like any other parse.
 
 ## Distribution
 
