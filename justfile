@@ -121,7 +121,12 @@ import-tools: jvm-tools
     npm --prefix typescript ci --ignore-scripts --no-audit --no-fund
 
 [positional-arguments]
+capabilities *args:
+    go run scripts/capabilities.go "$@"
+
+[positional-arguments]
 shared-conformance *policies: build jvm-tools
+    go test scripts/capabilities.go scripts/capabilities_test.go
     python3 -B scripts/shared_defaults.py
     python3 -B test-support/shared_policies.py "$@"
 

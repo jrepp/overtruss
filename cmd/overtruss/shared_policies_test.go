@@ -1,8 +1,6 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"testing"
@@ -12,7 +10,7 @@ import (
 	"github.com/jrepp/overtruss/truss"
 )
 
-func TestCapabilitiesMatchNativeAcceptance(t *testing.T) {
+func TestSharedPoliciesMatchNativeAcceptance(t *testing.T) {
 	catalog, err := truss.ReadPolicyCatalog()
 	require.NoError(t, err)
 	claimed := map[string]bool{}
@@ -41,42 +39,6 @@ func TestCapabilitiesMatchNativeAcceptance(t *testing.T) {
 			require.Contains(t, cases, binding.Code, "%s needs executable %s evidence", id, lang)
 		}
 	}
-	var out, stderr bytes.Buffer
-	require.Zero(t, capabilitiesCmd(&out, &stderr, []string{"--json"}))
-	var decoded truss.PolicyCatalog
-	require.NoError(t, json.Unmarshal(out.Bytes(), &decoded))
-	require.Equal(t, catalog, decoded)
-	out.Reset()
-	require.Zero(t, capabilitiesCmd(&out, &stderr, []string{"--yaml"}))
-	require.Equal(t, truss.SharedPolicies(), out.String())
-	out.Reset()
-	require.Zero(t, capabilitiesCmd(&out, &stderr, nil))
-	for key := range catalog.Rules {
-		require.Contains(t, out.String(), key)
-	}
-	require.Equal(t, exitCommandError, capabilitiesCmd(&out, &stderr, []string{"--unknown"}))
-}
-
-func TestMissingChecksExcludeImplementedAndInapplicableRules(t *testing.T) {
-	const empty = "complete (0 missing)\n"
-	catalog := truss.PolicyCatalog{
-		Languages: []string{"complete", "partial"},
-		Rules: map[string]truss.SharedRule{
-			"one": {Implementations: map[string]truss.Implementation{"complete": {}}},
-			"two": {AppliesTo: []string{"complete"}, Implementations: map[string]truss.Implementation{"complete": {}}},
-		},
-	}
-	var out, stderr bytes.Buffer
-	require.NoError(t, writeMissingChecks(&out, catalog, "", false))
-	require.Equal(t, empty+"partial (1 missing)\n  one\n", out.String())
-	out.Reset()
-	require.NoError(t, writeMissingChecks(&out, catalog, "complete", true))
-	require.JSONEq(t, `{"schema":"overtruss/missing-checks/v1","missing":{"complete":[]}}`, out.String())
-	out.Reset()
-	require.Zero(t, capabilitiesCmd(&out, &stderr, []string{"--missing", "--language", "java", "--json"}))
-	require.Contains(t, out.String(), "architecture.acyclic-modules")
-	require.NotContains(t, out.String(), "architecture.layered-imports")
-	require.Equal(t, exitCommandError, capabilitiesCmd(&out, &stderr, []string{"--missing", "--language", "typo"}))
 }
 
 func TestGeneratedRegistryUsesSharedDefault(t *testing.T) {

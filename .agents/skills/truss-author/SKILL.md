@@ -8,7 +8,7 @@ State the observable claim and choose the language, family and rule name. Check 
 For a claim shared across languages, bind the native acceptance code in
 `truss/shared-policies.yml` and state the implementation's scope. Put portable
 setting defaults and ranges on the shared rule. Run `just shared-conformance`
-for its declared workloads and inspect `overtruss capabilities --json` to
+for its declared workloads and inspect `just capabilities --json` to
 verify the shipped binding.
 
 When correcting a false positive, keep the reported shape as a clean regression case. Pair it with the smallest change that should still trigger the rule. For reachability, exercise both a shared helper imported by another package’s test and an abandoned internal package exercised only by its own tests.

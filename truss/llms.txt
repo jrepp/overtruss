@@ -12,12 +12,6 @@ In a Cargo workspace, the experimental native executable is `overtruss-rust`. Ru
 
 The architecture and reachability checks resolve names, types and calls across the whole workspace and need the rust-src component. Declare layers from outermost to innermost in the root manifest under `[[workspace.metadata.overtruss.architecture.layers]]`, each with a `name`, the module paths it owns as `units`, and optionally `forbid-effects` (clock, env, fs, net, process, terminal). Add path prefixes the built-in table of effects does not know under `[workspace.metadata.overtruss.architecture.effects]`, for example `net = ["reqwest::"]`. Then run rust.architecture.declared-layers, rust.architecture.layered-imports and rust.architecture.effect-free-layers. rust.architecture.acyclic-modules, rust.architecture.owned-api-types, rust.reachability.unreachable-code, rust.errors.typed-api-errors and rust.reachability.public-items-have-outside-users need no declaration; exempt a vocabulary type of another package with `allow = ["bytes::Bytes", "http"]` under `[workspace.metadata.overtruss.owned-api-types]`. A code shared with Go, such as layered-imports, pursues the same goal with a native implementation. Run `overtruss-rust graph` to export the resolved modules, functions, use edges and call edges as `overtruss/rust-item-graph/v1` JSON. Run `overtruss-rust audit` for the text inventory of every native check over evidence loaded once; `--json` prints the `truss-result/v1` artifact. An audit exits 1 only when a check could not run. Run `overtruss-rust map` to write the `overtruss/map/v1` bundle to .overtruss/map.json, or to `--data FILE`. `overtruss map --data FILE` writes the same bundle for a Go module. Both bundles follow truss/schema/map-v1.schema.json, the contract the shared pages read.
 
-Run `overtruss capabilities` for the shared-policy matrix or add `--json`
-for native bindings, usage, config defaults and workload budgets. Run
-`overtruss capabilities --missing --language java` for applicable shared
-controls without a Java binding. Omit `--language` for all languages. Replay the
-cross-language fixtures with `just shared-conformance`.
-
 The experimental JVM frontend checks Java syntax policies, configurable size
 and parameter limits, package boundaries and optional javac generic warnings.
 It checks Kotlin imports in the same audit. The TypeScript

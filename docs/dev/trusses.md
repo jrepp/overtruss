@@ -16,18 +16,18 @@ To adopt enforcement, run `overtruss init`, select the trusses for that reposito
 
 ### Sharing policies across languages
 
-`overtruss capabilities` prints the matrix of declared implementations. A dash
+From an OverTruss checkout, `just capabilities` prints the matrix of declared implementations. A dash
 marks a missing binding, and `n/a` marks a language outside the rule's scope.
-Run `overtruss capabilities --missing` for the gaps grouped by language. Add
+Run `just capabilities --missing` for the gaps grouped by language. Add
 `--language java` to focus on Java or `--json` to export the gap report.
 The report counts controls in the shared catalog. Individual language catalogs
 also contain checks that have yet to be proposed as shared controls.
-Use `overtruss capabilities --json` to get the
+Use `just capabilities --json` to get the
 versioned catalog, including each native rule code, scope and portable settings.
 Language-specific checks can ship independently. [Shared policies](../../truss/shared-policies.yml)
 and [format schema](../../truss/schema/shared-policies-v1.schema.json).
 
-Use `overtruss capabilities --yaml` for the exact shipped source. Edit the
+Use `just capabilities --yaml` for the exact shipped source. Edit the
 YAML catalog, then run `just format-catalog` (install its dependencies
 with `npm --prefix site ci` on a fresh checkout). Languages, rule IDs, option
 names and language bindings sort lexically. Each entry uses a fixed field

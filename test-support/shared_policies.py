@@ -95,7 +95,7 @@ def import_workload(root, language, rule, count, budget):
 
 
 def main():
-    catalog = json.loads(subprocess.check_output([GO, "capabilities", "--json"]))
+    catalog = json.loads(subprocess.check_output(["go", "run", "scripts/capabilities.go", "--json"], cwd=ROOT))
     workloads = {"file-line-boundary": size_workload, "restricted-jdk-import": import_workload}
     measured = {key: rule for key, rule in catalog["rules"].items() if "performance" in rule}
     if {rule["performance"]["workload"] for rule in measured.values()} != workloads.keys():
