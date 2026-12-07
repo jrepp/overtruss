@@ -60,6 +60,5 @@ assert units["."]["depends_on"] == ["lib"] and units["lib"]["depends_on"] == []
 assert bundle["vocabulary"]["unit"]["plural"] == "packages"
 assert '<h1 id="project"></h1>' in page
 assert 'id="family-radar"' in page and 'id="file-tiles"' in page
-assert 'POL-ARC-10' not in page
 assert result["outcomes"] and result["excluded"]
 PYTHON

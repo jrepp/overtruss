@@ -46,7 +46,7 @@ trusses:
   # --- Architecture: dependency and layering ---
 
   - code: go.architecture.layered-imports
-    aliases: [TR-GO-ARC-001, TR-ARC-001, POL-ARC-1]
+    aliases: [TR-GO-ARC-001, TR-ARC-001]
     family: architecture
     title: Layered imports
     rule: Inner packages depend inward. Configure depguard with the module’s layer boundaries. In OverTruss, language analyzers do not depend on gate decisions.
@@ -59,7 +59,7 @@ trusses:
     waiver_role: review
 
   - code: go.architecture.declared-import-edges
-    aliases: [TR-GO-ARC-002, TR-ARC-002, POL-ARC-2]
+    aliases: [TR-GO-ARC-002, TR-ARC-002]
     family: architecture
     title: Declared import surface
     rule: Every import between two packages of the module is listed in a shrink-only allowlist; a new edge is a reviewed diff.
@@ -73,7 +73,7 @@ trusses:
     promote_when: never; the allowlist is the declared surface, and it shrinks as packages are decoupled.
 
   - code: go.architecture.package-file-limit
-    aliases: [TR-GO-ARC-003, TR-ARC-003, POL-ARC-3]
+    aliases: [TR-GO-ARC-003, TR-ARC-003]
     family: architecture
     title: No god packages
     rule: A package directory holds at most the configured package_files limit (default 20) production Go files (tests are not counted; per-platform name variants of one file count once; a file whose build constraint requires a tag ending in _test is a test). A package over the limit is a finding, and new concerns belong in a package named for that concern.
@@ -88,7 +88,7 @@ trusses:
         package_files: 20
 
   - code: go.architecture.typed-store-access
-    aliases: [TR-GO-ARC-004, TR-ARC-004, POL-ARC-4]
+    aliases: [TR-GO-ARC-004, TR-ARC-004]
     family: architecture
     title: One typed repository per kind of thing
     rule: Store values are accessed through concrete repository methods, not type assertions or optional interfaces.
@@ -101,7 +101,7 @@ trusses:
       check: store-assertions
 
   - code: go.architecture.owned-api-types
-    aliases: [TR-GO-ARC-005, TR-ARC-005, POL-ARC-5]
+    aliases: [TR-GO-ARC-005, TR-ARC-005]
     family: architecture
     title: Package APIs speak their own types
     rule: A package's exported API does not expose another module's types; it puts a type it owns between its callers and the dependency.
@@ -114,7 +114,7 @@ trusses:
     promote_when: the debt is recorded with `overtruss baseline go.architecture.owned-api-types`; block when the baseline is empty.
 
   - code: go.types.named-data-shapes
-    aliases: [TR-GO-ARC-006, TR-ARC-006, POL-ARC-6]
+    aliases: [TR-GO-ARC-006, TR-ARC-006]
     family: types
     title: Known shapes are typed
     rule: An exported API does not pass map[string]any; a shape with known keys is a struct the compiler can check.
@@ -127,7 +127,7 @@ trusses:
     promote_when: the debt is recorded with `overtruss baseline go.types.named-data-shapes`; block when the baseline is empty.
 
   - code: go.types.named-identifiers
-    aliases: [TR-GO-ARC-007, TR-ARC-007, POL-ARC-7]
+    aliases: [TR-GO-ARC-007, TR-ARC-007]
     family: types
     title: Identifiers have defined types
     rule: An exported API does not pass an identifier as a bare string or integer; each kind of identifier has a defined type, so the compiler refuses one passed where another belongs.
@@ -140,7 +140,7 @@ trusses:
     promote_when: the debt is recorded with `overtruss baseline go.types.named-identifiers`; block when the baseline is empty.
 
   - code: go.types.named-map-keys
-    aliases: [TR-GO-ARC-008, TR-ARC-008, POL-ARC-8]
+    aliases: [TR-GO-ARC-008, TR-ARC-008]
     family: types
     title: Known keys are typed
     rule: A map with bare string keys is not built or indexed with string literals; keys the author knows are struct fields, or constants of a defined key type.
@@ -153,7 +153,7 @@ trusses:
     promote_when: the debt is recorded with `overtruss baseline go.types.named-map-keys`; block when the baseline is empty.
 
   - code: go.types.generic-round-trips
-    aliases: [TR-GO-ARC-009, TR-ARC-009, POL-ARC-9]
+    aliases: [TR-GO-ARC-009, TR-ARC-009]
     family: types
     title: Type parameters, not any round trips
     rule: A type is not erased to any only to be recovered; a function whose any result is asserted at once, or that switches on the type of its any parameter, declares a type parameter or an interface with methods.
@@ -173,7 +173,7 @@ trusses:
   # one package, or splitting a file, costs nothing.
 
   - code: go.architecture.package-cohesion
-    aliases: [TR-GO-ARC-010, TR-ARC-010, POL-ARC-10]
+    aliases: [TR-GO-ARC-010, TR-ARC-010]
     family: architecture
     title: No large disconnected declaration components
     rule: Package-level declarations are connected when they use, or are used by, the same package-level names. A package records a cohesion finding when the configured minimum number of disconnected components each meet the configured cohesion_part_lines limit (defaults 2 components and 60 lines); both values are configurable.
@@ -189,7 +189,7 @@ trusses:
         cohesion_parts: 2
 
   - code: go.architecture.type-size-limits
-    aliases: [TR-GO-ARC-011, TR-ARC-011, POL-ARC-11]
+    aliases: [TR-GO-ARC-011, TR-ARC-011]
     family: architecture
     title: No god types
     rule: A named type has at most 30 methods, and a type with 5 or more methods has at most 20 fields by default. The method, behavior, and field limits are configurable.
@@ -206,7 +206,7 @@ trusses:
         type_behavior_methods: 5
 
   - code: go.architecture.file-size-limit
-    aliases: [TR-GO-ARC-012, TR-ARC-012, POL-ARC-12]
+    aliases: [TR-GO-ARC-012, TR-ARC-012]
     family: architecture
     title: Bounded files
     rule: Flag Go source files above file_lines. The shared file-size policy supplies the default.
@@ -219,7 +219,7 @@ trusses:
       check: large-file
 
   - code: go.architecture.no-reexports
-    aliases: [TR-GO-ARC-013, TR-ARC-013, POL-ARC-13]
+    aliases: [TR-GO-ARC-013, TR-ARC-013]
     family: architecture
     title: One path to each name
     rule: A package does not re-export a name another package of the module owns, by type alias or by a variable or constant set to it; importers reach each name through its owner.
@@ -232,7 +232,7 @@ trusses:
       check: re-export
 
   - code: go.architecture.package-contracts
-    aliases: [TR-GO-ARC-014, TR-ARC-014, POL-ARC-14]
+    aliases: [TR-GO-ARC-014, TR-ARC-014]
     family: architecture
     title: Packages state their contract
     rule: Every package has exactly one package doc comment saying what it provides, and a name for that one thing; a name such as util, helpers, common or shared, alone or as a suffix, is refused.
@@ -259,7 +259,7 @@ trusses:
   # --- Context propagation ---
 
   - code: go.context.roots-at-entrypoints
-    aliases: [TR-GO-CTX-001, TR-CTX-001, POL-CTX-1]
+    aliases: [TR-GO-CTX-001, TR-CTX-001]
     family: context
     title: Context roots only at lifecycle roots
     rule: context.Background and context.TODO appear only where a lifetime begins (func main), or in an exported legacy adapter that forwards unchanged arguments to its matching Context function with Background first; everything else accepts a context.
@@ -272,7 +272,7 @@ trusses:
       check: context-roots
 
   - code: go.context.propagate-caller-context
-    aliases: [TR-GO-CTX-002, TR-CTX-002, POL-CTX-2]
+    aliases: [TR-GO-CTX-002, TR-CTX-002]
     family: context
     title: Context threading
     rule: A call below a context-carrying function does not silently switch to a context-less variant.
@@ -285,7 +285,7 @@ trusses:
     promote_when: the audit shows zero findings; then enable the linters in .golangci.yml.
 
   - code: go.context.requests-carry-context
-    aliases: [TR-GO-CTX-003, TR-CTX-003, POL-CTX-3]
+    aliases: [TR-GO-CTX-003, TR-CTX-003]
     family: context
     title: Outbound requests carry context
     rule: Every outbound HTTP request and database call is made with a context.
@@ -298,7 +298,7 @@ trusses:
     promote_when: the audit shows zero findings; then enable the linters in .golangci.yml.
 
   - code: go.context.pass-context-as-argument
-    aliases: [TR-GO-CTX-004, TR-CTX-004, POL-CTX-4]
+    aliases: [TR-GO-CTX-004, TR-CTX-004]
     family: context
     title: Context is passed, not stored
     rule: A context.Context is a parameter, never a struct field.
@@ -311,7 +311,7 @@ trusses:
     promote_when: the audit shows zero findings; then enable the linters in .golangci.yml.
 
   - code: go.context.no-context-growth-in-loops
-    aliases: [TR-GO-CTX-005, TR-CTX-005, POL-CTX-5]
+    aliases: [TR-GO-CTX-005, TR-CTX-005]
     family: context
     title: No context growth in loops
     rule: A loop does not wrap its context in itself on every iteration.
@@ -326,7 +326,7 @@ trusses:
   # --- Error discipline ---
 
   - code: go.errors.wrap-at-boundaries
-    aliases: [TR-GO-ERR-001, TR-ERR-001, POL-ERR-1]
+    aliases: [TR-GO-ERR-001, TR-ERR-001]
     family: errors
     title: Wrap with %w at boundaries
     rule: An exported function does not hand its caller another package's error as it received it; it wraps with %w, or translates, at the boundary.
@@ -339,7 +339,7 @@ trusses:
     promote_when: the debt is recorded with `overtruss baseline go.errors.wrap-at-boundaries`; block when the baseline is empty.
 
   - code: go.errors.check-returned-errors
-    aliases: [TR-GO-ERR-002, TR-ERR-002, POL-ERR-2]
+    aliases: [TR-GO-ERR-002, TR-ERR-002]
     family: errors
     title: Errors are checked
     rule: Every returned error is checked or explicitly discharged with justification.
@@ -352,7 +352,7 @@ trusses:
     waiver_role: review
 
   - code: go.errors.no-panic-control-flow
-    aliases: [TR-GO-ERR-003, TR-ERR-003, POL-ERR-3]
+    aliases: [TR-GO-ERR-003, TR-ERR-003]
     family: errors
     title: No panic as control flow
     rule: Code returns errors; panic is for a programmer error that cannot be reported any other way.
@@ -365,7 +365,7 @@ trusses:
       check: panics
 
   - code: go.errors.preserve-error-identity
-    aliases: [TR-GO-ERR-004, TR-ERR-004, POL-ERR-4]
+    aliases: [TR-GO-ERR-004, TR-ERR-004]
     family: errors
     title: Error identity preserved
     rule: Callers match errors with errors.Is and errors.As, never == or a type assertion, and format them with %w.
@@ -378,7 +378,7 @@ trusses:
     promote_when: the audit shows zero findings; then enable the linters in .golangci.yml.
 
   - code: go.errors.no-swallowed-errors
-    aliases: [TR-GO-ERR-005, TR-ERR-005, POL-ERR-5]
+    aliases: [TR-GO-ERR-005, TR-ERR-005]
     family: errors
     title: No nil returns after non-nil checks
     rule: A branch that observes err != nil returns that error, not nil and not a different nil error.
@@ -391,7 +391,7 @@ trusses:
     waiver_role: review
 
   - code: go.errors.consistent-error-returns
-    aliases: [TR-GO-ERR-006, TR-ERR-006, POL-ERR-6]
+    aliases: [TR-GO-ERR-006, TR-ERR-006]
     family: errors
     title: Errors are named and never doubly nil
     rule: Error types and sentinels follow the Err/Error naming convention; a function does not return a nil value with a nil error.
@@ -406,7 +406,7 @@ trusses:
   # --- Concurrency and lifecycle ---
 
   - code: go.concurrency.owned-goroutines
-    aliases: [TR-GO-CON-001, TR-CON-001, POL-CON-1]
+    aliases: [TR-GO-CON-001, TR-CON-001]
     family: concurrency
     title: Whoever starts a goroutine owns its stop
     rule: Long-lived owner packages start goroutines through a lifecycle owner that cancels and joins them.
@@ -420,7 +420,7 @@ trusses:
       include: ["go/"]
 
   - code: go.lifecycle.exit-only-from-main
-    aliases: [TR-GO-CON-002, TR-CON-002, POL-CON-2]
+    aliases: [TR-GO-CON-002, TR-CON-002]
     family: lifecycle
     title: Only func main ends the process
     rule: Commands return errors; fatal, log.Fatal and os.Exit outside a func main body are banned.
@@ -433,7 +433,7 @@ trusses:
       check: process-exits
 
   - code: go.state.no-mutable-package-globals
-    aliases: [TR-GO-CON-003, TR-CON-003, POL-CON-3]
+    aliases: [TR-GO-CON-003, TR-CON-003]
     family: state
     title: No mutable package globals
     rule: Package-level state is immutable or owned by a lifecycle component; sentinel errors are the allowed exception.
@@ -446,7 +446,7 @@ trusses:
     promote_when: the audit shows zero findings; then enable the linters in .golangci.yml.
 
   - code: go.concurrency.no-redundant-loop-copies
-    aliases: [TR-GO-CON-004, TR-CON-004, POL-CON-4]
+    aliases: [TR-GO-CON-004, TR-CON-004]
     family: concurrency
     title: No loop-variable copies
     rule: Code does not defensively copy loop variables the compiler already scopes per iteration.
@@ -459,7 +459,7 @@ trusses:
     waiver_role: review
 
   - code: go.state.no-foreign-variable-reassignment
-    aliases: [TR-GO-CON-005, TR-CON-005, POL-CON-5]
+    aliases: [TR-GO-CON-005, TR-CON-005]
     family: state
     title: No reassigning another package's variables
     rule: A package does not assign to a variable another package exports.
@@ -474,7 +474,7 @@ trusses:
   # --- Determinism and testability ---
 
   - code: go.determinism.injected-clock
-    aliases: [TR-GO-DET-001, TR-DET-001, POL-DET-1]
+    aliases: [TR-GO-DET-001, TR-DET-001]
     family: determinism
     title: Injected clock
     rule: Production code reads time through an injected clock or a time.Time argument, not time.Now, time.Since or time.Until.
@@ -487,7 +487,7 @@ trusses:
       check: wall-clock
 
   - code: go.configuration.read-at-entrypoints
-    aliases: [TR-GO-DET-002, TR-DET-002, POL-DET-2]
+    aliases: [TR-GO-DET-002, TR-DET-002]
     family: configuration
     title: Config read at the composition root
     rule: Environment is read once at startup and passed down; code below the composition root does not call os.Getenv, os.LookupEnv or os.Environ.
@@ -500,7 +500,7 @@ trusses:
     promote_when: the debt is recorded with `overtruss baseline go.configuration.read-at-entrypoints`; block when the baseline is empty.
 
   - code: go.testing.cover-exported-api
-    aliases: [TR-GO-DET-003, TR-DET-003, POL-DET-3]
+    aliases: [TR-GO-DET-003, TR-DET-003]
     family: testing
     title: Public API is tested
     rule: Every public API function (an exported function, or exported method of an exported type, in a package other modules can import) is reached by at least one test of the repository.
@@ -513,7 +513,7 @@ trusses:
       check: untested-api
 
   - code: go.testing.package-coverage-target
-    aliases: [TR-GO-DET-004, TR-DET-004, POL-DET-4]
+    aliases: [TR-GO-DET-004, TR-DET-004]
     family: testing
     title: Packages meet the coverage target
     rule: The tests of each package cover at least the target share of its statements. The target is this truss's `target`, in percent.
@@ -528,7 +528,7 @@ trusses:
   # --- Resource and security hygiene ---
 
   - code: go.correctness.vet-diagnostics
-    aliases: [TR-GO-RES-001, TR-RES-001, POL-RES-1]
+    aliases: [TR-GO-RES-001, TR-RES-001]
     family: correctness
     title: Vet correctness and lock discipline
     rule: go vet analysis passes with all checks enabled except documented exclusions (shadow, fieldalignment).
@@ -541,7 +541,7 @@ trusses:
     waiver_role: review
 
   - code: go.security.justified-exclusions
-    aliases: [TR-GO-RES-002, TR-RES-002, POL-RES-2]
+    aliases: [TR-GO-RES-002, TR-RES-002]
     family: security
     title: Security scanning with justified exclusions
     rule: gosec passes; every exclusion (G404 jitter RNG, G304 controlled paths) is documented in the lint config.
@@ -554,7 +554,7 @@ trusses:
     waiver_role: review
 
   - code: go.resources.close-on-all-paths
-    aliases: [TR-GO-RES-003, TR-RES-003, POL-RES-3]
+    aliases: [TR-GO-RES-003, TR-RES-003]
     family: resources
     title: Resources discharge on all paths
     rule: Response bodies, SQL rows and statements close on every path, and row iteration errors are checked.
@@ -567,7 +567,7 @@ trusses:
     promote_when: the audit shows zero findings; then enable the linters in .golangci.yml.
 
   - code: go.security.unambiguous-source-text
-    aliases: [TR-GO-RES-004, TR-RES-004, POL-RES-4]
+    aliases: [TR-GO-RES-004, TR-RES-004]
     family: security
     title: Source is what it appears to be
     rule: Source holds no bidirectional control characters, no non-ASCII identifiers and no malformed compiler directives.
@@ -580,7 +580,7 @@ trusses:
     waiver_role: review
 
   - code: go.output.use-assigned-streams
-    aliases: [TR-GO-RES-005, TR-RES-005, POL-RES-5]
+    aliases: [TR-GO-RES-005, TR-RES-005]
     family: output
     title: The harness owns the interactive terminal
     rule: Background analyzers use the output streams assigned by their caller. Direct process stdout, stderr and default print logging can overwrite the operator's draft.
@@ -596,7 +596,7 @@ trusses:
   # --- Complexity and expression ---
 
   - code: go.complexity.function-budgets
-    aliases: [TR-GO-CPL-001, TR-CPL-001, POL-CPL-1]
+    aliases: [TR-GO-CPL-001, TR-CPL-001]
     family: complexity
     title: Complexity budgets
     rule: Functions stay within gocognit 60, gocyclo 30, and 135 lines / 85 statements (tests and main excluded).
@@ -609,7 +609,7 @@ trusses:
     waiver_role: review
 
   - code: go.readability.explicit-long-function-returns
-    aliases: [TR-GO-CPL-002, TR-CPL-002, POL-CPL-2]
+    aliases: [TR-GO-CPL-002, TR-CPL-002]
     family: readability
     title: No naked returns on long functions
     rule: Long functions return explicit values.
@@ -622,7 +622,7 @@ trusses:
     promote_when: the audit shows zero findings; then enable the linters in .golangci.yml.
 
   - code: go.maintenance.resolve-debt-markers
-    aliases: [TR-GO-CPL-003, TR-CPL-003, POL-CPL-3]
+    aliases: [TR-GO-CPL-003, TR-CPL-003]
     family: maintenance
     title: Debt markers are resolved
     rule: TODO, FIXME and BUG comments are resolved or moved to a tracked task before merge.
@@ -637,7 +637,7 @@ trusses:
   # --- Correctness (idiom-level, always-on) ---
 
   - code: go.correctness.staticcheck-diagnostics
-    aliases: [TR-GO-COR-001, TR-COR-001, POL-COR-1]
+    aliases: [TR-GO-COR-001, TR-COR-001]
     family: correctness
     title: Staticcheck correctness and idiom
     rule: staticcheck passes with all checks except the documented set (SA1019, ST1021, ST1013, QF1001, QF1011, S1039).
@@ -650,7 +650,7 @@ trusses:
     waiver_role: review
 
   - code: go.correctness.duration-arithmetic
-    aliases: [TR-GO-COR-002, TR-COR-002, POL-COR-2]
+    aliases: [TR-GO-COR-002, TR-COR-002]
     family: correctness
     title: Duration arithmetic
     rule: time.Duration values are not multiplied together.
@@ -663,7 +663,7 @@ trusses:
     waiver_role: review
 
   - code: go.correctness.compiles
-    aliases: [TR-GO-COR-003, TR-COR-003, POL-COR-3]
+    aliases: [TR-GO-COR-003, TR-COR-003]
     family: correctness
     title: Code compiles
     rule: Every package in scope type-checks; a compile error is a finding, never an unchecked package.
@@ -676,7 +676,7 @@ trusses:
     waiver_role: review
 
   - code: go.correctness.safe-slice-and-address-construction
-    aliases: [TR-GO-COR-004, TR-COR-004, POL-COR-4]
+    aliases: [TR-GO-COR-004, TR-COR-004]
     family: correctness
     title: No slice and address construction traps
     rule: append is not applied to a slice made with a non-zero length, and host:port strings are built with net.JoinHostPort.
@@ -689,7 +689,7 @@ trusses:
     waiver_role: review
 
   - code: go.correctness.exhaustive-switches
-    aliases: [TR-GO-COR-005, TR-COR-005, POL-COR-5]
+    aliases: [TR-GO-COR-005, TR-COR-005]
     family: correctness
     title: Exhaustive enum switches
     rule: A switch over a typed constant set names every member or has a default.
@@ -702,7 +702,7 @@ trusses:
     promote_when: the audit shows zero findings; then enable the linters in .golangci.yml.
 
   - code: go.types.checked-type-assertions
-    aliases: [TR-GO-COR-006, TR-COR-006, POL-COR-6]
+    aliases: [TR-GO-COR-006, TR-COR-006]
     family: types
     title: Checked type assertions
     rule: A type assertion uses the two-value form so a mismatch is an error path, not a panic.
@@ -717,7 +717,7 @@ trusses:
   # --- Governance: suppressions are waivers ---
 
   - code: go.governance.record-suppressions
-    aliases: [TR-GO-GOV-001, TR-GOV-001, POL-GOV-1]
+    aliases: [TR-GO-GOV-001, TR-GOV-001]
     family: governance
     title: Suppressions are recorded waivers
     rule: "Each //nolint directive and #nosec annotation has an allowance tied to its file, declaration, suppressed rules and source site. Moving the waiver to another declaration or changing its scope requires review."
@@ -731,7 +731,7 @@ trusses:
     promote_when: the baseline is empty.
 
   - code: go.governance.explain-suppressions
-    aliases: [TR-GO-GOV-002, TR-GOV-002, POL-GOV-2]
+    aliases: [TR-GO-GOV-002, TR-GOV-002]
     family: governance
     title: Suppressions are specific and explained
     rule: "A //nolint directive names the linter it silences, states why, and is removed when it no longer silences anything."
@@ -746,7 +746,7 @@ trusses:
   # --- Slop: mechanical residue (CRAFT) ---
 
   - code: go.reachability.unused-declarations
-    aliases: [TR-GO-CRAFT-001, TR-CRAFT-001, POL-SLOP-M-1]
+    aliases: [TR-GO-CRAFT-001, TR-CRAFT-001]
     family: reachability
     title: No dead code
     rule: Unexported symbols, fields, and functions with no callers are removed, not parked.
@@ -759,7 +759,7 @@ trusses:
     waiver_role: review
 
   - code: go.correctness.no-wasted-assignments
-    aliases: [TR-GO-CRAFT-002, TR-CRAFT-002, POL-SLOP-M-2]
+    aliases: [TR-GO-CRAFT-002, TR-CRAFT-002]
     family: correctness
     title: No wasted assignments
     rule: Values assigned but never used are removed.
@@ -772,7 +772,7 @@ trusses:
     waiver_role: review
 
   - code: go.maintenance.no-duplicate-code
-    aliases: [TR-GO-CRAFT-003, TR-CRAFT-003, POL-SLOP-M-3]
+    aliases: [TR-GO-CRAFT-003, TR-CRAFT-003]
     family: maintenance
     title: No copy-paste clones
     rule: Duplicated fragments above the clone threshold are extracted or justified.
@@ -785,7 +785,7 @@ trusses:
     promote_when: the audit shows zero findings; then enable the linters in .golangci.yml.
 
   - code: go.documentation.comment-quality
-    aliases: [TR-GO-CRAFT-004, TR-CRAFT-004, POL-SLOP-M-4]
+    aliases: [TR-GO-CRAFT-004, TR-CRAFT-004]
     family: documentation
     title: Comment hygiene
     rule: Comments end with a period and contain no duplicated words.
@@ -798,7 +798,7 @@ trusses:
     promote_when: the audit shows zero findings; then enable the linters in .golangci.yml.
 
   - code: go.documentation.spelling
-    aliases: [TR-GO-CRAFT-005, TR-CRAFT-005, POL-SLOP-M-5]
+    aliases: [TR-GO-CRAFT-005, TR-CRAFT-005]
     family: documentation
     title: No misspellings
     rule: Source and comments are spelled correctly (US locale).
@@ -811,7 +811,7 @@ trusses:
     waiver_role: review
 
   - code: go.readability.name-repeated-literals
-    aliases: [TR-GO-CRAFT-006, TR-CRAFT-006, POL-SLOP-M-6]
+    aliases: [TR-GO-CRAFT-006, TR-CRAFT-006]
     family: readability
     title: No magic strings or numbers
     rule: Repeated literals become constants; bare magic numbers are named.
@@ -824,7 +824,7 @@ trusses:
     promote_when: the audit shows zero findings; then enable the linters in .golangci.yml.
 
   - code: go.style.avoid-needless-conversions
-    aliases: [TR-GO-CRAFT-007, TR-CRAFT-007, POL-SLOP-M-7]
+    aliases: [TR-GO-CRAFT-007, TR-CRAFT-007]
     family: style
     title: No needless conversion or formatting
     rule: Redundant type conversions are removed; fmt.Sprintf is replaced by faster or clearer alternatives.
@@ -837,7 +837,7 @@ trusses:
     promote_when: the audit shows zero findings; then enable the linters in .golangci.yml.
 
   - code: go.testing.test-conventions
-    aliases: [TR-GO-CRAFT-008, TR-CRAFT-008, POL-SLOP-M-8]
+    aliases: [TR-GO-CRAFT-008, TR-CRAFT-008]
     family: testing
     title: Test hygiene
     rule: Test assertions follow testify conventions, helpers call t.Helper, parallel usage is deliberate, and tests use the testing package for temp dirs, env and contexts.
@@ -850,7 +850,7 @@ trusses:
     promote_when: the audit shows zero findings; then enable the linters in .golangci.yml.
 
   - code: go.style.idiomatic-code
-    aliases: [TR-GO-CRAFT-009, TR-CRAFT-009, POL-SLOP-M-9]
+    aliases: [TR-GO-CRAFT-009, TR-CRAFT-009]
     family: style
     title: Idiomatic style
     rule: gocritic passes; style-level findings are fixed or documented as exclusions in the lint config.
@@ -863,7 +863,7 @@ trusses:
     waiver_role: review
 
   - code: go.style.consistent-loop-expressions
-    aliases: [TR-GO-CRAFT-010, TR-CRAFT-010, POL-SLOP-M-10]
+    aliases: [TR-GO-CRAFT-010, TR-CRAFT-010]
     family: style
     title: Uniform loop and expression form
     rule: Integer loops use range, stdlib constants replace literals, and blocks have no leading or trailing blank lines.
@@ -876,7 +876,7 @@ trusses:
     promote_when: the audit shows zero findings; then enable the linters in .golangci.yml.
 
   - code: go.reachability.unused-parameters-and-results
-    aliases: [TR-GO-CRAFT-011, TR-CRAFT-011, POL-SLOP-M-11]
+    aliases: [TR-GO-CRAFT-011, TR-CRAFT-011]
     family: reachability
     title: No unused parameters or results
     rule: A function has no parameter it ignores and no result that is always the same value.
@@ -889,7 +889,7 @@ trusses:
     promote_when: the audit shows zero findings; then enable the linters in .golangci.yml.
 
   - code: go.reachability.unreachable-code
-    aliases: [TR-GO-CRAFT-012, TR-CRAFT-012, POL-SLOP-M-12]
+    aliases: [TR-GO-CRAFT-012, TR-CRAFT-012]
     family: reachability
     title: No unreachable code
     rule: Every function is reached from a main package or from public API (an exported function, or exported method of an exported type, in a package other modules can import). A function reached only by tests in a production package remains unreachable. A helper reached by another package's test is test infrastructure when declared in an internal package outside the production import closure; its internal dependencies inherit that role, but its unused functions remain unreachable. A package's own tests do not make the package test infrastructure.
@@ -902,7 +902,7 @@ trusses:
       check: unreachable
 
   - code: go.testing.table-driven-cases
-    aliases: [TR-GO-CRAFT-013, TR-CRAFT-013, POL-SLOP-M-13]
+    aliases: [TR-GO-CRAFT-013, TR-CRAFT-013]
     family: testing
     title: Repeated cases are a table
     rule: A test that calls the same function under test at least the configured table_test_cases times (default 3) with literal inputs lists its cases as data and runs them in one loop, each as a named subtest. Calls to fixture helpers declared in the same test file do not count.
@@ -917,7 +917,7 @@ trusses:
     promote_when: the debt is recorded with `overtruss baseline go.testing.table-driven-cases`; block when the baseline is empty.
 
   - code: go.documentation.declaration-comments
-    aliases: [TR-GO-CRAFT-014, TR-CRAFT-014, POL-SLOP-M-14]
+    aliases: [TR-GO-CRAFT-014, TR-CRAFT-014]
     family: documentation
     title: Comments are container doc comments
     rule: A comment is the doc comment of a container declaration (package, type, function or method, top-level const or var, and the fields and interface methods of a type), a compiler or tool directive (//go:, //nolint, //lint:, // +build, //export, //line, #nosec), the file's header before the package clause, a Go example’s trailing output expectation, or inside a generated file. A comment inside a function body, trailing a statement, or floating free of a declaration is not allowed.
@@ -932,7 +932,7 @@ trusses:
   # --- Slop: judgment residue (REVIEW), review-enforced ---
 
   - code: go.review.generation-residue
-    aliases: [TR-GO-REVIEW-001, TR-REVIEW-001, POL-SLOP-J-1]
+    aliases: [TR-GO-REVIEW-001, TR-REVIEW-001]
     family: review
     title: No unreviewed generation residue
     rule: Narration-of-obvious comments, over-defensive guards, speculative abstraction, and gold-plating are blocked at review, not by lint.
@@ -945,7 +945,7 @@ trusses:
     evidence_kind: review-verdict
 
   - code: go.review.shared-design-patterns
-    aliases: [TR-GO-GOV-003, TR-GOV-003, POL-GOV-3]
+    aliases: [TR-GO-GOV-003, TR-GOV-003]
     family: review
     title: Gallery review for shared design patterns
     rule: UI changes compose registered components. New patterns and changes to shared visual primitives have a rendered gallery specimen, a usage standard and explicit approval. Local commits accept author approval of the staged tree. Pull requests require independent review at the implementation head.
