@@ -596,6 +596,7 @@ func runAudit(ctx context.Context, stderr io.Writer, rf runFlags, src registrySo
 	if err != nil {
 		return nil, err
 	}
+	run.Exclude = withoutLayerRule(rf.root, reg, run.Exclude)
 	b.scope = scope
 	return engine.RunChecks(ctx, reg, run, workerRunner(b))
 }

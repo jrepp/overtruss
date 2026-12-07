@@ -274,15 +274,23 @@ func writeTargetSeed(file string, graph scan.DependencyGraph) (bool, error) {
 // reports not-run instead of passing.
 var errLayerRuleUnavailable = errors.New("layer-edges cannot run")
 
+// errNoLayerRule marks a repository that declares no layer rule at all: no
+// target, or a target with neither layers nor may_import. An audit leaves the
+// truss out; an enforced point still fails closed.
+var errNoLayerRule = errors.New("no layer rule is declared")
+
 // readLayerPolicy reads the target as the layer policy of the layer-edges
 // check: it must exist, declare a layer rule, and that rule must be sound.
 func readLayerPolicy(root string) (*arch.Target, error) {
 	target, err := readTarget(root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("%w: %w: %w", errLayerRuleUnavailable, errNoLayerRule, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errLayerRuleUnavailable, err)
 	}
 	if !target.HasLayerRule() {
-		return nil, fmt.Errorf("%w: %s declares no layer rule; add layers or may_import", errLayerRuleUnavailable, architectureTarget)
+		return nil, fmt.Errorf("%w: %w: %s declares neither layers nor may_import", errLayerRuleUnavailable, errNoLayerRule, architectureTarget)
 	}
 	if problems := target.LayerProblems(); len(problems) > 0 {
 		return nil, fmt.Errorf("%w: unsound layer rule in %s: %s", errLayerRuleUnavailable, architectureTarget, strings.Join(problems, "; "))
@@ -311,4 +319,25 @@ func measureScan(root string, tree *scan.Tree, control engine.Control) (map[stri
 		return nil, nil, err
 	}
 	return counts, lines, nil
+}
+
+// withoutLayerRule maps each layer-edges truss to why an audit leaves it out
+// when the repository declares no layer rule. There is nothing to measure
+// against, so the inventory is not incomplete; an unsound rule is not
+// excluded and reports not-run.
+func withoutLayerRule(root string, reg *engine.Registry, exclude map[engine.Code]string) map[engine.Code]string {
+	for i := range reg.Trusses {
+		p := &reg.Trusses[i]
+		if p.Control.Tool != engine.ToolScan || p.Control.Check != scan.CheckLayerEdges || p.Planned != "" {
+			continue
+		}
+		if _, err := readLayerPolicy(root); !errors.Is(err, errNoLayerRule) {
+			return exclude
+		}
+		if exclude == nil {
+			exclude = map[engine.Code]string{}
+		}
+		exclude[p.ID] = "it needs a layer rule: declare layers or may_import in " + architectureTarget
+	}
+	return exclude
 }

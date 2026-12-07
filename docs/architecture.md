@@ -95,8 +95,11 @@ target uses. The key is `FROM -> TO`, the same key as
 `go.architecture.declared-import-edges`. The finding names both layers. Test
 files are left out. The check spans modules nested below the root when their
 import paths lie under the root module, so a matrix can separate a nested
-client module from the server. A run without a target, without a layer rule,
-or with an unsound layer rule reports the truss as not run.
+client module from the server. If the repository has no target, or a target
+without a layer rule, an audit leaves the truss out and names the reason. A
+gate that enforces the truss reports it as not run, and an enforced point
+fails closed. An unsound layer rule is never left out. It reports not run in
+both.
 
 ### Owners, interfaces and import bounds
 
