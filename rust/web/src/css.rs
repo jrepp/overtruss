@@ -9,7 +9,7 @@
 
 use crate::catalog::Truss;
 use crate::config::{Config, SizeUnit, number};
-use crate::tokens::{Reference, TokenFacts};
+use crate::names::{Reference, TokenFacts};
 use lightningcss::declaration::DeclarationBlock;
 use lightningcss::printer::PrinterOptions;
 use lightningcss::properties::custom::{

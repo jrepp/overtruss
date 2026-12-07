@@ -5,7 +5,7 @@
 //! domain record. A scan reads no names out of aliases, imports or
 //! expressions: only the literal strings a source writes.
 
-use crate::tokens::{Reference, TokenFacts, is_name_byte};
+use crate::names::{Reference, TokenFacts, is_name_byte};
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{StringLiteral, TemplateLiteral};
 use oxc_ast_visit::{Visit, walk};

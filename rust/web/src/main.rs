@@ -8,6 +8,7 @@ mod catalog;
 mod config;
 mod css;
 mod js;
+mod names;
 mod tokens;
 
 use catalog::Truss;
