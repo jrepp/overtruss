@@ -447,7 +447,7 @@ func acceptScan(t *testing.T, ev acceptanceEvidence, p *engine.Truss, c acceptan
 	count := func(root string) tally {
 		tree, err := scan.Scan(root, "")
 		require.NoError(t, err)
-		counts, err := tree.CountWithLimits(p.Control.Check, nil, c.limits)
+		counts, _, err := measureScan(root, tree, engine.Control{Check: p.Control.Check, Limits: c.limits})
 		require.NoError(t, err)
 		return tally{counts: counts}
 	}

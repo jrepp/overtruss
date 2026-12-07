@@ -133,7 +133,7 @@ func manualEntries(t *testing.T, ev acceptanceEvidence, idx acceptanceIndex) []m
 			}
 			tree, err := scan.Scan(source, "")
 			require.NoError(t, err)
-			findings, err := tree.Findings(p.Control.Check, nil)
+			_, findings, err := measureScan(source, tree, engine.Control{Check: p.Control.Check})
 			require.NoError(t, err)
 			entry.Reports = scan.FindingTexts(findings)
 		case caseCoverage:

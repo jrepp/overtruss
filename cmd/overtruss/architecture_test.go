@@ -137,3 +137,55 @@ func TestArchitecturePlanWritesArtifactAndReport(t *testing.T) {
 	require.Contains(t, string(planBytes), `"kind": "add-edge"`)
 	require.Contains(t, string(planBytes), `"kind": "create-package"`)
 }
+
+// layerEdgesProject copies the layer-edges acceptance negative, a client that
+// imports its sibling server, into a project root with the shipped registry.
+func layerEdgesProject(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	require.NoError(t, os.CopyFS(root, os.DirFS(filepath.Join("..", "..", "go", "testdata", "acceptance", testLayerEdgesCode, "bad"))))
+	registry, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(registryDefault)))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(root, filepath.FromSlash(registryDefault)), registry, 0o600))
+	return root
+}
+
+const testLayerEdgesCode = "go.architecture.layer-edges"
+
+func TestLayerEdgesFindingsNameTheRefusedLayers(t *testing.T) {
+	root := layerEdgesProject(t)
+	var stdout, stderr bytes.Buffer
+	require.Zerof(t, findingsCmd(t.Context(), &stdout, &stderr, []string{flagRoot, root, flagRegistry, registryDefault, testLayerEdgesCode}), "%s", stderr.String())
+	require.Equal(t, "client -> server (layer client may not import server)\n", stdout.String())
+}
+
+func TestLayerEdgesDoNotRunWithoutASoundLayerRule(t *testing.T) {
+	cases := []struct {
+		name   string
+		target string
+		reason string
+	}{
+		{"missing target", "", "no such file"},
+		{"no layer rule", "schema: overtruss/architecture-target/v2\nmodule: example.test/layers\npackages:\n  client: {}\n", "declares no layer rule"},
+		{"undeclared layer", "schema: overtruss/architecture-target/v2\nmodule: example.test/layers\nmay_import:\n  client: [client, ghost]\npackages:\n  client: {layer: client}\n", `may import undeclared layer "ghost"`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := layerEdgesProject(t)
+			path := filepath.Join(root, filepath.FromSlash(architectureTarget))
+			if c.target == "" {
+				require.NoError(t, os.Remove(path))
+			} else {
+				require.NoError(t, os.WriteFile(path, []byte(c.target), 0o600))
+			}
+			_, err := readLayerPolicy(root)
+			require.ErrorIs(t, err, errLayerRuleUnavailable)
+			require.ErrorContains(t, err, c.reason)
+			// The whole-module tally refuses an unavailable measurement, so
+			// findings exits with an error instead of listing nothing.
+			var stdout, stderr bytes.Buffer
+			require.Equal(t, exitCommandError, findingsCmd(t.Context(), &stdout, &stderr, []string{flagRoot, root, flagRegistry, registryDefault, testLayerEdgesCode}))
+			require.Empty(t, stdout.String())
+		})
+	}
+}

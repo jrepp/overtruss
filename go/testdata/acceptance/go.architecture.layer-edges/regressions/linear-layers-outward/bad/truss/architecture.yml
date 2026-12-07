@@ -1,0 +1,7 @@
+schema: overtruss/architecture-target/v2
+module: example.test/layers
+# A layers line, outer to inner: app may import core, never the reverse.
+layers: [app, core]
+packages:
+  app: {layer: app}
+  core: {layer: core}
