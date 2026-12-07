@@ -1,0 +1,20 @@
+<!-- The component file resolves in both directions: the script defines
+     the accent its style block writes, and the style block defines the
+     pad its script writes. -->
+<div class="card">
+  <style>
+    .card {
+      /* The accent is defined by the script below. */
+      background: var(--card-accent);
+      /* The pad is defined here and read by the script. */
+      --card-pad: 1rem;
+    }
+  </style>
+  <script>
+    const theme = {
+      '--card-accent': 'navy',
+    };
+    const rule = 'padding: var(--card-pad)';
+    export default rule;
+  </script>
+</div>

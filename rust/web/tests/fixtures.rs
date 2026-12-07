@@ -255,14 +255,14 @@ fn an_unparsable_file_makes_the_token_outcome_partial() {
     let tokens = &outcomes[2];
     assert_eq!(tokens["truss_code"], "css.design.tokens-defined");
     assert_eq!(tokens["status"], "not_run");
-    assert_eq!(tokens["existing_count"], 3);
+    assert_eq!(tokens["existing_count"], 5);
     assert!(
         tokens["detail"].as_str().unwrap().contains("src/broken.ts"),
         "{}",
         tokens["detail"]
     );
     assert_eq!(tokens["sites"][0]["count"], 2);
-    assert_eq!(tokens["sites"][1]["count"], 1);
+    assert_eq!(tokens["sites"][1]["count"], 3);
     // A structural check takes no baseline: a recorded one is invalid
     // input, never a ratchet the check is held to. The unparsable file is
     // removed first so the run itself can run.
@@ -281,6 +281,74 @@ fn an_unparsable_file_makes_the_token_outcome_partial() {
     assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("takes no baseline"), "{stderr}");
+}
+
+/// A block left open at the end of a component file is invalid input, the
+/// same partial shape an unparsable file reports: the token check keeps
+/// the parsed findings on stdout, names the host file on stderr and exits
+/// 2; the font checks exit 2 without findings; the audit reports every
+/// outcome `not run` with the block named.
+#[test]
+fn an_unclosed_block_is_an_input_error() {
+    let root = copy_root("css.design.tokens-defined", "bad", "unclosed-style");
+    fs::write(
+        root.join("src/Card.astro"),
+        "<section>\n  <style>\n    .badge {\n      color: var(--color-canvas);\n",
+    )
+    .unwrap();
+    let output = Command::new(BIN)
+        .args(["check", "css.design.tokens-defined"])
+        .arg(&root)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("src/Card.astro: unclosed <style> block"),
+        "{stderr}"
+    );
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("site.css var(--space-base)"), "{stdout}");
+
+    let root = copy_root("css.design.type-scale", "bad", "unclosed-style");
+    fs::write(
+        root.join("src/Card.astro"),
+        "<style>\n.hero {\n  font-size: 19px;\n",
+    )
+    .unwrap();
+    let output = Command::new(BIN)
+        .args(["check", "css.design.type-scale"])
+        .arg(&root)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("src/Card.astro: unclosed <style> block"),
+        "{stderr}"
+    );
+    assert!(output.stdout.is_empty(), "the ratchet prints no findings");
+
+    let output = Command::new(BIN)
+        .args(["audit", "--json"])
+        .arg(&root)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let outcomes = result["outcomes"].as_array().unwrap();
+    assert_eq!(outcomes.len(), 3);
+    for outcome in outcomes {
+        assert_eq!(outcome["status"], "not_run", "{}", outcome["truss_code"]);
+        assert!(
+            outcome["detail"]
+                .as_str()
+                .unwrap()
+                .contains("unclosed <style> block"),
+            "{}",
+            outcome["detail"]
+        );
+    }
 }
 
 /// Copies a fixture root into a scratch directory, so the ratchet tests can

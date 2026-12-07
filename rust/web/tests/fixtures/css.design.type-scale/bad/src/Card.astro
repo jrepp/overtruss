@@ -1,0 +1,18 @@
+<!-- The component file's style blocks are checked like the stylesheet's
+     rules: the second block writes another out-of-scale size, and the
+     data block between them holds no script. -->
+<section class="hero">
+  <style is:global>
+    .hero {
+      font-size: 20px;
+    }
+  </style>
+  <script type="application/json">
+    { "size": "19px" }
+  </script>
+  <style>
+    .hero .title {
+      font: 600 23px/1.5 system-ui;
+    }
+  </style>
+</section>
