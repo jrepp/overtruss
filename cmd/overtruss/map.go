@@ -2,29 +2,31 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jrepp/overtruss/go/scan"
 	"github.com/jrepp/overtruss/go/typed"
 	"github.com/jrepp/overtruss/internal/engine"
+	"github.com/jrepp/overtruss/internal/trussmap"
 	"github.com/jrepp/overtruss/truss"
 )
 
-// The viewer holds one empty script element per slot; renderMap fills them.
-const (
-	bundleSlot = `<script type="application/json" id="overtruss-map">`
-	manualSlot = `<script type="application/json" id="overtruss-manual">`
-	slotClose  = `</script>`
-)
+const mapUsage = "usage: overtruss map [--root DIR] [--registry FILE] [--coverage FILE] [--generate-coverage=false] [--out FILE] [--data FILE] [--family NAME] [--compare PATH]... [--runs DIR] [--bundle FILE]\n"
+
+// stringList is a flag that may be given more than once.
+type stringList []string
+
+func (l *stringList) String() string     { return strings.Join(*l, ",") }
+func (l *stringList) Set(s string) error { *l = append(*l, s); return nil }
 
 // mapRule is one truss of the catalog with what the audit measured for it.
 type mapRule struct {
@@ -35,39 +37,21 @@ type mapRule struct {
 	Growth, Stale []string
 }
 
-// measureTotals counts the files and physical lines of the directories the
-// map draws as units.
-func measureTotals(tree *scan.Tree, graph scan.DependencyGraph) bundleTotals {
-	units := make(map[string]bool, len(graph.Packages))
-	for _, pkg := range graph.Packages {
-		units[pkg.Directory] = true
-	}
-	var result bundleTotals
-	for file, facts := range tree.Files {
-		if units[path.Dir(file)] {
-			result.Files++
-			result.Lines += facts.PhysicalLines
-		}
-	}
-	return result
+// mapFlags are the map's own flags, beside the shared run flags.
+type mapFlags struct {
+	generateCoverage *bool
+	data, family     *string
+	runs, bundle     *string
+	compare          stringList
 }
 
-// mapPage is everything one whole-project audit measured, before it is
-// projected onto the overtruss/map/v1 bundle.
-type mapPage struct {
-	PackageCoverage map[string]int
-	CoverageNote    string
-	// CoverageSource says where a generated profile came from.
-	CoverageSource string
-	Totals         bundleTotals
-	Graph          scan.DependencyGraph
-	Structure      map[string]typed.PackageStructure
-	Rules          []mapRule
-	Previews       []mapPreview
-	Audit          *engine.Result
-	Registry       string
-	Findings       int
-	Clean          int
+func (f *mapFlags) register(flags *flag.FlagSet) {
+	f.generateCoverage = flags.Bool("generate-coverage", true, "run go test to generate a temporary profile when the default profile is missing")
+	f.data = flags.String("data", "", "also write the overtruss/map/v1 bundle to this path, relative to --root")
+	f.family = flags.String("family", "", "map one truss family, such as architecture (default: every family)")
+	flags.Var(&f.compare, "compare", "lay another map run over this one: a run directory, a directory of runs, or a repository where the map has run (repeatable)")
+	f.runs = flags.String("runs", trussmap.RunsDir, "keep this run, named after its commit, under this directory relative to --root; empty keeps none")
+	f.bundle = flags.String("bundle", "", "map an overtruss/map/v1 bundle another CLI wrote, such as `overtruss-rust map`, instead of auditing a Go module")
 }
 
 func mapCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args []string, config processConfig) int {
@@ -75,42 +59,74 @@ func mapCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args []stri
 	flags.SetOutput(stderr)
 	var rf runFlags
 	rf.register(flags, ".overtruss/map.html", config)
-	generateCoverage := flags.Bool("generate-coverage", true, "run go test to generate a temporary profile when the default profile is missing")
-	data := flags.String("data", "", "also write the overtruss/map/v1 bundle to this path, relative to --root")
+	var mf mapFlags
+	mf.register(flags)
 	if err := flags.Parse(args); err != nil {
 		return exitCommandError
 	}
 	if flags.NArg() != 0 || rf.out == "" {
-		say(stderr, "usage: overtruss map [--root DIR] [--registry FILE] [--coverage FILE] [--generate-coverage=false] [--out FILE] [--data FILE]\n")
+		say(stderr, mapUsage)
 		return exitCommandError
 	}
-	src, err := rf.loadRegistry()
+	var (
+		bundle trussmap.Bundle
+		exit   int
+		err    error
+	)
+	if *mf.bundle != "" {
+		bundle, exit, err = mapFromBundle(rf.inRoot(*mf.bundle), *mf.family)
+	} else {
+		bundle, exit, err = auditGoMap(ctx, stdout, stderr, flags, &rf, &mf)
+	}
 	if err != nil {
 		return fail(err)
+	}
+	if err := keepMap(ctx, stdout, stderr, rf, mf, &bundle); err != nil {
+		return fail(err)
+	}
+	return exit
+}
+
+// mapFromBundle reads a bundle another language's CLI wrote. Its exit is the
+// audit's: 1 when a check could not run.
+func mapFromBundle(file, family string) (trussmap.Bundle, int, error) {
+	bundle, err := trussmap.ReadBundle(file)
+	if err != nil {
+		return bundle, exitCommandError, err
+	}
+	if family != "" {
+		if bundle, err = trussmap.ForFamily(bundle, family); err != nil {
+			return bundle, exitCommandError, err
+		}
+	}
+	return bundle, auditExit(bundle.Result), nil
+}
+
+// auditGoMap audits the Go module at --root and projects it through the Go
+// adapter onto a bundle.
+func auditGoMap(ctx context.Context, stdout, stderr io.Writer, flags *flag.FlagSet, rf *runFlags, mf *mapFlags) (trussmap.Bundle, int, error) {
+	src, err := rf.loadRegistry()
+	if err != nil {
+		return trussmap.Bundle{}, exitCommandError, err
+	}
+	if *mf.family != "" {
+		if err := keepFamily(src.reg, *mf.family); err != nil {
+			return trussmap.Bundle{}, exitCommandError, err
+		}
 	}
 	b := rf.bindings(ctx, src.reg)
 	tree, err := b.tree()
 	if err != nil {
-		return fail(err)
+		return trussmap.Bundle{}, exitCommandError, err
 	}
 	if tree.Module == "" {
-		return fail(errors.New("map requires a Go module root"))
+		return trussmap.Bundle{}, exitCommandError, errors.New("map requires a Go module root; give --bundle FILE to map another language's bundle")
 	}
 	page := mapPage{Graph: tree.DependencyGraph(), Registry: src.label, Structure: map[string]typed.PackageStructure{}}
-	page.Totals = measureTotals(tree, page.Graph)
-	cleanup, coverageFailure := page.prepareCoverage(ctx, stdout, stderr, flags, *generateCoverage, &rf, &b)
+	page.Measured = measureTotals(tree, page.Graph)
+	cleanup, coverageFailure := page.prepareCoverage(ctx, stdout, stderr, flags, *mf.generateCoverage, rf, &b)
 	defer cleanup()
-	stats, _, profileErr := b.readCoverage()
-	if profileErr != nil {
-		page.CoverageNote = profileErr.Error()
-	} else {
-		page.PackageCoverage = make(map[string]int)
-		for _, pkg := range page.Graph.Packages {
-			if stat, ok := stats[path.Join(tree.Module, pkg.Directory)]; ok && stat.Total > 0 {
-				page.PackageCoverage[pkg.Directory] = stat.Percent()
-			}
-		}
-	}
+	page.readCoverage(b, tree.Module)
 	tallies := map[engine.Code]tally{}
 	var mu sync.Mutex
 	b.record = func(id engine.Code, t tally) {
@@ -123,9 +139,9 @@ func mapCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args []stri
 			page.Structure[pkg.Dir] = typed.Structure(pkg)
 		}
 	}
-	res, err := runAudit(ctx, stderr, rf, src, engine.Scope{Whole: true}, b)
+	res, err := runAudit(ctx, stderr, *rf, src, engine.Scope{Whole: true}, b)
 	if res == nil {
-		return fail(err)
+		return trussmap.Bundle{}, exitCommandError, err
 	}
 	if err != nil {
 		say(stderr, "%v\n", err)
@@ -141,23 +157,108 @@ func mapCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args []stri
 		}
 	}
 	bundle := page.bundle()
-	if *data != "" {
-		if err := writeJSON(rf.inRoot(*data), bundle); err != nil {
-			return fail(err)
-		}
+	if *mf.family != "" {
+		bundle.Run = &trussmap.Run{Family: src.reg.Trusses[0].Family}
 	}
-	file := rf.inRoot(rf.out)
-	if err := writeMapPage(file, bundle); err != nil {
-		return fail(err)
-	}
-	say(stdout, "overtruss: %d trusses, %d with findings, %d clean, %d not run, %d excluded; Truss Map written to %s\n", len(page.Rules), page.Findings, page.Clean, notRun, len(res.Excluded), file)
+	say(stdout, "overtruss: %d trusses, %d with findings, %d clean, %d not run, %d excluded\n", len(page.Rules), page.Findings, page.Clean, notRun, len(res.Excluded))
 	if notRun+len(res.Excluded) > 0 {
 		say(stdout, "overtruss: see Measurement gaps in the map for reasons; run overtruss audit --root %q for a text inventory\n", rf.root)
 	}
 	if coverageFailure != nil {
-		return 1
+		return bundle, 1, nil
 	}
-	return auditExit(res)
+	return bundle, auditExit(res), nil
+}
+
+// keepFamily limits the registry to one family before the audit, so the map
+// runs only that family's checks. The registry's digest is unchanged.
+func keepFamily(reg *engine.Registry, family string) error {
+	var kept []engine.Truss
+	var families []string
+	seen := map[string]bool{}
+	for _, t := range reg.Trusses {
+		if strings.EqualFold(t.Family, family) {
+			kept = append(kept, t)
+		}
+		if !seen[t.Family] {
+			seen[t.Family] = true
+			families = append(families, t.Family)
+		}
+	}
+	if len(kept) == 0 {
+		return fmt.Errorf("no truss of family %q in the registry; families are %s", family, strings.Join(families, ", "))
+	}
+	reg.Trusses = kept
+	return nil
+}
+
+// keepMap dates the run, lays the previous run and every compared run over
+// it, and writes the page, the bundle and the kept run.
+func keepMap(ctx context.Context, stdout, stderr io.Writer, rf runFlags, mf mapFlags, bundle *trussmap.Bundle) error {
+	if bundle.Result.HeadCommit != "" {
+		if day, err := commitDate(gitIn(ctx, rf.root), bundle.Result.HeadCommit); err == nil {
+			if bundle.Run == nil {
+				bundle.Run = &trussmap.Run{}
+			}
+			bundle.Run.Committed = day
+		}
+	}
+	profile := trussmap.ProfileOf(*bundle)
+	runsDir, runDir := "", ""
+	if *mf.runs != "" {
+		runsDir = rf.inRoot(*mf.runs)
+		runDir = filepath.Join(runsDir, trussmap.RunName(profile))
+		if prev, ok := trussmap.Previous(runsDir, runDir, profile); ok {
+			bundle.Overlays = append(bundle.Overlays, trussmap.OverlayOf(prev, profile, "previous: "))
+		}
+	}
+	for _, path := range mf.compare {
+		r, err := trussmap.Resolve(rf.inRoot(path))
+		if err != nil {
+			return err
+		}
+		bundle.Overlays = append(bundle.Overlays, trussmap.OverlayOf(r, profile, ""))
+	}
+	if *mf.data != "" {
+		if err := writeJSON(rf.inRoot(*mf.data), bundle); err != nil {
+			return err
+		}
+	}
+	page, err := trussmap.Render(*bundle, truss.Manual())
+	if err != nil {
+		return err
+	}
+	file := rf.inRoot(rf.out)
+	if err := trussmap.WritePage(file, page); err != nil {
+		return err
+	}
+	say(stdout, "overtruss: Truss Map written to %s\n", file)
+	if runDir != "" {
+		if err := trussmap.WriteRun(runDir, page, profile); err != nil {
+			return err
+		}
+		say(stdout, "overtruss: run kept in %s\n", runDir)
+	}
+	for _, o := range bundle.Overlays {
+		say(stdout, "  compared with %s\n", o.Label)
+		if strings.HasSuffix(o.Label, "different registry") {
+			say(stderr, "  %s was counted under a different registry; its families may hold different rules\n", o.Label)
+		}
+	}
+	return nil
+}
+
+// commitDate is a commit's committer date in UTC, RFC 3339.
+func commitDate(git gitFunc, commit string) (string, error) {
+	out, err := git("show", "-s", "--format=%ct", commit)
+	if err != nil {
+		return "", err
+	}
+	secs, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
+	if err != nil {
+		return "", fmt.Errorf("read the commit date: %w", err)
+	}
+	return time.Unix(secs, 0).UTC().Format(time.RFC3339), nil
 }
 
 func (page *mapPage) collectRules(root string, reg *engine.Registry, tallies map[engine.Code]tally) {
@@ -187,188 +288,112 @@ func (page *mapPage) collectRules(root string, reg *engine.Registry, tallies map
 	}
 }
 
-// renderMap fills the viewer's two slots: the bundle, and the manual as a
-// JSON string. encoding/json escapes "<" as \u003c, so no text in either can
-// close the script element it sits in.
-func renderMap(bundle mapBundle, manual []byte) ([]byte, error) {
-	data, err := json.Marshal(bundle)
-	if err != nil {
-		return nil, err
-	}
-	examples, err := json.Marshal(string(manual))
-	if err != nil {
-		return nil, err
-	}
-	page := string(truss.MapPage())
-	for open, content := range map[string][]byte{bundleSlot: data, manualSlot: examples} {
-		if strings.Count(page, open+slotClose) != 1 {
-			return nil, fmt.Errorf("the map viewer must hold exactly one empty %s", open)
-		}
-		page = strings.Replace(page, open+slotClose, open+string(content)+slotClose, 1)
-	}
-	return []byte(page), nil
-}
-
-// writeMapPage renders the viewer for a bundle and replaces file with it.
-func writeMapPage(file string, bundle mapBundle) error {
-	page, err := renderMap(bundle, truss.Manual())
-	if err != nil {
-		return err
-	}
-	dir := filepath.Dir(file)
-	if err = os.MkdirAll(dir, privateDirMode); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, ".map-*.html")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	_, writeErr := tmp.Write(page)
-	closeErr := tmp.Close()
-	if writeErr != nil {
-		return writeErr
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	return os.Rename(tmp.Name(), file)
-}
-
-// mapBundleSchema identifies the bundle the shared pages consume. Its shape
-// is fixed by truss/schema/map-v1.schema.json; every language's CLI writes it.
-const mapBundleSchema = "overtruss/map/v1"
-
-// bundleLanguage is the first segment of every truss code this CLI reports.
-const bundleLanguage = "go"
+// goLanguage is the first segment of every truss code this CLI reports.
+const goLanguage trussmap.Language = "go"
 
 // moduleRootDir is the directory go list reports for the module root.
 const moduleRootDir = "."
 
-// bundleNoun is a term the pages print, in both numbers.
-type bundleNoun struct {
-	Singular string `json:"singular"`
-	Plural   string `json:"plural"`
+// mapPage is everything one whole-module audit measured, before it is
+// projected onto the overtruss/map/v1 bundle. It is the Go adapter: units are
+// packages, groups are first directory segments, edges are imports.
+type mapPage struct {
+	PackageCoverage map[string]int
+	CoverageNote    string
+	// CoverageSource says where a generated profile came from.
+	CoverageSource string
+	Measured       trussmap.Totals
+	Graph          scan.DependencyGraph
+	Structure      map[string]typed.PackageStructure
+	Rules          []mapRule
+	Previews       []mapPreview
+	Audit          *engine.Result
+	Registry       string
+	Findings       int
+	Clean          int
 }
 
-// bundleEdge names a dependency and labels its two directions.
-type bundleEdge struct {
-	bundleNoun
-	Outgoing string `json:"outgoing"`
-	Incoming string `json:"incoming"`
+var _ trussmap.Adapter = (*mapPage)(nil)
+
+// Language is Go.
+func (page *mapPage) Language() trussmap.Language { return goLanguage }
+
+// Vocabulary is what the pages call the parts of a Go module.
+func (page *mapPage) Vocabulary() trussmap.Vocabulary { return goVocabulary() }
+
+// Project is the module path.
+func (page *mapPage) Project() string { return page.Graph.Module }
+
+// Totals are the files and lines of the directories drawn as units.
+func (page *mapPage) Totals() trussmap.Totals { return page.Measured }
+
+// Coverage says why package coverage is absent and where a generated
+// profile came from.
+func (page *mapPage) Coverage() trussmap.Coverage {
+	return trussmap.Coverage{Note: page.CoverageNote, Source: page.CoverageSource}
 }
 
-// bundleVocabulary carries the language's terms so no page hard-codes them.
-type bundleVocabulary struct {
-	Language string     `json:"language"`
-	Unit     bundleNoun `json:"unit"`
-	Group    bundleNoun `json:"group"`
-	Edge     bundleEdge `json:"edge"`
-	// NotRunHint is language-specific advice for checks that did not run.
-	NotRunHint string `json:"not_run_hint,omitempty"`
+// Units are the module's packages, with their imports, files and coverage.
+func (page *mapPage) Units() []trussmap.Unit {
+	units := make([]trussmap.Unit, 0, len(page.Graph.Packages))
+	for _, pkg := range page.Graph.Packages {
+		units = append(units, page.bundleUnit(pkg.Directory, pkg.Imports))
+	}
+	return units
 }
 
-// goVocabulary is what the pages call the parts of a Go module.
-func goVocabulary() bundleVocabulary {
-	return bundleVocabulary{
+func goVocabulary() trussmap.Vocabulary {
+	return trussmap.Vocabulary{
 		Language:   "Go",
-		Unit:       bundleNoun{Singular: "package", Plural: "packages"},
-		Group:      bundleNoun{Singular: "directory", Plural: "directories"},
-		Edge:       bundleEdge{bundleNoun: bundleNoun{Singular: "import", Plural: "imports"}, Outgoing: "Imports", Incoming: "Imported by"},
+		Unit:       trussmap.Noun{Singular: "package", Plural: "packages"},
+		Group:      trussmap.Noun{Singular: "directory", Plural: "directories"},
+		Edge:       trussmap.EdgeNoun{Noun: trussmap.Noun{Singular: "import", Plural: "imports"}, Outgoing: "Imports", Incoming: "Imported by"},
 		NotRunHint: "For Go dependency or compilation errors, run `go list -deps ./...` from the module root and check dependency access and `go env GOPROXY GOPRIVATE GONOPROXY`.",
 	}
 }
 
-type bundleTotals struct {
-	Files int `json:"files"`
-	Lines int `json:"lines"`
-}
-
-// bundleAllowance is a truss's recorded baseline and how the measured keys
-// differ from it.
-type bundleAllowance struct {
-	Path    string   `json:"path"`
-	Allowed int      `json:"allowed"`
-	Growth  []string `json:"growth,omitempty"`
-	Stale   []string `json:"stale,omitempty"`
-	Error   string   `json:"error,omitempty"`
-}
-
-type bundleTruss struct {
-	Code      engine.Code      `json:"code"`
-	Family    string           `json:"family"`
-	Title     string           `json:"title"`
-	Rule      string           `json:"rule"`
-	Fix       string           `json:"fix,omitempty"`
-	Mode      engine.Mode      `json:"mode"`
-	Points    []engine.Point   `json:"points"`
-	Control   string           `json:"control"`
-	Allowance *bundleAllowance `json:"allowance,omitempty"`
-}
-
-type bundleOccurrence struct {
-	TrussCode engine.Code `json:"truss_code"`
-	Path      string      `json:"path"`
-	Text      string      `json:"text"`
-}
-
-// bundlePreview is an inferred inventory shown beside a check that has no
-// result. It is an observation, never an audit outcome.
-type bundlePreview struct {
-	TrussCode engine.Code `json:"truss_code"`
-	Label     string      `json:"label"`
-	Detail    string      `json:"detail"`
-	Count     int         `json:"count"`
-	Lines     []string    `json:"lines"`
-}
-
-type bundleFile struct {
-	Path  string   `json:"path"`
-	Lines int      `json:"lines"`
-	Uses  []string `json:"uses,omitempty"`
-}
-
-type bundleUnit struct {
-	ID         string       `json:"id"`
-	Group      string       `json:"group"`
-	DependsOn  []string     `json:"depends_on"`
-	Files      []bundleFile `json:"files"`
-	Coverage   *int         `json:"coverage,omitempty"`
-	Components []string     `json:"components,omitempty"`
-}
-
-// mapBundle is the overtruss/map/v1 artifact.
-type mapBundle struct {
-	Schema       string             `json:"schema"`
-	Language     string             `json:"language"`
-	Project      string             `json:"project"`
-	Registry     string             `json:"registry"`
-	Vocabulary   bundleVocabulary   `json:"vocabulary"`
-	Totals       bundleTotals       `json:"totals"`
-	Catalog      []bundleTruss      `json:"catalog"`
-	Result       *engine.Result     `json:"result"`
-	Occurrences  []bundleOccurrence `json:"occurrences"`
-	Units        []bundleUnit       `json:"units"`
-	CoverageNote string             `json:"coverage_note,omitempty"`
-	// CoverageSource says where a coverage profile came from when the map made it.
-	CoverageSource string          `json:"coverage_source,omitempty"`
-	Previews       []bundlePreview `json:"previews,omitempty"`
-}
-
-// bundle projects the audited page onto the language-neutral contract.
-func (page *mapPage) bundle() mapBundle {
-	result := mapBundle{
-		Schema: mapBundleSchema, Language: bundleLanguage, Project: page.Graph.Module, Registry: page.Registry,
-		Vocabulary: goVocabulary(), Totals: page.Totals,
-		Catalog: make([]bundleTruss, 0, len(page.Rules)), Result: page.Audit,
-		Occurrences: []bundleOccurrence{}, Units: make([]bundleUnit, 0, len(page.Graph.Packages)),
-		CoverageNote: page.CoverageNote, CoverageSource: page.CoverageSource,
+// measureTotals counts the files and physical lines of the directories the
+// map draws as units.
+func measureTotals(tree *scan.Tree, graph scan.DependencyGraph) trussmap.Totals {
+	units := make(map[string]bool, len(graph.Packages))
+	for _, pkg := range graph.Packages {
+		units[pkg.Directory] = true
 	}
+	var result trussmap.Totals
+	for file, facts := range tree.Files {
+		if units[path.Dir(file)] {
+			result.Files++
+			result.Lines += facts.PhysicalLines
+		}
+	}
+	return result
+}
+
+// readCoverage attaches each package's statement coverage from the profile,
+// or says why there is none.
+func (page *mapPage) readCoverage(b bindings, module string) {
+	stats, _, err := b.readCoverage()
+	if err != nil {
+		page.CoverageNote = err.Error()
+		return
+	}
+	page.PackageCoverage = make(map[string]int)
+	for _, pkg := range page.Graph.Packages {
+		if stat, ok := stats[path.Join(module, pkg.Directory)]; ok && stat.Total > 0 {
+			page.PackageCoverage[pkg.Directory] = stat.Percent()
+		}
+	}
+}
+
+// bundle joins the Go adapter with the audit it measured.
+func (page *mapPage) bundle() trussmap.Bundle {
+	audit := trussmap.Audit{Registry: page.Registry, Catalog: make([]trussmap.Truss, 0, len(page.Rules)), Result: page.Audit,
+		Occurrences: []trussmap.Occurrence{}}
 	for i := range page.Rules {
 		rule := &page.Rules[i]
-		result.Catalog = append(result.Catalog, rule.bundleTruss())
+		audit.Catalog = append(audit.Catalog, rule.bundleTruss())
 		for _, line := range rule.Lines {
-			result.Occurrences = append(result.Occurrences, bundleOccurrence{TrussCode: rule.ID, Path: line.Path, Text: line.Text})
+			audit.Occurrences = append(audit.Occurrences, trussmap.Occurrence{TrussCode: rule.ID, Path: line.Path, Text: line.Text})
 		}
 	}
 	for _, preview := range page.Previews {
@@ -376,36 +401,33 @@ func (page *mapPage) bundle() mapBundle {
 		for _, line := range preview.Lines {
 			lines = append(lines, line.Text)
 		}
-		result.Previews = append(result.Previews, bundlePreview{TrussCode: preview.Code, Label: preview.Label, Detail: preview.Detail, Count: preview.Count, Lines: lines})
+		audit.Previews = append(audit.Previews, trussmap.Preview{TrussCode: preview.Code, Label: preview.Label, Detail: preview.Detail, Count: preview.Count, Lines: lines})
 	}
-	for _, pkg := range page.Graph.Packages {
-		result.Units = append(result.Units, page.bundleUnit(pkg.Directory, pkg.Imports))
-	}
-	return result
+	return trussmap.Assemble(page, audit)
 }
 
-func (r *mapRule) bundleTruss() bundleTruss {
+func (r *mapRule) bundleTruss() trussmap.Truss {
 	control := append([]string{string(r.Control.Tool), r.Control.Check}, r.Control.Linters...)
-	entry := bundleTruss{
+	entry := trussmap.Truss{
 		Code: r.ID, Family: r.Family, Title: r.Title, Rule: r.Rule, Fix: r.Fix, Mode: r.Mode,
 		Points: append([]engine.Point{}, r.Points...), Control: strings.Join(strings.Fields(strings.Join(control, " ")), " "),
 	}
 	if baseline := r.Outcome.RatchetBaseline; baseline != nil {
-		entry.Allowance = &bundleAllowance{Path: r.Baseline, Allowed: r.Allowed, Growth: r.Growth, Stale: r.Stale, Error: baseline.Error}
+		entry.Allowance = &trussmap.Allowance{Path: r.Baseline, Allowed: r.Allowed, Growth: r.Growth, Stale: r.Stale, Error: baseline.Error}
 	}
 	return entry
 }
 
-func (page *mapPage) bundleUnit(dir string, imports []string) bundleUnit {
+func (page *mapPage) bundleUnit(dir string, imports []string) trussmap.Unit {
 	group, _, _ := strings.Cut(dir, "/")
-	unit := bundleUnit{ID: dir, Group: group, DependsOn: append([]string{}, imports...), Files: []bundleFile{}}
+	unit := trussmap.Unit{ID: dir, Group: group, DependsOn: append([]string{}, imports...), Files: []trussmap.File{}}
 	if percent, measured := page.PackageCoverage[dir]; measured {
 		unit.Coverage = &percent
 	}
 	structure := page.Structure[dir]
 	unit.Components = structure.Components
 	for _, file := range structure.Files {
-		entry := bundleFile{Path: inUnit(dir, file.Name), Lines: file.Lines}
+		entry := trussmap.File{Path: inUnit(dir, file.Name), Lines: file.Lines}
 		for _, used := range file.Uses {
 			entry.Uses = append(entry.Uses, inUnit(dir, used))
 		}

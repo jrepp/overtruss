@@ -16,3 +16,13 @@ python3 examples/import-impact/check.py go/scan < /tmp/overtruss-graph.json
 The example follows reverse imports to find every direct or transitive dependent and counts each package once. To gate a downstream repository, choose a limit and run the same script with `--max-dependents N`. It exits 0 within the limit, 1 when it exceeds the limit, and 2 on an input error. Keep your own checker and its passing and failing graph examples in your repository. A large count identifies a package worth investigating. Measure build time or runtime before calling a change an optimization.
 
 External graph consumers run as separate CI commands. To ship a check in the built-in catalog, bind a language-specific control and its fixtures as described in [working with trusses](dev/trusses.md). The [cache proposal](../docs-cms/rfcs/rfc-001-incremental-analysis-cache.md) describes the proposed extension cache contract.
+
+## Map another language
+
+The Truss Map reads one `overtruss/map/v1` bundle and nothing else, so a new language reaches the map, its kept runs and its comparisons by producing that bundle. Either write a Go `trussmap.Adapter` for the language, which supplies its language segment, vocabulary, project name, totals, units with their files, `depends_on` edges and coverage, and the coverage note, or have the language's own CLI write the bundle, as `overtruss-rust map` does. Then run:
+
+```sh
+overtruss map --bundle path/to/bundle.json
+```
+
+Check the bundle with `node site/test/contract.mjs path/to/bundle.json` from this checkout. The [map data contract](../docs-cms/rfcs/rfc-003-map-data-contract.md#language-adapters-and-package-boundaries) defines the adapter, the joins a bundle must satisfy, and how runs are kept and compared.

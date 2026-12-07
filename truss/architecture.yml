@@ -18,6 +18,7 @@ packages:
       - go/typed
       - internal/engine
       - internal/reviewverdict
+      - internal/trussmap
       - truss
   cmd/versioncheck:
     imports:
@@ -50,6 +51,12 @@ packages:
     imports:
       - internal/testgit
   internal/testworkspace: {}
+  # The Truss Map's language-neutral core: bundle, adapter, profile and runs.
+  # It names no language's analyzer; an adapter in a CLI supplies the units.
+  internal/trussmap:
+    imports:
+      - internal/engine
+      - truss
   scripts:
     imports:
       - truss

@@ -477,6 +477,22 @@ expect_exit "removing an imported package holds" 1
 expect_grep "a removed package widens the inferred scope" "scope=whole module"
 expect_grep "the surviving importer fails its compile check" "go.correctness.compiles *block *hold"
 
+echo "== journey 9b: map runs are kept and compared, for a bundle of any language =="
+rustbundle="$PWD/truss/schema/testdata/map-v1.rust.json"
+mine="$tmp/map-mine"
+theirs="$tmp/map-theirs"
+mkdir -p "$mine" "$theirs" || exit 2
+run "$bin" map --root "$theirs" --bundle "$rustbundle"
+expect_exit "a bundle another language's CLI wrote maps with no Go module" 0
+expect_grep "the run is kept with its profile" "run kept in .*/map-theirs/.overtruss/maps/unversioned"
+run "$bin" map --root "$mine" --bundle "$rustbundle" --compare "$theirs"
+expect_grep "another repository's latest run is laid over this one" "compared with shop (rust)"
+run "$bin" map --root "$mine" --bundle "$rustbundle" --family architecture
+expect_grep "a family-limited run is kept apart" "maps/unversioned-architecture"
+run "$bin" map --root "$mine" --bundle "$rustbundle" --family naming
+expect_exit "an unknown family is refused" 2
+expect_grep "the refusal names the families" "families are"
+
 echo "== journey 10: the script left the source tree alone =="
 out="$(snapshot)"
 if [ "$out" = "$before" ]; then
