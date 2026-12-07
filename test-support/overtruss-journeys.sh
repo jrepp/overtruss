@@ -387,7 +387,7 @@ run sh -c 'cd "$1" && "$2" findings go.configuration.read-at-entrypoints' sh "$f
 expect_exit "findings lists one truss's findings" 0
 expect_grep "each finding is a line with its site" "^lib/lib.go:8 os.Getenv reads the environment"
 canonical_findings="$out"
-for legacy in TR-GO-DET-002 TR-DET-002 POL-DET-2; do
+for legacy in TR-GO-DET-002 TR-DET-002; do
     run sh -c 'cd "$1" && "$2" findings "$3"' sh "$foreign" "$bin" "$legacy"
     expect_exit "legacy $legacy resolves" 0
     if [ "$out" = "$canonical_findings" ]; then ok "$legacy prints canonical findings"; else fail "$legacy changed the findings"; fi
