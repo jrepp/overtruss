@@ -1,0 +1,147 @@
+{
+  "schema": "overtruss/map/v1",
+  "language": "css",
+  "project": "site",
+  "registry": "built-in catalog",
+  "vocabulary": {
+    "language": "css",
+    "unit": {
+      "singular": "file",
+      "plural": "files"
+    },
+    "group": {
+      "singular": "directory",
+      "plural": "directories"
+    },
+    "edge": {
+      "singular": "none (no dependency graph)",
+      "plural": "none (no dependency graph)",
+      "outgoing": "None (no dependency graph)",
+      "incoming": "None (no dependency graph)"
+    }
+  },
+  "totals": {
+    "files": 2,
+    "lines": 8
+  },
+  "catalog": [
+    {
+      "code": "css.design.type-scale",
+      "family": "design",
+      "title": "Font sizes stay within the declared type scale",
+      "rule": "Every font size, written as a longhand or inside the font shorthand, is one of the sizes the project declares in overtruss-web.json.",
+      "fix": "Use a declared size, or add the size to font-sizes in overtruss-web.json when the design system changes.",
+      "mode": "ratchet",
+      "points": [],
+      "control": "css",
+      "allowance": {
+        "path": "truss/baselines/css.design.type-scale.txt",
+        "allowed": 1
+      }
+    },
+    {
+      "code": "css.design.type-weight-set",
+      "family": "design",
+      "title": "Font weights stay within the declared weight set",
+      "rule": "Every font weight, written as a longhand or inside the font shorthand, is one of the weights the project declares in overtruss-web.json.",
+      "fix": "Use a declared weight, or add the weight to font-weights in overtruss-web.json when the design system changes.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "css.design.tokens-defined",
+      "family": "design",
+      "title": "Custom-property references resolve to defined tokens",
+      "rule": "Every custom-property reference, written as a var() in CSS or inside a TypeScript, JavaScript or JSX string, names a token defined somewhere in the audited tree.",
+      "fix": "Define the custom property in a stylesheet or script, or correct the reference's name; narrow the check with token-prefixes in overtruss-web.json if part of the tree is outside the system.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    }
+  ],
+  "result": {
+    "schema": "truss-result/v1",
+    "point": "nightly",
+    "kind": "audit",
+    "scope": {
+      "whole": true
+    },
+    "producer": {
+      "tool": "overtruss-web",
+      "version": "v0.1.0-rc.2"
+    },
+    "outcomes": [
+      {
+        "truss_code": "css.design.type-scale",
+        "status": "violation",
+        "existing_count": 1,
+        "sites": [
+          {
+            "label": ".",
+            "count": 1,
+            "files": [
+              "site.css"
+            ]
+          }
+        ],
+        "ratchet_baseline": {
+          "entries": 1
+        }
+      },
+      {
+        "truss_code": "css.design.type-weight-set",
+        "status": "pass",
+        "existing_count": 0
+      },
+      {
+        "truss_code": "css.design.tokens-defined",
+        "status": "pass",
+        "existing_count": 0
+      }
+    ],
+    "metrics": {
+      "started_at": "1970-01-01T00:00:00Z",
+      "total_ms": 0,
+      "workers": [
+        {
+          "kind": "css",
+          "ms": 0,
+          "trusses": 3
+        }
+      ]
+    }
+  },
+  "occurrences": [
+    {
+      "truss_code": "css.design.type-scale",
+      "path": "site.css",
+      "text": "font-size 19px is not in the declared type scale"
+    }
+  ],
+  "units": [
+    {
+      "id": "site.css",
+      "group": ".",
+      "depends_on": [],
+      "files": [
+        {
+          "path": "site.css",
+          "lines": 7
+        }
+      ]
+    },
+    {
+      "id": "src/app.ts",
+      "group": "src",
+      "depends_on": [],
+      "files": [
+        {
+          "path": "src/app.ts",
+          "lines": 1
+        }
+      ]
+    }
+  ],
+  "coverage_note": "overtruss-web does not read a coverage profile yet"
+}

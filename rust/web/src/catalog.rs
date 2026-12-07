@@ -78,6 +78,11 @@ impl Truss {
         }
     }
 
+    /// The second segment of the code.
+    pub fn family(self) -> &'static str {
+        self.code().split('.').nth(1).unwrap_or_default()
+    }
+
     /// Whether `check` holds the check to a recorded baseline. The two font
     /// checks are ratchets. The token check is structural: every unresolved
     /// reference counts, so it takes no baseline.

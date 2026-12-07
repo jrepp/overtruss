@@ -39,6 +39,9 @@ fn invalid_invocations_exit_2() {
         vec!["check", "css.design.type-scale", "a", "b"],
         vec!["audit"],
         vec!["audit", "--json"],
+        vec!["map"],
+        vec!["map", "--data"],
+        vec!["map", "a", "b"],
     ] {
         let output = Command::new(BIN).args(&args).output().unwrap();
         let code = output.status.code();

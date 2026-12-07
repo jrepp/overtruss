@@ -9,6 +9,7 @@ use overtruss_core::result::{
     Exclusion, Kind, Metrics, Outcome, Point, Producer, RatchetBaseline, Scope, Site, Status,
     TrussResult,
 };
+use overtruss_core::run::Mode;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
@@ -27,11 +28,11 @@ pub struct Run {
 
 impl Run {
     /// A truss with a recorded baseline is a ratchet; any other is observed.
-    pub fn mode(&self) -> &'static str {
+    pub fn mode(&self) -> Mode {
         if self.allowance.is_some() {
-            "ratchet"
+            Mode::Ratchet
         } else {
-            "observe"
+            Mode::Observe
         }
     }
 }
@@ -167,7 +168,7 @@ pub fn inventory(root: &str, runs: &[Run], skipped: &[String]) -> String {
             "  {:<26}  {:<width$} {:<8} {}",
             outcome.existing_count,
             outcome.truss_code,
-            run.mode(),
+            run.mode().name(),
             run.truss.title()
         );
         let sites: Vec<_> = outcome
@@ -365,7 +366,7 @@ mod tests {
         let outcome = outcome(&run);
         let recorded = outcome.ratchet_baseline.unwrap();
         assert_eq!(recorded.entries, Some(1));
-        assert_eq!(run.mode(), "ratchet");
+        assert_eq!(run.mode().name(), "ratchet");
     }
 
     #[test]

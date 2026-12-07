@@ -235,7 +235,29 @@ no runtime dependency on Node, npm or a browser.
 
 ## Map
 
-The planned `map` subcommand writes an `overtruss/map/v1` bundle through
-`overtruss-core`, so the gate, the report and the Truss Map consume web
-findings unchanged, beside the bundles they read from the other producers
-today.
+`overtruss-web map [--data FILE] ROOT` writes the `overtruss/map/v1`
+bundle the shared pages read, from the same one walk and runs the audit
+assembles: the bundle's result, occurrences and catalog carry exactly the
+audit's findings, statuses and recorded baselines, so the gate, the
+report and the map read web audits without an adapter. The default
+destination is `.overtruss/map.json` under the audit root; `--data FILE`
+names the file instead, as given. Like the audit, the map exits 1 only
+when a check could not run; debt writes anyway.
+
+The bundle speaks the audit's own words: the audited file is the unit and
+its directory the group, totals count the measured files and their
+physical lines, and every truss appears in the catalog with its rule,
+fix, control, points and mode — ratchet where the root records its
+baseline, observe otherwise, each ratchet beside its recorded allowance.
+The scanners resolve no imports, so the units hold no edges, and the
+vocabulary's edge nouns say so.
+
+The shared pages consume any producer's bundle through the Go CLI, which
+reads a bundle file unchanged. Verified from this repository against a
+bundle `overtruss-web map` wrote:
+
+    go run ./cmd/overtruss map --bundle site/.overtruss/map.json \
+        --data site/web-map.json --out site/web-map.html --runs ""
+    # overtruss: Truss Map written to site/web-map.html
+    # (exit 0; the page lists css.design.type-scale,
+    # css.design.type-weight-set and css.design.tokens-defined)

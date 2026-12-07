@@ -4,6 +4,7 @@
 //! `truss-result/v1` artifact.
 
 mod audit;
+mod bundle;
 mod catalog;
 mod config;
 mod css;
@@ -16,6 +17,7 @@ use catalog::Truss;
 use config::{CONFIG_NAME, Config};
 use overtruss_core::baseline::{self, Allowance, Baseline};
 use overtruss_core::result::Metrics;
+use std::collections::BTreeMap;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -24,7 +26,11 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "overtruss-web version | list
 overtruss-web check CODE ROOT | audit [--json] ROOT
+overtruss-web map [--data FILE] ROOT
 overtruss-web baseline CODE ROOT [--grow-reason TEXT]";
+
+/// Where `map` writes its bundle, relative to the audit root.
+const BUNDLE_DEFAULT: &str = ".overtruss/map.json";
 
 fn main() -> ExitCode {
     match run(&env::args_os().skip(1).collect::<Vec<_>>()) {
@@ -91,6 +97,22 @@ fn run(args: &[OsString]) -> Result<ExitCode, String> {
             }
             let root = root.ok_or(USAGE)?;
             return audit(&root, json, version);
+        }
+        [Some("map"), rest @ ..] => {
+            let mut data: Option<&str> = None;
+            let mut root = None;
+            let mut words = rest.iter().filter_map(|word| word.as_deref());
+            while let Some(arg) = words.next() {
+                if arg == "--data" {
+                    data = Some(words.next().ok_or(USAGE)?);
+                } else if root.is_none() && !arg.starts_with('-') {
+                    root = Some(PathBuf::from(arg));
+                } else {
+                    return Err(USAGE.into());
+                }
+            }
+            let root = root.ok_or(USAGE)?;
+            return map(&root, data, version);
         }
         _ => return Err(USAGE.into()),
     }
@@ -174,6 +196,51 @@ fn check(code: &OsString, root: &Path) -> Result<ExitCode, String> {
 /// expected content of an inventory, so the audit exits 1 only when a
 /// check could not run.
 fn audit(root: &Path, json: bool, version: &str) -> Result<ExitCode, String> {
+    let audit = audit_of(root)?;
+    if json {
+        println!(
+            "{}",
+            encode(&audit::result(
+                &audit.runs,
+                &audit.skipped,
+                version,
+                &audit.metrics
+            ))?
+        );
+    } else {
+        print!(
+            "{}",
+            audit::inventory(&root.to_string_lossy(), &audit.runs, &audit.skipped)
+        );
+    }
+    Ok(audit_exit(&audit.runs))
+}
+
+/// The audit's exit: 0 when every check could run, 1 when one could not.
+/// Debt is the expected content of an inventory and of a bundle.
+fn audit_exit(runs: &[audit::Run]) -> ExitCode {
+    if runs.iter().all(|run| run.error.is_none()) {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
+}
+
+/// One walk of the audit root: every implemented check's run, the regions
+/// extraction skipped, the measured files' physical lines, and the run's
+/// metrics. The audit and `map` assemble their artifacts from this one
+/// walk, so a bundle always carries the audit's own outcomes.
+struct Audit {
+    runs: Vec<audit::Run>,
+    skipped: Vec<String>,
+    /// Physical lines of every file the scanners measured, keyed by the
+    /// root-relative path: the standalone stylesheets and scripts, and the
+    /// host files whose embedded blocks they read.
+    measured: BTreeMap<String, usize>,
+    metrics: Metrics,
+}
+
+fn audit_of(root: &Path) -> Result<Audit, String> {
     let started = Instant::now();
     let since_epoch = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -240,23 +307,62 @@ fn audit(root: &Path, json: bool, version: &str) -> Result<ExitCode, String> {
             trusses: Truss::ALL.len(),
         }],
     };
-    if json {
-        println!(
-            "{}",
-            encode(&audit::result(&runs, &skipped, version, &metrics))?
-        );
-    } else {
-        print!(
-            "{}",
-            audit::inventory(&root.to_string_lossy(), &runs, &skipped)
-        );
-    }
-    let could_run = runs.iter().all(|run| run.error.is_none());
-    Ok(if could_run {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::from(1)
+    let measured = match loaded {
+        Ok((_, tree)) => tree.lines,
+        Err(_) => BTreeMap::new(),
+    };
+    Ok(Audit {
+        runs,
+        skipped,
+        measured,
+        metrics,
     })
+}
+
+/// Writes the `overtruss/map/v1` bundle of the audit root: the audit's own
+/// runs, result, occurrences and catalog — each ratchet with its recorded
+/// allowance — and one unit per measured file. The default destination is
+/// `.overtruss/map.json` under the root; `--data` names the file instead.
+/// Exit 0 when every check could run — debt writes anyway — and 1 when one
+/// could not.
+fn map(root: &Path, data: Option<&str>, version: &str) -> Result<ExitCode, String> {
+    let audit = audit_of(root)?;
+    let bundle = bundle::bundle(
+        &project_name(root),
+        &audit.runs,
+        &audit.skipped,
+        &audit.measured,
+        version,
+        &audit.metrics,
+    );
+    let file = data
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join(BUNDLE_DEFAULT));
+    if let Some(directory) = file.parent().filter(|path| !path.as_os_str().is_empty()) {
+        std::fs::create_dir_all(directory)
+            .map_err(|error| format!("creating {}: {error}", directory.display()))?;
+    }
+    std::fs::write(&file, encode(&bundle)? + "\n")
+        .map_err(|error| format!("writing {}: {error}", file.display()))?;
+    let found = audit
+        .runs
+        .iter()
+        .filter(|run| !run.findings.is_empty())
+        .count();
+    println!(
+        "overtruss-web: {} trusses, {} with findings; map bundle written to {}",
+        audit.runs.len(),
+        found,
+        file.display()
+    );
+    Ok(audit_exit(&audit.runs))
+}
+
+/// The bundle's project name: the audit root's final path component.
+fn project_name(root: &Path) -> String {
+    root.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| root.to_string_lossy().into_owned())
 }
 
 /// Scans every sheet once, against the config.
@@ -382,12 +488,17 @@ fn allowance(root: &Path, code: &str) -> Option<Allowance> {
 
 /// The sources of one audit root: the stylesheets and scripts it holds —
 /// standalone files and the `<style>` and `<script>` blocks embedded in
-/// its `.astro` components and `.html` documents — plus one input error
-/// per embedded block left open at the end of its file.
+/// its `.astro` components and `.html` documents — their physical line
+/// counts, and one input error per embedded block left open at the end of
+/// its file.
 #[derive(Default)]
 struct Tree {
     sheets: Vec<(String, String)>,
     scripts: Vec<(String, String)>,
+    /// Physical lines of every file the walk read, keyed by path. A file
+    /// lands here only when a scanner reads it: a stylesheet or script
+    /// outright, or a host file holding at least one readable block.
+    lines: BTreeMap<String, usize>,
     errors: Vec<String>,
     /// Notes for the regions extraction did not scan, each already naming
     /// its host file and line.
@@ -407,6 +518,7 @@ fn sources(root: &Path, config: &Config) -> Result<Tree, String> {
     // and their findings list in line order.
     tree.sheets.retain(|(file, _)| config.reads(file));
     tree.scripts.retain(|(file, _)| config.reads(file));
+    tree.lines.retain(|file, _| config.reads(file));
     tree.skipped
         .retain(|note| config.reads(note.split_once(':').map(|(file, _)| file).unwrap_or(note)));
     tree.sheets.sort_by(|a, b| a.0.cmp(&b.0));
@@ -443,10 +555,12 @@ fn collect(base: &Path, dir: &Path, tree: &mut Tree) -> Result<(), String> {
         match extension {
             "css" => {
                 let source = read(&path)?;
+                tree.lines.insert(relative.clone(), source.lines().count());
                 tree.sheets.push((relative, source));
             }
             "ts" | "tsx" | "js" | "jsx" => {
                 let source = read(&path)?;
+                tree.lines.insert(relative.clone(), source.lines().count());
                 tree.scripts.push((relative, source));
             }
             "astro" | "html" => {
@@ -471,6 +585,11 @@ fn embedded(file: &str, source: &str, tree: &mut Tree) {
     let extracted = embed::extract(file, source);
     tree.errors.extend(extracted.errors);
     tree.skipped.extend(extracted.skipped);
+    // The host file is measured only when a scanner reads one of its
+    // blocks; its line count is the file's own, not the blocks'.
+    if !extracted.blocks.is_empty() {
+        tree.lines.insert(file.to_owned(), source.lines().count());
+    }
     for block in &extracted.blocks {
         let padded = block.padded();
         match block.kind {
