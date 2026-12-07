@@ -264,7 +264,7 @@ impl Truss {
                 "Return an error type the library defines, an enum that implements `std::error::Error`, so a caller can match its variants."
             }
             Self::PublicItemsHaveOutsideUsers => {
-                "Make the function `pub`, so the compiler can see when nothing uses it."
+                "Make the function `pub(crate)`, so the compiler can see when nothing uses it."
             }
             Self::UnsafeBudget => {
                 "Replace the `unsafe` code with a safe abstraction. If the owner accepts it, record the count with `overtruss-rust baseline rust.security.unsafe-budget --grow-reason \"<why, and who decided>\"`."

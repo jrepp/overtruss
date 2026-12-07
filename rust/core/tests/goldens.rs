@@ -13,6 +13,7 @@ use std::collections::BTreeSet;
 
 const GOLDEN_RESULT: &str = include_str!("goldens/truss-result-v1.json");
 const GOLDEN_MAP: &str = include_str!("goldens/map-v1.json");
+const GOLDEN_CATALOG: &str = include_str!("goldens/catalog-v1.json");
 
 const TIMESTAMP: u64 = 1_796_327_495;
 
@@ -198,4 +199,31 @@ fn the_map_bundle_serializes_the_schema_shape_exactly() {
     let emitted: serde_json::Value = serde_json::from_str(&emitted).unwrap();
     let golden: serde_json::Value = serde_json::from_str(GOLDEN_MAP).unwrap();
     assert_eq!(emitted, golden);
+}
+
+/// Every catalog row's user-visible text matches the stock producer's, in the
+/// declared order. Captured from a stock `overtruss-rust map` bundle, this
+/// pins the strings the shared pages render so a mechanical move or a
+/// visibility rewrite cannot silently change reported guidance.
+#[derive(serde::Serialize)]
+struct CatalogText<'a> {
+    code: &'a str,
+    title: &'a str,
+    rule: &'a str,
+    fix: &'a str,
+}
+
+#[test]
+fn every_catalog_row_matches_the_stock_text() {
+    let rows: Vec<CatalogText> = Truss::ALL
+        .into_iter()
+        .map(|truss| CatalogText {
+            code: truss.code(),
+            title: truss.title(),
+            rule: truss.rule(),
+            fix: truss.fix(),
+        })
+        .collect();
+    let emitted = serde_json::to_string_pretty(&rows).unwrap();
+    assert_eq!(format!("{emitted}\n"), GOLDEN_CATALOG);
 }
