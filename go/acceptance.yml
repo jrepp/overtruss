@@ -41,6 +41,17 @@ cases:
     kind: scan
     negative: go.architecture.declared-import-edges/bad
     positive: go.architecture.declared-import-edges/good
+  - truss: go.architecture.layer-edges
+    kind: scan
+    negative: go.architecture.layer-edges/bad
+    positive: go.architecture.layer-edges/good
+    regressions:
+      - name: nested-module-sibling
+        count: 1
+      - name: tooling-not-importable
+        count: 1
+      - name: linear-layers-outward
+        count: 1
   - truss: go.architecture.package-file-limit
     kind: scan
     generate: package-files

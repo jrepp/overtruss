@@ -1,0 +1,13 @@
+schema: overtruss/architecture-target/v2
+module: example.test/layers
+# client and server are siblings: neither lists the other. tooling may
+# import every layer, and no layer lists tooling.
+may_import:
+  support: [support]
+  client: [support, client]
+  server: [support, server]
+  tooling: [support, client, server, tooling]
+packages:
+  server: {layer: server}
+  support: {layer: support}
+  tooling: {layer: tooling}

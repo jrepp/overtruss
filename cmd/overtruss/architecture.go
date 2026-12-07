@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/jrepp/overtruss/go/arch"
 	"github.com/jrepp/overtruss/go/scan"
@@ -266,4 +267,77 @@ func writeTargetSeed(file string, graph scan.DependencyGraph) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+// errLayerRuleUnavailable marks a layer-edges measurement that cannot run
+// because the target or its layer rule is missing or unsound, so the truss
+// reports not-run instead of passing.
+var errLayerRuleUnavailable = errors.New("layer-edges cannot run")
+
+// errNoLayerRule marks a repository that declares no layer rule at all: no
+// target, or a target with neither layers nor may_import. An audit leaves the
+// truss out; an enforced point still fails closed.
+var errNoLayerRule = errors.New("no layer rule is declared")
+
+// readLayerPolicy reads the target as the layer policy of the layer-edges
+// check: it must exist, declare a layer rule, and that rule must be sound.
+func readLayerPolicy(root string) (*arch.Target, error) {
+	target, err := readTarget(root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("%w: %w: %w", errLayerRuleUnavailable, errNoLayerRule, err)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errLayerRuleUnavailable, err)
+	}
+	if !target.HasLayerRule() {
+		return nil, fmt.Errorf("%w: %w: %s declares neither layers nor may_import", errLayerRuleUnavailable, errNoLayerRule, architectureTarget)
+	}
+	if problems := target.LayerProblems(); len(problems) > 0 {
+		return nil, fmt.Errorf("%w: unsound layer rule in %s: %s", errLayerRuleUnavailable, architectureTarget, strings.Join(problems, "; "))
+	}
+	return target, nil
+}
+
+// measureScan runs one scan control over the tree and returns its counts and
+// reader-facing rows. layer-edges is judged against the target under root;
+// every other check needs only the tree.
+func measureScan(root string, tree *scan.Tree, control engine.Control) (map[string]int, []scan.Finding, error) {
+	if control.Check == scan.CheckLayerEdges {
+		policy, err := readLayerPolicy(root)
+		if err != nil {
+			return nil, nil, err
+		}
+		edges := tree.LayerEdges(policy, control.Include)
+		return scan.LayerEdgeCounts(edges), scan.LayerEdgeFindings(edges), nil
+	}
+	counts, err := tree.CountWithLimits(control.Check, control.Include, control.Limits)
+	if err != nil {
+		return nil, nil, err
+	}
+	lines, err := tree.FindingsWithLimits(control.Check, control.Include, control.Limits)
+	if err != nil {
+		return nil, nil, err
+	}
+	return counts, lines, nil
+}
+
+// withoutLayerRule maps each layer-edges truss to why an audit leaves it out
+// when the repository declares no layer rule. There is nothing to measure
+// against, so the inventory is not incomplete; an unsound rule is not
+// excluded and reports not-run.
+func withoutLayerRule(root string, reg *engine.Registry, exclude map[engine.Code]string) map[engine.Code]string {
+	for i := range reg.Trusses {
+		p := &reg.Trusses[i]
+		if p.Control.Tool != engine.ToolScan || p.Control.Check != scan.CheckLayerEdges || p.Planned != "" {
+			continue
+		}
+		if _, err := readLayerPolicy(root); !errors.Is(err, errNoLayerRule) {
+			return exclude
+		}
+		if exclude == nil {
+			exclude = map[engine.Code]string{}
+		}
+		exclude[p.ID] = "it needs a layer rule: declare layers or may_import in " + architectureTarget
+	}
+	return exclude
 }
