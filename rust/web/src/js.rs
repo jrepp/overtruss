@@ -92,11 +92,10 @@ impl Collector<'_> {
         let base_line = line_at(self.source, offset);
         let mut index = 0;
         while index + CALL.len() <= bytes.len() {
-            // Match on bytes and step one at a time, so a non-ASCII byte
-            // never splits a character when the text is sliced below.
-            if bytes[index] >= 0x80
-                || !content[index..index + CALL.len()].eq_ignore_ascii_case(CALL)
-            {
+            // Match on bytes, never on a str slice: a multi-byte character
+            // anywhere in the match window would put a slice end inside it
+            // and panic. Byte comparison cannot split a character.
+            if !bytes[index..index + CALL.len()].eq_ignore_ascii_case(CALL) {
                 index += 1;
                 continue;
             }
@@ -141,12 +140,39 @@ fn line_at(source: &str, offset: u32) -> u32 {
 }
 
 /// The function that writes a custom-property reference. CSS function
-/// names are case-insensitive, so `VAR(--x)` reads the same.
-const CALL: &str = "var(";
+/// names are case-insensitive, so `VAR(--x)` reads the same. Matched in
+/// the byte domain; see `record_references`.
+const CALL: &[u8] = b"var(";
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A multi-byte character inside or beside the `var(` match window used
+    /// to split the match slice at a non-boundary byte index and panic the
+    /// audit. Named failing inputs before the byte-domain fix, passing
+    /// after; the real file this reproduced on joins labels with a `·`.
+    #[test]
+    fn a_multibyte_character_near_the_call_never_panics() {
+        let referenced_names = |source: &str| -> Vec<String> {
+            facts("src/labels.ts", source)
+                .references
+                .into_iter()
+                .map(|reference| reference.name)
+                .collect()
+        };
+        // The character inside the match window: no match, and no panic.
+        assert!(referenced_names("const a = \"var·(--x)\";").is_empty());
+        assert_eq!(referenced_names("const b = \"·var(--x)\";"), ["--x"]);
+        assert_eq!(
+            referenced_names("const c = `join: · var(--x, ·) end`;"),
+            ["--x"]
+        );
+        assert_eq!(
+            referenced_names("const d = \"label · var(--spacing)\";"),
+            ["--spacing"]
+        );
+    }
 
     fn facts(file: &str, source: &str) -> TokenFacts {
         token_facts(source, file).unwrap()
