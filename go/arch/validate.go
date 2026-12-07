@@ -8,28 +8,15 @@ import (
 
 // Validate checks the target is sound and returns one line per violation, so a
 // caller can name each problem. It reports unknown layers and packages, edges
-// that point outward across the declared layer order, and import cycles. A
-// target with no layers skips layer checks, and a package with no layer is
-// exempt from layer ordering. Layers are ordered from outer to inner: an edge
-// may go inward (equal or deeper) but never outward from a deeper layer to a
-// shallower one. A relocation declares exactly one destination (a rename via To
+// that the layer rule refuses, and import cycles. A target with no layer rule
+// skips layer checks, and a package with no layer is exempt from it. A layers
+// line is ordered from outer to inner: an edge may go inward (equal or deeper)
+// but never outward. A may_import matrix allows exactly the layers each layer
+// lists. A relocation declares exactly one destination (a rename via To
 // or a merge via Into), which must be a staying package, while its source is
 // relocated away.
 func (t *Target) Validate() []string {
-	var violations []string
-	layerIndex := make(map[string]int, len(t.Layers))
-	for i, name := range t.Layers {
-		layerIndex[name] = i
-	}
-
-	for dir, pkg := range t.Packages {
-		if pkg.Layer == "" {
-			continue
-		}
-		if _, ok := layerIndex[pkg.Layer]; !ok {
-			violations = append(violations, fmt.Sprintf("package %s names unknown layer %q", dir, pkg.Layer))
-		}
-	}
+	violations := t.LayerProblems()
 
 	for _, edge := range t.Edges {
 		if _, ok := t.Packages[edge.From]; !ok {
@@ -50,15 +37,8 @@ func (t *Target) Validate() []string {
 	}
 
 	for _, edge := range t.Edges {
-		from, fromOK := t.Packages[edge.From]
-		to, toOK := t.Packages[edge.To]
-		if !fromOK || !toOK || from.Layer == "" || to.Layer == "" {
-			continue
-		}
-		if i, iOK := layerIndex[from.Layer]; iOK {
-			if j, jOK := layerIndex[to.Layer]; jOK && i > j {
-				violations = append(violations, fmt.Sprintf("edge %s -> %s depends outward: layer %q -> %q", edge.From, edge.To, from.Layer, to.Layer))
-			}
+		if v := t.layerEdgeViolation(edge); v != "" {
+			violations = append(violations, v)
 		}
 	}
 
