@@ -880,6 +880,48 @@ td, th, figcaption, .sides > div {
   font-weight: 700;
 }
 
+/* Other runs drawn over this one: the baseline in ink, dashed; the rest faint. */
+.family-chart polygon.overlay {
+  fill: none;
+  stroke: var(--gutter);
+  stroke-opacity: .6;
+}
+
+.family-chart polygon.overlay.baseline {
+  stroke: var(--fg);
+  stroke-opacity: 1;
+  stroke-dasharray: 3 2;
+}
+
+.family-controls, .run-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem .9rem;
+  align-items: center;
+  font-size: .85rem;
+}
+
+.run-legend label {
+  display: inline-flex;
+  gap: .3rem;
+  align-items: center;
+}
+
+.run-swatch {
+  display: inline-block;
+  width: 1.2rem;
+  border-top: 2px solid var(--gutter);
+}
+
+.run-swatch.current {
+  border-top-color: var(--accent);
+}
+
+.run-swatch.baseline {
+  border-top: 2px dashed var(--fg);
+}
+
+
 .family-table {
   max-height: 26rem;
   overflow: auto;
@@ -1181,14 +1223,15 @@ nav {
 <div class="graph-controls"><label>Zoom level<select id="graph-zoom" aria-label="Dependency graph zoom level"></select></label><label>Labels<select id="graph-labels" aria-label="Dependency graph label visibility"><option value="auto">Auto</option><option value="always">Always</option><option value="none">None</option></select></label></div>
 <div id="graph-index" hidden><label>Find by name <input id="graph-query" type="search"></label><p id="graph-count" class="meta" role="status"></p><div id="graph-results" class="layer-list"></div></div>
 <svg id="import-network" viewBox="-190 -132 380 264" aria-label="Dependencies. Select a node to see its edges."></svg></figure>
-<figure id="families" class="family-chart"><figcaption>Rule families · clean share of measured checks</figcaption><svg id="family-radar" viewBox="-155 -155 310 310" aria-label="Clean checks by family"></svg><p class="meta">Outer ring = 100% clean.</p></figure></section>
+<figure id="families" class="family-chart"><figcaption id="family-caption">Rule families · clean share of measured checks</figcaption><div class="family-controls"><label>Measure<select id="family-metric" aria-label="Family radar measure"><option value="clean">Clean share of measured checks</option><option value="density">Findings per 1,000 lines</option></select></label></div><div class="run-legend" id="run-legend" hidden></div><svg id="family-radar" viewBox="-155 -155 310 310" aria-label="Clean checks by family"></svg><p class="meta" id="family-key">Outer ring = 100% clean.</p></figure></section>
 <section id="dependency-layers"><h2>Dependency layers</h2>
 <p id="layer-explanation"></p><div class="layer-controls"><button id="layer-previous" disabled>← Back</button><button id="layer-back" hidden></button><p id="layer-scope" class="meta" aria-live="polite"></p><input id="layer-filter" type="search" aria-label="Filter layers by name"></div>
 <div class="layer-workspace"><div id="layer-detail" class="layer-detail" hidden tabindex="-1"></div><button id="layer-index-toggle" hidden aria-controls="layer-rows layer-overview" aria-expanded="false"></button><div role="navigation" id="layer-overview" class="layer-overview" aria-label="Jump to a layer"></div><div id="layer-rows"></div></div></section>
-<details class="family-table"><summary>Results by family</summary><table><thead><tr><th>Family</th><th>Clean</th><th>With findings</th><th>Review or unmeasured</th></tr></thead><tbody id="familyRows"></tbody></table></details>
+<details class="family-table" id="family-change" open hidden><summary>Change by family against the baseline run</summary><table id="family-compare"><thead><tr><th>Family</th><th>This run</th><th>Baseline</th><th>Change</th></tr></thead><tbody></tbody></table></details>
+<details class="family-table"><summary>Results by family</summary><table><thead><tr><th>Family</th><th>Clean</th><th>With findings</th><th>Review or unmeasured</th><th>Heatmap</th></tr></thead><tbody id="familyRows"></tbody></table></details>
 <section id="heatmap"><h2>Heatmap</h2>
 <p id="coverage-source" hidden></p>
-<div class="controls"><label>Zoom level<select id="heat-zoom"></select></label><label>Shade by<select id="heat-lens"><option value="findings">Reported occurrences</option><option value="coverage"></option></select></label></div>
+<div class="controls"><label>Zoom level<select id="heat-zoom"></select></label><label>Shade by<select id="heat-lens"><option value="findings">Reported occurrences</option><option value="coverage"></option></select></label><label>Findings shown<select id="heat-findings" aria-label="Findings the heatmap counts"><option value="">All trusses</option></select></label></div>
 <nav id="heat-breadcrumb" aria-label="Heatmap scope" hidden></nav>
 <p class="meta" id="heat-key"></p><div id="heat-coverage-note"></div><div id="heat-legend" aria-hidden="true"></div><svg id="file-tiles" viewBox="0 0 800 320" aria-label="Files sized by physical lines"></svg><p id="tile-info" aria-live="polite"></p></section>
 <section id="trusses"><h2>Trusses</h2>
@@ -1196,7 +1239,7 @@ nav {
 <div class="rule-columns" aria-hidden="true"><span>Truss</span><span>Result</span><span>Mode</span></div>
 <div id="rules"></div></section>
 <section id="units"><h2 id="units-title"></h2><div id="unit-list"></div></section>
-<section id="profile"><h2>Audit profile</h2><p>Save this run’s JSON for remediation planning or compare it with a previous whole-project audit.</p><div class="controls"><button id="save">Download audit JSON</button><label>Compare with an audit or policy profile<input type="file" id="compare" accept=".json"></label></div><p id="comparison" role="status"></p><ul id="changes"></ul></section></main>
+<section id="profile"><h2>Audit profile</h2><p id="baseline-comparison" role="status" hidden></p><ul id="baseline-changes"></ul><p>Save this run’s JSON for remediation planning or compare it with a previous whole-project audit.</p><div class="controls"><button id="save">Download audit JSON</button><label>Compare with an audit or a map profile<input type="file" id="compare" accept=".json"></label></div><p id="comparison" role="status"></p><ul id="changes"></ul></section></main>
 <script type="application/json" id="overtruss-map"></script>
 <script type="application/json" id="overtruss-manual"></script>
 <script>
@@ -1349,7 +1392,9 @@ document.title = bundle.project + ' · OverTruss';
 $('#project').textContent = bundle.project;
 $('#run-meta').append('Registry ', code(bundle.registry));
 if (audit.head_commit) $('#run-meta').append(' · Commit ', code(audit.head_commit));
+if (bundle.run?.committed) $('#run-meta').append(' · Committed ' + bundle.run.committed.slice(0, 10));
 if (audit.tree_dirty) $('#run-meta').append(' · Includes working-tree changes');
+if (bundle.run?.family) $('#run-meta').append(' · Family ', code(bundle.run.family), ' only');
 $('#stats').append(
   h('span', {}, h('strong', {text: totals[1]}), ' with findings'),
   h('span', {}, h('strong', {text: totals[0]}), ' clean'),
@@ -1480,6 +1525,11 @@ function ruleDetail(state) {
     for (const key of allowance.growth || []) detail.append(h('div', {}, 'Growth · ', code(key)));
     for (const key of allowance.stale || []) detail.append(h('div', {}, 'Stale · ', code(key)));
   }
+  if (state.lines.length && state.status === STATUS.findings) {
+    const show = h('button', {type: 'button', class: 'show-heat', text: 'Show on heatmap'});
+    show.addEventListener('click', () => showOnHeatmap('truss:' + truss.code));
+    detail.append(h('p', {}, show));
+  }
   if (state.lines.length) {
     detail.append(h('details', {}, h('summary', {text: 'Measured occurrences (' + state.lines.length + ')'}),
       h('ul', {}, state.lines.map(item => h('li', {data: {source: item.path}}, code(item.text))))));
@@ -1514,33 +1564,156 @@ for (const [name, counts] of familyCounts) {
   button.onclick = () => { query.value = name; statusFilter.value = 'All'; filterRules(); location.hash = 'trusses'; query.focus(); };
   row.insertCell().append(button);
   for (const count of counts) row.insertCell().textContent = count;
+  const heat = row.insertCell();
+  if (counts[1]) {
+    const show = h('button', {type: 'button', text: 'Show', 'aria-label': 'Show ' + name + ' findings on the heatmap'});
+    show.onclick = () => showOnHeatmap('family:' + name);
+    heat.append(show);
+  }
   $('#familyRows').append(row);
 }
 
+// ---- Families across runs ----------------------------------------------------
+
+// A run's family figures, as overtruss/map-profile/v1 records them: the
+// trusses measured, found clean, and the findings their totals sum to.
+const currentFamilies = new Map();
+for (const state of states) {
+  const entry = currentFamilies.get(state.truss.family) || {family: state.truss.family, measured: 0, clean: 0, findings: 0};
+  const status = state.outcome.status;
+  if (status === 'pass' || status === 'violation') {
+    entry.measured++;
+    entry.findings += (state.outcome.existing_count || 0) + (state.outcome.new_count || 0);
+    if (status === 'pass') entry.clean++;
+  }
+  currentFamilies.set(state.truss.family, entry);
+}
+// The runs drawn: this one, then each overlay the producer laid over it.
+const runs = [{label: 'This run', lines: bundle.totals.lines, families: currentFamilies}].concat((bundle.overlays || []).map(overlay => ({
+  label: overlay.label, lines: overlay.profile.lines, profile: overlay.profile,
+  families: new Map(overlay.profile.families.map(family => [family.family, family])),
+})));
+let baselineRun = runs.length > 1 ? 1 : 0;
+const perThousand = value => value.toFixed(1) + ' per 1,000 lines';
+const METRICS = {
+  clean: {
+    caption: 'clean share of measured checks', key: 'Outer ring = 100% clean.',
+    value: family => family.clean / family.measured,
+    text: family => family.clean + ' of ' + family.measured + ' clean',
+    change: (now, then) => {
+      if (now.measured !== then.measured) {
+        const points = Math.round(100 * (now.clean / now.measured - then.clean / then.measured));
+        return points ? Math.abs(points) + ' points ' + (points > 0 ? 'more' : 'less') + ' clean' : 'same clean share';
+      }
+      const delta = now.clean - then.clean;
+      return delta > 0 ? delta + ' more clean' : delta < 0 ? -delta + ' fewer clean' : 'no change';
+    },
+  },
+  density: {
+    caption: 'findings per 1,000 lines', key: 'Each spoke runs to its highest run. Counts are in each check’s own units, so compare one family across runs.',
+    value: (family, run) => run.lines ? family.findings * 1000 / run.lines : NaN,
+    text: (family, run) => run.lines ? perThousand(family.findings * 1000 / run.lines) : family.findings + ' findings',
+    change: (now, then, nowRun, thenRun) => {
+      if (!nowRun.lines || !thenRun.lines) return '—';
+      const delta = now.findings * 1000 / nowRun.lines - then.findings * 1000 / thenRun.lines;
+      if (Math.abs(delta) >= .05) return Math.abs(delta).toFixed(1) + (delta > 0 ? ' more' : ' fewer') + ' per 1,000 lines';
+      const count = now.findings - then.findings;
+      return count ? Math.abs(count) + (count > 0 ? ' more' : ' fewer') + ' findings, under 0.1 per 1,000 lines' : 'no change';
+    },
+  },
+};
+// familyValue is a run's measure for one family, or undefined for a gap: a
+// family none of whose trusses the run measured.
+function familyValue(run, name, metric) {
+  const family = run.families.get(name);
+  if (!family || !family.measured) return undefined;
+  const value = METRICS[metric].value(family, run);
+  return Number.isFinite(value) ? value : undefined;
+}
+
+function drawRunLegend() {
+  const legend = $('#run-legend');
+  legend.replaceChildren();
+  legend.hidden = runs.length < 2;
+  if (legend.hidden) return;
+  legend.append(h('span', {}, h('span', {class: 'run-swatch current', 'aria-hidden': 'true'}), ' This run'), 'Baseline:');
+  runs.forEach((run, index) => {
+    if (!index) return;
+    const choice = h('input', {type: 'radio', name: 'baseline-run', value: index, checked: index === baselineRun});
+    choice.addEventListener('change', () => { baselineRun = index; drawFamilies(); drawBaselineChanges(); });
+    legend.append(h('label', {}, choice, h('span', {class: 'run-swatch' + (index === baselineRun ? ' baseline' : ''), 'aria-hidden': 'true'}), run.label));
+  });
+}
+
+function drawFamilyCompare(names, metric) {
+  const panel = $('#family-change'), body = $('#family-compare tbody');
+  body.replaceChildren();
+  panel.hidden = runs.length < 2;
+  if (panel.hidden) return;
+  const now = runs[0], then = runs[baselineRun], m = METRICS[metric];
+  for (const name of names) {
+    const a = now.families.get(name), b = then.families.get(name);
+    const measuredA = a && a.measured, measuredB = b && b.measured;
+    body.append(h('tr', {},
+      h('td', {text: name}),
+      h('td', {text: measuredA ? m.text(a, now) : '—'}),
+      h('td', {text: measuredB ? m.text(b, then) : '—'}),
+      h('td', {text: measuredA && measuredB ? m.change(a, b, now, then) : '—'})));
+  }
+}
+
 function drawFamilies() {
-  const svg = $('#family-radar');
-  const measured = [...familyCounts].filter(([, [clean, findings]]) => clean + findings > 0);
-  if (measured.length < 3) {
-    svg.replaceWith('A radar needs at least three measured families. See the counts in the table.');
+  const svg = $('#family-radar'), metric = $('#family-metric').value, m = METRICS[metric];
+  svg.replaceChildren();
+  $('#family-caption').textContent = 'Rule families · ' + m.caption;
+  const names = [];
+  for (const run of runs) {
+    for (const name of run.families.keys()) {
+      if (!names.includes(name) && runs.some(other => familyValue(other, name, metric) !== undefined)) names.push(name);
+    }
+  }
+  drawRunLegend();
+  drawFamilyCompare(names, metric);
+  if (names.length < 3) {
+    svg.hidden = true;
+    $('#family-key').textContent = 'A radar needs at least three measured families. See the counts in the table.';
     return;
   }
-  const points = [];
+  svg.hidden = false;
+  $('#family-key').textContent = m.key;
+  // A spoke's full length is 100% clean, or the highest density any run has.
+  const reach = new Map(names.map(name => [name, metric === 'clean' ? 1
+    : Math.max(0, ...runs.map(run => familyValue(run, name, metric) ?? 0))]));
+  const at = (name, i, value) => {
+    const angle = i * 2 * Math.PI / names.length - Math.PI / 2, scale = reach.get(name) ? 100 * value / reach.get(name) : 0;
+    return [scale * Math.cos(angle), scale * Math.sin(angle)];
+  };
   for (const radius of [25, 50, 75, 100]) svgNode(svg, 'circle', {cx: 0, cy: 0, r: radius});
-  for (const [i, [family, [clean, findings]]] of measured.entries()) {
-    const angle = i * 2 * Math.PI / measured.length - Math.PI / 2;
-    const x = Math.cos(angle), y = Math.sin(angle);
-    const share = clean / (clean + findings);
-    points.push([100 * share * x, 100 * share * y].join(','));
+  for (const [i, name] of names.entries()) {
+    const [x, y] = at(name, i, reach.get(name) || 1).map(v => v / 100);
     const axis = svgNode(svg, 'line', {x1: 0, y1: 0, x2: 100 * x, y2: 100 * y});
     const link = svgNode(svg, 'a', {href: '#trusses'});
-    svgNode(link, 'title', {}, family + ': ' + clean + ' of ' + (clean + findings) + ' clean');
-    svgNode(link, 'text', {x: 108 * x, y: 108 * y, 'text-anchor': Math.abs(x) < .1 ? 'middle' : x > 0 ? 'start' : 'end'}, family);
+    svgNode(link, 'title', {}, name + ': ' + runs.map(run => {
+      const family = run.families.get(name);
+      return run.label + ' ' + (family && family.measured ? m.text(family, run) : 'not measured');
+    }).join('; '));
+    svgNode(link, 'text', {x: 108 * x, y: 108 * y, 'text-anchor': Math.abs(x) < .1 ? 'middle' : x > 0 ? 'start' : 'end'}, name);
     link.addEventListener('pointerenter', () => { axis.classList.add('active'); link.classList.add('active'); });
     link.addEventListener('pointerleave', () => { axis.classList.remove('active'); link.classList.remove('active'); });
-    link.addEventListener('click', () => { query.value = family; statusFilter.value = 'All'; filterRules(); });
+    link.addEventListener('click', () => { query.value = name; statusFilter.value = 'All'; filterRules(); });
   }
-  svgNode(svg, 'polygon', {points: points.join(' '), 'pointer-events': 'none'});
+  // Overlays first and the baseline last among them, so this run stays on top.
+  const order = runs.map((run, index) => index).filter(index => index && index !== baselineRun);
+  if (baselineRun) order.push(baselineRun);
+  order.push(0);
+  for (const index of order) {
+    const points = names.map((name, i) => [name, i, familyValue(runs[index], name, metric)])
+      .filter(([, , value]) => value !== undefined).map(([name, i, value]) => at(name, i, value).join(','));
+    const kind = index === 0 ? 'current' : index === baselineRun ? 'overlay baseline' : 'overlay';
+    svgNode(svg, 'polygon', {points: points.join(' '), class: kind, 'pointer-events': 'none', 'data-run': runs[index].label});
+  }
 }
+$('#family-metric').addEventListener('change', drawFamilies);
 drawFamilies();
 
 // ---- Units ----------------------------------------------------------------
@@ -1621,6 +1794,32 @@ $('#save').onclick = () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 };
+// countChanges lists each measured truss whose count differs from an earlier
+// run's, given that run's counts by code.
+function countChanges(old, list) {
+  let comparable = 0;
+  for (const item of audit.outcomes) {
+    const before = old.get(item.truss_code);
+    if (before === undefined || item.status === 'not_run') continue;
+    comparable++;
+    const delta = (item.existing_count || 0) + (item.new_count || 0) - before;
+    if (delta) list.append(h('li', {}, h('a', {href: '#' + item.truss_code, text: item.truss_code}), ' · ' + (delta > 0 ? '+' : '') + delta));
+  }
+  return comparable + ' comparable checks · ' + list.children.length + ' changed counts';
+}
+const profileCounts = profile => new Map(profile.trusses.filter(t => t.status !== 'not_run').map(t => [t.code, t.total]));
+
+// The baseline run the legend chose is compared without being asked.
+function drawBaselineChanges() {
+  const message = $('#baseline-comparison'), list = $('#baseline-changes');
+  list.replaceChildren();
+  message.hidden = !baselineRun;
+  if (!baselineRun) return;
+  const run = runs[baselineRun];
+  message.textContent = 'Against ' + run.label + ': ' + countChanges(profileCounts(run.profile), list);
+}
+drawBaselineChanges();
+
 $('#compare').onchange = async function () {
   const message = $('#comparison'), list = $('#changes');
   list.replaceChildren();
@@ -1630,40 +1829,64 @@ $('#compare').onchange = async function () {
     let old;
     if (prior.schema === audit.schema && prior.kind === 'audit' && prior.scope?.whole) {
       old = new Map(prior.outcomes.filter(o => o.status !== 'not_run').map(o => [o.truss_code, (o.existing_count || 0) + (o.new_count || 0)]));
+    } else if (prior.schema === 'overtruss/map-profile/v1') {
+      old = profileCounts(prior);
     } else if (prior.schema === 'policy-profile/v1') {
       old = new Map(prior.policies.filter(p => p.status === 'counted').map(p => [p.id, p.total]));
-    } else { throw Error('Choose a whole-project audit or a policy profile JSON file.'); }
+    } else { throw Error('Choose a whole-project audit, a map profile or a policy profile JSON file.'); }
     if ((prior.registry_digest || prior.registry) !== audit.registry_digest) throw Error('These runs use different registry definitions.');
-    let comparable = 0;
-    for (const item of audit.outcomes) {
-      const before = old.get(item.truss_code);
-      if (before === undefined || item.status === 'not_run') continue;
-      comparable++;
-      const delta = (item.existing_count || 0) + (item.new_count || 0) - before;
-      if (delta) list.append(h('li', {text: item.truss_code + ' · ' + (delta > 0 ? '+' : '') + delta}));
-    }
-    message.textContent = comparable + ' comparable checks · ' + list.children.length + ' changed counts';
+    message.textContent = countChanges(old, list);
   } catch (error) { message.textContent = error.message; }
 };
 
 // ---- Heatmap ------------------------------------------------------------
+
+// heatFilter limits what the heatmap counts: '' for every truss, family:NAME
+// or truss:CODE.
+let heatFilter = '';
+const inHeatFilter = truss => !heatFilter || heatFilter === 'family:' + truss.family || heatFilter === 'truss:' + truss.code;
+function heatCounts() {
+  const counts = new Map();
+  for (const state of states) {
+    if (state.status !== STATUS.findings || !inHeatFilter(state.truss)) continue;
+    for (const item of state.lines) counts.set(item.path, (counts.get(item.path) || 0) + 1);
+  }
+  return counts;
+}
+(function fillHeatFilter() {
+  const select = $('#heat-findings'), found = states.filter(state => state.status === STATUS.findings && state.lines.length);
+  const families = [...new Set(found.map(state => state.truss.family))];
+  if (families.length) select.append(h('optgroup', {label: 'Family'}, families.map(name => h('option', {value: 'family:' + name, text: name}))));
+  if (found.length) select.append(h('optgroup', {label: 'Truss'}, found.map(state => h('option', {value: 'truss:' + state.truss.code, text: state.truss.title + ' · ' + state.truss.code}))));
+})();
+// showOnHeatmap opens the heatmap counting only one family's or truss's findings.
+function showOnHeatmap(filter) {
+  const select = $('#heat-findings');
+  select.value = filter;
+  heatFilter = select.value;
+  $('#heat-lens').value = 'findings';
+  drawHeatmap();
+  location.hash = 'heatmap';
+}
 
 // heatScope narrows the heatmap: a group, or one unit when zoomed to files.
 let heatScope = {group: '', unit: ''};
 const heatZoom = () => $('#heat-zoom').value;
 
 function heatTiles() {
-  const zoom = heatZoom();
+  const zoom = heatZoom(), counts = heatCounts();
+  const unitCount = unit => unit.files.reduce((n, file) => n + (counts.get(file.path) || 0), 0);
   if (zoom === 'group') {
     return groups.filter(group => group.lines > 0).map(group => ({
-      label: group.id, name: group.id, lines: group.lines, count: group.count, coverage: group.coverage,
+      label: group.id, name: group.id, lines: group.lines, coverage: group.coverage,
+      count: units.filter(unit => unit.group === group.id).reduce((n, unit) => n + unitCount(unit), 0),
       expand: {zoom: 'unit', scope: {group: group.id, unit: ''}},
     }));
   }
   if (zoom === 'unit') {
     const list = heatScope.group ? units.filter(unit => unit.group === heatScope.group) : units;
     return list.filter(unit => unit.lines > 0).map(unit => ({
-      label: unit.id, name: unit.id, lines: unit.lines, count: unit.count, coverage: unit.coverage,
+      label: unit.id, name: unit.id, lines: unit.lines, count: unitCount(unit), coverage: unit.coverage,
       expand: {zoom: 'file', scope: {group: unit.group, unit: unit.id}},
     })).sort((a, b) => a.label.localeCompare(b.label));
   }
@@ -1671,7 +1894,7 @@ function heatTiles() {
   if (heatScope.unit) list = units.filter(unit => unit.id === heatScope.unit);
   else if (heatScope.group) list = units.filter(unit => unit.group === heatScope.group);
   return list.flatMap(unit => unit.files.map(file => ({
-    label: file.path, name: file.name, lines: file.lines, count: file.count, coverage: unit.coverage,
+    label: file.path, name: file.name, lines: file.lines, count: counts.get(file.path) || 0, coverage: unit.coverage,
     href: '#' + encodeURIComponent('file-' + file.path),
   }))).filter(file => file.lines > 0).sort((a, b) => a.label.localeCompare(b.label));
 }
@@ -1738,7 +1961,8 @@ function drawHeatmap() {
   info.textContent = '';
   key.textContent = (byCoverage
     ? 'Area shows ' + zoomLabel + ' by lines. Stronger violet means higher ' + unitSingular + ' coverage. Gray means unmeasured. '
-    : 'Area shows ' + zoomLabel + ' by lines. Stronger violet means more reported occurrences per line. ') + hint;
+    : 'Area shows ' + zoomLabel + ' by lines. Stronger violet means more reported occurrences per line'
+      + (heatFilter ? ' of ' + heatFilter.slice(heatFilter.indexOf(':') + 1) : '') + '. ') + hint;
   const coverageNote = $('#heat-coverage-note');
   coverageNote.replaceChildren();
   if (byCoverage && bundle.coverage_note) coverageNote.append(diagnostic(bundle.coverage_note));
@@ -2189,6 +2413,7 @@ function drawGraph() {
 }
 
 $('#heat-lens').addEventListener('change', drawHeatmap);
+$('#heat-findings').addEventListener('change', event => { heatFilter = event.target.value; drawHeatmap(); });
 $('#heat-zoom').addEventListener('change', () => {
   const zoom = heatZoom();
   if (zoom === 'group') heatScope = {group: '', unit: ''};

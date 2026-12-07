@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jrepp.github.io/overtruss/schema/map-profile-v1.schema.json",
+  "title": "overtruss/map-profile/v1",
+  "description": "The durable record of one map run: what each family found in one project at one commit. It holds counts, not ratios. Kept as profile.json beside each run's page.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "language",
+    "project",
+    "registry",
+    "lines",
+    "families",
+    "trusses"
+  ],
+  "properties": {
+    "schema": {
+      "const": "overtruss/map-profile/v1"
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*$"
+    },
+    "project": {
+      "type": "string",
+      "minLength": 1
+    },
+    "registry": {
+      "type": "string"
+    },
+    "registry_digest": {
+      "type": "string"
+    },
+    "family": {
+      "type": "string",
+      "minLength": 1
+    },
+    "head": {
+      "type": "string"
+    },
+    "committed": {
+      "type": "string"
+    },
+    "dirty": {
+      "type": "boolean"
+    },
+    "lines": {
+      "description": "Physical lines measured, the scale for densities.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "families": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "family",
+          "trusses",
+          "measured",
+          "clean",
+          "findings"
+        ],
+        "properties": {
+          "family": {
+            "type": "string",
+            "minLength": 1
+          },
+          "trusses": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "measured": {
+            "description": "Trusses with a pass or violation outcome.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "clean": {
+            "description": "Measured trusses the gate passed.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "findings": {
+            "description": "The sum of the measured trusses' totals, each in its check's own units.",
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "trusses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "family",
+          "mode",
+          "status",
+          "total"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "family": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mode": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pass",
+              "violation",
+              "not_run"
+            ]
+          },
+          "total": {
+            "description": "Existing and new counts; recorded occurrences are approved and not counted.",
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

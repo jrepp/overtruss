@@ -15,7 +15,9 @@ Run this from the directory containing your project's `go.mod`.
 go run github.com/jrepp/overtruss/cmd/overtruss@latest map
 ```
 
-Open `.overtruss/map.html` to explore the Truss Map. Use dependency layers to drill from directories into packages and their imports and importers, select a family on the radar to inspect its checks, or select a heatmap tile to open a file and its sibling dependencies. Go downloads the tool on the first run. The command leaves your module's dependencies alone. If your project has no OverTruss registry, it uses the built-in catalog of 67 Go rules.
+Open `.overtruss/map.html` to explore the Truss Map. Use dependency layers to drill from directories into packages and their imports and importers, select a family on the radar to inspect its checks, or select a heatmap tile to open a file and its sibling dependencies. Choose **Findings shown** to shade the heatmap by one family or one truss.
+
+Each run is also kept under `.overtruss/maps/`, named after its commit, so mapping again later draws the previous run on the family radar and lists each truss whose count moved. Add `--compare ../other-repo` to lay another repository's latest run over yours, and `--family architecture` to map one family. Go downloads the tool on the first run. The command leaves your module's dependencies alone. If your project has no OverTruss registry, it uses the built-in catalog of 67 Go rules.
 
 Use Go 1.27.4 or newer. Lint checks also need `golangci-lint` 2.14.0 on your `PATH`. The report identifies checks that need more configuration or evidence. To include test coverage, pass `map --coverage cover.out` with a profile from your module.
 
@@ -69,7 +71,7 @@ overtruss-rust list
 overtruss-rust check rust.workspace.path-dependencies-are-members
 ```
 
-Three checks read Cargo dependency declarations. The architecture and reachability checks load the whole program, so they need `rustup component add rust-src`; layers are declared in the root `Cargo.toml`. `overtruss-rust audit` runs every check and prints an inventory, and `overtruss-rust map` writes the `overtruss/map/v1` data bundle.
+Three checks read Cargo dependency declarations. The architecture and reachability checks load the whole program, so they need `rustup component add rust-src`; layers are declared in the root `Cargo.toml`. `overtruss-rust audit` runs every check and prints an inventory, and `overtruss-rust map` writes the `overtruss/map/v1` data bundle; `overtruss map --bundle .overtruss/map.json` turns it into the Truss Map, kept and compared like a Go run.
 
 See the [Rust guide](rust/README.md) for the checks, the layer declaration and exit codes.
 

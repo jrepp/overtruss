@@ -14,6 +14,7 @@ import (
 	"github.com/jrepp/overtruss/go/scan"
 	"github.com/jrepp/overtruss/go/typed"
 	"github.com/jrepp/overtruss/internal/engine"
+	"github.com/jrepp/overtruss/internal/trussmap"
 	"github.com/jrepp/overtruss/truss"
 )
 
@@ -103,11 +104,11 @@ func slotJSON(t *testing.T, html, open string) string {
 }
 
 // pageBundle decodes the bundle a written map page carries.
-func pageBundle(t *testing.T, file string) mapBundle {
+func pageBundle(t *testing.T, file string) trussmap.Bundle {
 	t.Helper()
 	content, err := os.ReadFile(file)
 	require.NoError(t, err)
-	var bundle mapBundle
+	var bundle trussmap.Bundle
 	require.NoError(t, json.Unmarshal([]byte(slotJSON(t, string(content), bundleSlot)), &bundle))
 	return bundle
 }
@@ -150,9 +151,9 @@ func TestMapRendersRecordedImports(t *testing.T) {
 		require.Contains(t, html, `id="heat-zoom"`, "the static viewer is in the page")
 		require.Contains(t, html, `id="graph-zoom"`)
 		require.NotContains(t, html, `id="map-data"`, "the old server-rendered blobs are gone")
-		var bundle mapBundle
+		var bundle trussmap.Bundle
 		require.NoError(t, json.Unmarshal([]byte(slotJSON(t, html, bundleSlot)), &bundle))
-		require.Equal(t, mapBundleSchema, bundle.Schema)
+		require.Equal(t, trussmap.Schema, bundle.Schema)
 		require.Len(t, bundle.Catalog, 2)
 		require.Equal(t, engine.ModeReview, bundle.Catalog[1].Mode)
 		require.Len(t, bundle.Result.Outcomes, 1, "the review truss has no outcome, which the page shows as Review required")
@@ -170,17 +171,17 @@ func TestMapRendersRecordedImports(t *testing.T) {
 // manual that names the end of a script element cannot break out of the slot.
 func TestRenderMapKeepsBundleTextInsideItsSlot(t *testing.T) {
 	const hostile = "</script><script>alert(1)</script><!--"
-	bundle := mapBundle{
-		Schema: mapBundleSchema, Project: hostile, Result: &engine.Result{},
-		Occurrences: []bundleOccurrence{{TrussCode: "go.review.example", Path: "a.go", Text: hostile}},
+	bundle := trussmap.Bundle{
+		Schema: trussmap.Schema, Project: hostile, Result: &engine.Result{},
+		Occurrences: []trussmap.Occurrence{{TrussCode: "go.review.example", Path: "a.go", Text: hostile}},
 	}
-	page, err := renderMap(bundle, []byte(hostile))
+	page, err := trussmap.Render(bundle, []byte(hostile))
 	require.NoError(t, err)
 	html := string(page)
 	require.Equal(t, strings.Count(string(truss.MapPage()), slotClose), strings.Count(html, slotClose),
 		"bundle text added a closing script tag")
 	require.NotContains(t, html, hostile)
-	var got mapBundle
+	var got trussmap.Bundle
 	require.NoError(t, json.Unmarshal([]byte(slotJSON(t, html, bundleSlot)), &got))
 	require.Equal(t, hostile, got.Occurrences[0].Text)
 	var manual string
@@ -213,14 +214,14 @@ func TestBundleListsUnitsFilesAndEdges(t *testing.T) {
 	}
 	bundle := page.bundle()
 	require.Equal(t, "example.test/map", bundle.Project)
-	require.Equal(t, []bundleUnit{
-		{ID: rootDir, Group: rootDir, DependsOn: []string{childDir}, Files: []bundleFile{{Path: libFile, Lines: 12}, {Path: extraFile, Lines: 3}}},
-		{ID: childDir, Group: childDir, DependsOn: []string{}, Files: []bundleFile{{Path: childDir + "/" + childFile, Lines: 5}}},
+	require.Equal(t, []trussmap.Unit{
+		{ID: rootDir, Group: rootDir, DependsOn: []string{childDir}, Files: []trussmap.File{{Path: libFile, Lines: 12}, {Path: extraFile, Lines: 3}}},
+		{ID: childDir, Group: childDir, DependsOn: []string{}, Files: []trussmap.File{{Path: childDir + "/" + childFile, Lines: 5}}},
 	}, bundle.Units)
 }
 
 // outcomeOf returns a bundle's outcome for one truss.
-func outcomeOf(t *testing.T, bundle mapBundle, code engine.Code) engine.TrussOutcome {
+func outcomeOf(t *testing.T, bundle trussmap.Bundle, code engine.Code) engine.TrussOutcome {
 	t.Helper()
 	for _, outcome := range bundle.Result.Outcomes {
 		if outcome.TrussCode == code {
@@ -243,7 +244,7 @@ func TestMapBundleCarriesMeasurementGaps(t *testing.T) {
 		Excluded: []engine.Exclusion{{TrussCode: "go.testing.package-coverage-target", Reason: "coverage profile missing"}},
 	}}
 	file := filepath.Join(t.TempDir(), "map.html")
-	require.NoError(t, writeMapPage(file, page.bundle()))
+	require.NoError(t, writeMapPageForTest(file, page.bundle()))
 	bundle := pageBundle(t, file)
 	require.Len(t, bundle.Result.Outcomes, 2)
 	require.Equal(t, engine.StatusNotRun, bundle.Result.Outcomes[1].Status)
@@ -381,4 +382,20 @@ func TestMapUncuratedPreviewsKeepAuditExcluded(t *testing.T) {
 		require.Len(t, preview.Lines, len(byCode[preview.TrussCode].Lines))
 		require.Equal(t, byCode[preview.TrussCode].Count > 0, len(preview.Lines) > 0)
 	}
+}
+
+// The viewer's slots, as a producer fills them.
+const (
+	bundleSlot = `<script type="application/json" id="overtruss-map">`
+	manualSlot = `<script type="application/json" id="overtruss-manual">`
+	slotClose  = `</script>`
+)
+
+// writeMapPageForTest renders a bundle with the manual into file.
+func writeMapPageForTest(file string, bundle trussmap.Bundle) error {
+	page, err := trussmap.Render(bundle, truss.Manual())
+	if err != nil {
+		return err
+	}
+	return trussmap.WritePage(file, page)
 }
