@@ -50,6 +50,8 @@ impl Block {
 pub struct Extracted {
     pub blocks: Vec<Block>,
     pub errors: Vec<String>,
+    /// One note per skipped block: `file:line reason`, in document order.
+    pub skipped: Vec<String>,
 }
 
 /// Extracts every `<style>` and `<script>` block of one host file. A
@@ -61,6 +63,7 @@ pub fn extract(file: &str, source: &str) -> Extracted {
     let bytes = source.as_bytes();
     let mut blocks = Vec::new();
     let mut errors = Vec::new();
+    let mut skipped = Vec::new();
     let mut cursor = 0;
     while let Some((open_at, name)) = open_tag(bytes, cursor) {
         let (content_start, attributes) = match open_tag_end(bytes, open_at + 1 + name.len()) {
@@ -86,17 +89,35 @@ pub fn extract(file: &str, source: &str) -> Extracted {
             _ => None,
         };
         if let Some(kind) = kind {
-            blocks.push(Block {
-                kind,
-                line: 1 + bytes[..content_start]
-                    .iter()
-                    .filter(|byte| **byte == b'\n')
-                    .count() as u32,
-                text: source[content_start..content_end].to_owned(),
-            });
+            let text = source[content_start..content_end].to_owned();
+            // Template composition holds no client source: parsing it would
+            // judge markup, not style. The region is reported, never
+            // silently dropped.
+            if text.contains("{{") {
+                skipped.push(format!(
+                    "{file}:{} template composition",
+                    1 + bytes[..content_start]
+                        .iter()
+                        .filter(|byte| **byte == b'\n')
+                        .count() as u32
+                ));
+            } else {
+                blocks.push(Block {
+                    kind,
+                    line: 1 + bytes[..content_start]
+                        .iter()
+                        .filter(|byte| **byte == b'\n')
+                        .count() as u32,
+                    text,
+                });
+            }
         }
     }
-    Extracted { blocks, errors }
+    Extracted {
+        blocks,
+        errors,
+        skipped,
+    }
 }
 
 /// The next open tag at or after `from`: its offset and tag name, matched
@@ -326,6 +347,31 @@ mod tests {
                 "{open}"
             );
         }
+    }
+
+    #[test]
+    fn a_templated_block_is_a_named_skipped_region() {
+        // Template actions the host renders before any client sees the page
+        // hold no client source. The block is neither scanned nor silently
+        // dropped: extraction names the region and the line it sits on.
+        let extracted = extract(
+            "cmd/pages/layout.html",
+            "<style>{{template \"report.css\"}}{{template \"styles\" .}}</style>\n<style>\n.a { color: red }\n</style>\n",
+        );
+        assert_eq!(extracted.blocks.len(), 1);
+        assert_eq!(extracted.blocks[0].line, 2);
+        assert_eq!(
+            extracted.skipped,
+            ["cmd/pages/layout.html:1 template composition".to_owned()]
+        );
+        // An action beside real client source still skips the whole block:
+        // the parseable half does not stand in for the rendered whole.
+        let mixed = extract(
+            "src/partial.html",
+            "<style>\n.a { color: red }\n{{ if dark }}.b {}{{ end }}\n</style>\n",
+        );
+        assert!(mixed.blocks.is_empty());
+        assert_eq!(mixed.skipped.len(), 1);
     }
 
     #[test]

@@ -45,6 +45,11 @@ The two font checks are ratchets: both key their findings and both take a
 baseline. The token check is structural — every unresolved reference
 counts, there is no baseline, and a recorded one is invalid input.
 
+Record a ratchet's current counts with `overtruss-web baseline CODE ROOT`
+(adding `--grow-reason "<why, and who decided>"` when the count would
+rise). Recording refuses a scan where any sheet failed to parse, so a
+partial count can never lower the ratchet.
+
 ## Configuration
 
 The checks read `overtruss-web.json` at the audit root. The file declares
@@ -68,6 +73,12 @@ styles to, so `check` exits 2.
 - `token-prefixes` is optional and narrows `css.design.tokens-defined` to
   the references whose name carries one of these prefixes; without it every
   `--name` is checked. Every entry starts with `--`.
+- `exclude` is an optional list of root-relative path prefixes the audit
+  does not read: built output, the checker's own fixtures, or a file
+  whose tokens are written dynamically (a template expression the render
+  fills in). A path is excluded when it equals a prefix or sits beneath
+  one. Excluding a file is a scope declaration in the config, where it
+  is reviewed; it is never a silent skip.
 - An unknown key, a size in another unit, a weight outside the range, or a
   prefix without its dashes is invalid config and exits 2; it is never a
   finding and never a panic.

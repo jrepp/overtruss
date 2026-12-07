@@ -6,7 +6,8 @@ use crate::catalog::Truss;
 use overtruss_core::baseline::Allowance;
 use overtruss_core::catalog::Finding;
 use overtruss_core::result::{
-    Kind, Metrics, Outcome, Point, Producer, RatchetBaseline, Scope, Site, Status, TrussResult,
+    Exclusion, Kind, Metrics, Outcome, Point, Producer, RatchetBaseline, Scope, Site, Status,
+    TrussResult,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
@@ -88,7 +89,7 @@ pub fn outcome(run: &Run) -> Outcome {
 }
 
 /// The `truss-result/v1` artifact of an audit over `runs`.
-pub fn result(runs: &[Run], version: &str, metrics: &Metrics) -> TrussResult {
+pub fn result(runs: &[Run], skipped: &[String], version: &str, metrics: &Metrics) -> TrussResult {
     TrussResult {
         schema: TrussResult::SCHEMA.to_owned(),
         point: Point::Nightly,
@@ -99,13 +100,31 @@ pub fn result(runs: &[Run], version: &str, metrics: &Metrics) -> TrussResult {
             version: version.to_owned(),
         },
         outcomes: runs.iter().map(outcome).collect(),
-        excluded: Vec::new(),
+        excluded: exclusions(runs, skipped),
         metrics: metrics.clone(),
     }
 }
 
+/// One exclusion per truss when the root holds regions extraction does
+/// not read: the region is named, so the shared pages' measurement gaps
+/// say what the artifact does not cover and why. Findings from the rest
+/// of the tree stand beside them.
+fn exclusions(runs: &[Run], skipped: &[String]) -> Vec<Exclusion> {
+    if skipped.is_empty() {
+        return Vec::new();
+    }
+    let mut reason = String::from("unscanned template composition: ");
+    reason.push_str(&skipped.join("; "));
+    runs.iter()
+        .map(|run| Exclusion {
+            truss_code: run.truss.code().to_owned(),
+            reason: reason.clone(),
+        })
+        .collect()
+}
+
 /// The text inventory an audit prints, laid out like the other producers'.
-pub fn inventory(root: &str, runs: &[Run]) -> String {
+pub fn inventory(root: &str, runs: &[Run], skipped: &[String]) -> String {
     let outcomes: Vec<_> = runs.iter().map(outcome).collect();
     let count = |status| outcomes.iter().filter(|o| o.status == status).count();
     let mut out = String::new();
@@ -163,6 +182,15 @@ pub fn inventory(root: &str, runs: &[Run]) -> String {
             let _ = writeln!(out, "            rule:  {}", run.truss.rule());
             let _ = writeln!(out, "            e.g.:  {first}");
             let _ = writeln!(out, "            fix:   {}", run.truss.fix());
+        }
+    }
+    if !skipped.is_empty() {
+        let _ = writeln!(
+            out,
+            "\nSKIPPED (regions the audit does not read, named in the artifact's exclusions)"
+        );
+        for note in skipped {
+            let _ = writeln!(out, "  {note}");
         }
     }
     if count(Status::NotRun) > 0 {
@@ -282,10 +310,41 @@ mod tests {
             total_ms: 1,
             workers: Vec::new(),
         };
-        let artifact = result(&partition(".a { font-size: 19px; }"), "v0.1.0", &metrics);
+        let artifact = result(
+            &partition(".a { font-size: 19px; }"),
+            &[],
+            "v0.1.0",
+            &metrics,
+        );
         assert_eq!(artifact.schema, "truss-result/v1");
         assert_eq!(artifact.producer.tool, "overtruss-web");
         assert_eq!(artifact.outcomes.len(), 3);
+        assert!(artifact.excluded.is_empty());
+    }
+
+    /// A skipped region is named in the artifact's exclusions, one entry
+    /// per truss, so the shared pages' measurement gaps say what the run
+    /// does not cover and why.
+    #[test]
+    fn a_skipped_region_is_an_exclusion_with_a_reason() {
+        let metrics = Metrics {
+            started_at: "now".to_owned(),
+            total_ms: 1,
+            workers: Vec::new(),
+        };
+        let artifact = result(
+            &partition(".a { font-size: 19px; }"),
+            &["cmd/pages/layout.html:10 template composition".to_owned()],
+            "v0.1.0",
+            &metrics,
+        );
+        assert_eq!(artifact.excluded.len(), artifact.outcomes.len());
+        assert!(
+            artifact
+                .excluded
+                .iter()
+                .all(|excluded| excluded.reason.contains("layout.html:10"))
+        );
     }
 
     #[test]
@@ -312,7 +371,7 @@ mod tests {
     #[test]
     fn the_inventory_names_the_findings_and_their_sites() {
         let runs = partition(".a { font-size: 19px; font-weight: 550; }");
-        let text = inventory("example", &runs);
+        let text = inventory("example", &runs, &[]);
         assert!(text.contains("truss audit: example"), "{text}");
         assert!(
             text.contains("3 audited: 2 with findings, 1 clean, 0 not run"),

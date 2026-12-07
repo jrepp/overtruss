@@ -45,6 +45,11 @@ pub struct Config {
     /// The custom-property prefixes `css.design.tokens-defined` checks;
     /// empty checks every `--name`.
     pub token_prefixes: Vec<String>,
+    /// Root-relative path prefixes the audit does not read: built output,
+    /// the checker's own fixtures, or a file whose tokens are written
+    /// dynamically. A path is excluded when it equals a prefix or sits
+    /// beneath one.
+    pub exclude: Vec<String>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -53,6 +58,7 @@ struct RawConfig {
     font_sizes: Vec<serde_json::Value>,
     font_weights: Vec<serde_json::Value>,
     token_prefixes: Option<Vec<String>>,
+    exclude: Option<Vec<String>>,
 }
 
 impl Config {
@@ -89,11 +95,32 @@ impl Config {
                 token_prefixes.push(prefix);
             }
         }
+        let mut exclude = Vec::new();
+        if let Some(paths) = raw.exclude {
+            for (index, path) in paths.into_iter().enumerate() {
+                if path.is_empty() || path.starts_with('/') || path.contains("//") {
+                    return Err(format!(
+                        "{CONFIG_NAME}: exclude[{index}]: expected a root-relative path such as \"site/dist\", got \"{path}\""
+                    ));
+                }
+                exclude.push(path);
+            }
+        }
         Ok(Config {
             font_sizes,
             font_weights,
             token_prefixes,
+            exclude,
         })
+    }
+
+    /// Whether a root-relative path is read: not when it equals an exclude
+    /// prefix or sits beneath one.
+    pub fn reads(&self, relative: &str) -> bool {
+        !self
+            .exclude
+            .iter()
+            .any(|prefix| relative == prefix || relative.starts_with(&format!("{prefix}/")))
     }
 
     /// Whether a custom-property reference is checked: every `--name`
@@ -330,6 +357,19 @@ mod tests {
         assert!(
             parse(r#"{"font-sizes": ["16px"], "font-weights": [400]}"#).checks_token("--space-4")
         );
+    }
+
+    #[test]
+    fn an_excluded_prefix_covers_the_paths_beneath_it_only() {
+        let config = parse(
+            r#"{"font-sizes": ["16px"], "font-weights": [400], "exclude": ["site/dist", "a/b"]}"#,
+        );
+        assert!(!config.reads("site/dist"));
+        assert!(!config.reads("site/dist/_astro/index.css"));
+        assert!(config.reads("site/dist-prod/index.css"));
+        assert!(!config.reads("a/b/file.ts"));
+        assert!(config.reads("a/bc/file.ts"));
+        assert!(config.reads("src/index.css"));
     }
 
     #[test]

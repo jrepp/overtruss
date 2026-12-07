@@ -23,7 +23,8 @@ use std::process::ExitCode;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "overtruss-web version | list
-overtruss-web check CODE ROOT | audit [--json] ROOT";
+overtruss-web check CODE ROOT | audit [--json] ROOT
+overtruss-web baseline CODE ROOT [--grow-reason TEXT]";
 
 fn main() -> ExitCode {
     match run(&env::args_os().skip(1).collect::<Vec<_>>()) {
@@ -50,6 +51,31 @@ fn run(args: &[OsString]) -> Result<ExitCode, String> {
             return check(&args[1], Path::new(&args[2]));
         }
         [Some("check"), ..] => return Err(USAGE.into()),
+        [Some("baseline"), rest @ ..] => {
+            let mut grow_reason: Option<&str> = None;
+            let mut expect_reason = false;
+            let mut positional: Vec<&str> = Vec::new();
+            for arg in rest.iter().filter_map(|word| word.as_deref()) {
+                if expect_reason {
+                    grow_reason = Some(arg);
+                    expect_reason = false;
+                } else if arg == "--grow-reason" {
+                    expect_reason = true;
+                } else if positional.len() < 2 && !arg.starts_with('-') {
+                    positional.push(arg);
+                } else {
+                    return Err(USAGE.into());
+                }
+            }
+            if positional.len() != 2 {
+                return Err(USAGE.into());
+            }
+            return record_baseline(
+                OsStr::new(positional[0]),
+                Path::new(positional[1]),
+                grow_reason,
+            );
+        }
         [Some("audit"), ..] => {
             let mut json = false;
             let mut root = None;
@@ -85,7 +111,7 @@ fn check(code: &OsString, root: &Path) -> Result<ExitCode, String> {
         // A structural check takes no baseline; a recorded one is invalid
         // input, not a ratchet the check is held to.
         read_baseline(root, truss.code())?;
-        let tree = sources(root)?;
+        let tree = sources(root, &config)?;
         let mut scanned = tokens::scan(&tree.sheets, &tree.scripts, &config);
         // A block left open at the end of its file is an input error, the
         // same partial shape a file that does not parse reports.
@@ -104,7 +130,7 @@ fn check(code: &OsString, root: &Path) -> Result<ExitCode, String> {
             ExitCode::from(1)
         });
     }
-    let tree = sources(root)?;
+    let tree = sources(root, &config)?;
     let findings = scan(&tree.sheets, &config)?;
     if !tree.errors.is_empty() {
         // A block left open at the end of its file is invalid input, like
@@ -155,7 +181,12 @@ fn audit(root: &Path, json: bool, version: &str) -> Result<ExitCode, String> {
     // A config the audit cannot read is a check that cannot run: each
     // outcome is `not run` with the reason, and the audit exits 1. A root
     // that cannot be walked is the same input error.
-    let loaded = read_config(root).and_then(|config| sources(root).map(|tree| (config, tree)));
+    let loaded =
+        read_config(root).and_then(|config| sources(root, &config).map(|tree| (config, tree)));
+    let skipped = loaded
+        .as_ref()
+        .map(|(_, tree)| tree.skipped.clone())
+        .unwrap_or_default();
     let mut runs = Vec::new();
     for truss in Truss::ALL {
         let (findings, error) = match loaded.as_ref() {
@@ -210,9 +241,15 @@ fn audit(root: &Path, json: bool, version: &str) -> Result<ExitCode, String> {
         }],
     };
     if json {
-        println!("{}", encode(&audit::result(&runs, version, &metrics))?);
+        println!(
+            "{}",
+            encode(&audit::result(&runs, &skipped, version, &metrics))?
+        );
     } else {
-        print!("{}", audit::inventory(&root.to_string_lossy(), &runs));
+        print!(
+            "{}",
+            audit::inventory(&root.to_string_lossy(), &runs, &skipped)
+        );
     }
     let could_run = runs.iter().all(|run| run.error.is_none());
     Ok(if could_run {
@@ -229,6 +266,66 @@ fn scan(sheets: &[(String, String)], config: &Config) -> Result<Vec<css::SlotFin
         findings.extend(css::scan(source, file, config)?);
     }
     Ok(findings)
+}
+
+/// Records the counted findings of one ratchet as the root's allowance:
+/// shrinkage always records, and a rise records only when the operator
+/// explains it, the reason landing in the baseline's header for review.
+/// A scan that could not read every sheet records nothing: a partial
+/// count would silently lower the ratchet.
+fn record_baseline(
+    code: &OsStr,
+    root: &Path,
+    grow_reason: Option<&str>,
+) -> Result<ExitCode, String> {
+    let truss =
+        Truss::parse(code).ok_or_else(|| format!("unknown truss: {}", code.to_string_lossy()))?;
+    if !truss.takes_baseline() {
+        return Err(format!(
+            "{} counts every finding and takes no baseline",
+            truss.code()
+        ));
+    }
+    let config = read_config(root)?;
+    let tree = sources(root, &config)?;
+    if !tree.errors.is_empty() {
+        return Err(format!(
+            "recording refuses a partial scan; these sheets did not parse: {}",
+            tree.errors.join("; ")
+        ));
+    }
+    let findings = scan(&tree.sheets, &config)?
+        .into_iter()
+        .filter(|slot| slot.truss == truss)
+        .map(|slot| slot.finding)
+        .collect::<Vec<_>>();
+    let previous = read_baseline(root, truss.code())?;
+    let counts = baseline::counts(&findings);
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    let text = baseline::record(
+        truss.code(),
+        truss.title(),
+        truss.rule(),
+        &counts,
+        previous.as_ref(),
+        grow_reason,
+        &overtruss_core::result::timestamp(now.as_secs()),
+    )?;
+    let relative = baseline::path(truss.code());
+    let file = root.join(&relative);
+    if let Some(directory) = file.parent() {
+        std::fs::create_dir_all(directory)
+            .map_err(|error| format!("creating {}: {error}", directory.display()))?;
+    }
+    std::fs::write(&file, text).map_err(|error| format!("writing {}: {error}", file.display()))?;
+    println!(
+        "overtruss-web: recorded baseline for {} at {} findings -> {relative}",
+        truss.code(),
+        counts.values().sum::<usize>()
+    );
+    Ok(ExitCode::SUCCESS)
 }
 
 /// Reads the declared design values from the config file at the audit root.
@@ -293,17 +390,26 @@ struct Tree {
     sheets: Vec<(String, String)>,
     scripts: Vec<(String, String)>,
     errors: Vec<String>,
+    /// Notes for the regions extraction did not scan, each already naming
+    /// its host file and line.
+    skipped: Vec<String>,
 }
 
 /// Walks the audit root once and reads every source it holds. Sheets and
 /// scripts are in path order; one file's embedded blocks keep document
 /// order, which is the order their lines run in. Hidden directories and
 /// `node_modules` are not project sources and are skipped.
-fn sources(root: &Path) -> Result<Tree, String> {
+fn sources(root: &Path, config: &Config) -> Result<Tree, String> {
     let mut tree = Tree::default();
     collect(root, root, &mut tree)?;
-    // The sort is stable, so the embedded blocks of one file stay in
-    // document order and their findings list in line order.
+    // An excluded path is outside the audit's declared scope: its sheets,
+    // scripts and skip notes drop before any check sees them. The sort is
+    // stable, so the embedded blocks of one file stay in document order
+    // and their findings list in line order.
+    tree.sheets.retain(|(file, _)| config.reads(file));
+    tree.scripts.retain(|(file, _)| config.reads(file));
+    tree.skipped
+        .retain(|note| config.reads(note.split_once(':').map(|(file, _)| file).unwrap_or(note)));
     tree.sheets.sort_by(|a, b| a.0.cmp(&b.0));
     tree.scripts.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(tree)
@@ -365,6 +471,7 @@ fn read(path: &Path) -> Result<String, String> {
 fn embedded(file: &str, source: &str, tree: &mut Tree) {
     let extracted = embed::extract(file, source);
     tree.errors.extend(extracted.errors);
+    tree.skipped.extend(extracted.skipped);
     for block in &extracted.blocks {
         let padded = block.padded();
         match block.kind {
