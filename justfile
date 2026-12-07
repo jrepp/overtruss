@@ -65,7 +65,8 @@ regression code:
       go.*) OVERTRUSS_ACCEPTANCE=1 go test -count=1 -v ./cmd/overtruss -run '^Test(TrussAcceptance|AcceptanceIndexCoversEveryTruss)$' ;;
       rust.*) cargo test --locked -p overtruss-rust --test acceptance -- acceptance_index_covers_every_truss truss_acceptance ;;
       java.*|kotlin.*) just jvm-acceptance "$1" ;;
-      *) echo "expected a Go, Rust, Java or Kotlin truss code" >&2; exit 2 ;;
+      css.*) just web-acceptance "$1" ;;
+      *) echo "expected a Go, Rust, Java, Kotlin or CSS truss code" >&2; exit 2 ;;
     esac
 
 [positional-arguments]
@@ -113,9 +114,18 @@ rust-test:
 jvm-tools:
     mvn -q -f java/pom.xml package
 
+# Build the native web checker the acceptance lane replays its fixtures with.
+web-tools:
+    cargo build --locked -p overtruss-web
+
 [positional-arguments]
 jvm-acceptance code="": jvm-tools
     OVERTRUSS_JVM_ACCEPTANCE=1 OVERTRUSS_REGRESSION_CODE="$1" go test -count=1 -v ./cmd/overtruss -run '^TestJVMAcceptance$'
+
+# Replay the web acceptance matrix, or one truss with `just web-acceptance CODE`.
+[positional-arguments]
+web-acceptance code="": web-tools
+    OVERTRUSS_WEB_ACCEPTANCE=1 OVERTRUSS_REGRESSION_CODE="$1" go test -count=1 -v ./cmd/overtruss -run '^TestWebAcceptance$'
 
 import-tools: jvm-tools
     npm --prefix typescript ci --ignore-scripts --no-audit --no-fund
@@ -194,7 +204,7 @@ contract-test: site-test
     node site/test/contract.mjs "$work/go.json" "$work/rust.json"
 
 [parallel]
-ci: go-unit truss-acceptance self-check rust-test contract-test journeys vendored-consumer design-check language-imports web-check
+ci: go-unit truss-acceptance self-check rust-test contract-test journeys vendored-consumer design-check language-imports web-check web-acceptance
 
 # Hold this repository's own web surface to the web design checks: the
 # site, the shared report and manual pages, and the generated map page.
