@@ -202,6 +202,9 @@ contract-test: site-test
     go run ./cmd/overtruss map --out "$work/map.html" --data "$work/go.json" >/dev/null || [[ $? -eq 1 ]]
     cargo -V
     rustup show active-toolchain || true
+    env | grep -i cargo || true
+    cat $CARGO_HOME/config.toml 2>/dev/null || cat ~/.cargo/config.toml 2>/dev/null || echo NO_CARGO_CONFIG
+    cargo metadata --locked --format-version 1 >/dev/null 2>/tmp/meta.err || head -6 /tmp/meta.err
     cargo run --quiet --locked -p overtruss-rust -- map --data "$work/rust.json" >/dev/null || [[ $? -eq 1 ]]
     node site/test/contract.mjs "$work/go.json" "$work/rust.json"
 
