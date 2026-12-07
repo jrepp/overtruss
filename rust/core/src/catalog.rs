@@ -5,17 +5,17 @@ use std::fmt;
 
 /// One reported occurrence of a truss.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Finding {
+pub struct Finding {
     /// The workspace-relative file it was found in, when it has one.
-    pub(crate) file: Option<String>,
+    pub file: Option<String>,
     /// The line in that file; findings of a file list in source order.
-    pub(crate) line: u32,
+    pub line: u32,
     /// The reader-facing row.
-    pub(crate) text: String,
+    pub text: String,
     /// The path of the module it belongs to, when it has one.
-    pub(crate) module: Option<String>,
+    pub module: Option<String>,
     /// What a baseline counts it by, for a truss that counts by key.
-    pub(crate) key: Option<String>,
+    pub key: Option<String>,
 }
 
 impl fmt::Display for Finding {
@@ -26,7 +26,7 @@ impl fmt::Display for Finding {
 
 /// What a truss reads to reach its findings.
 #[derive(Copy, Clone, PartialEq, Eq)]
-pub(crate) enum Evidence {
+pub enum Evidence {
     /// Dependency declarations from `cargo metadata`.
     Manifest,
     /// Resolved items, types and call edges of the whole workspace.
@@ -36,7 +36,7 @@ pub(crate) enum Evidence {
 impl Evidence {
     /// The name of the worker that gathers this evidence, as run metrics and
     /// the catalog print it.
-    pub(crate) fn worker(self) -> &'static str {
+    pub fn worker(self) -> &'static str {
         match self {
             Self::Manifest => "cargo-metadata",
             Self::Program => "program-facts",
@@ -45,7 +45,7 @@ impl Evidence {
 }
 
 #[derive(Copy, Clone, PartialEq, Eq)]
-pub(crate) enum Truss {
+pub enum Truss {
     WorkspacePathDependencies,
     RegistryVersionRequirements,
     GitCommitPins,
@@ -65,7 +65,7 @@ pub(crate) enum Truss {
 }
 
 impl Truss {
-    pub(crate) const ALL: [Self; 16] = [
+    pub const ALL: [Self; 16] = [
         Self::WorkspacePathDependencies,
         Self::RegistryVersionRequirements,
         Self::GitCommitPins,
@@ -84,14 +84,14 @@ impl Truss {
         Self::ConsistentLockOrder,
     ];
 
-    pub(crate) fn parse(input: &OsStr) -> Option<Self> {
+    pub fn parse(input: &OsStr) -> Option<Self> {
         if input == "TR-RUST-ARC-015" {
             return Some(Self::WorkspacePathDependencies);
         }
         Self::ALL.into_iter().find(|truss| input == truss.code())
     }
 
-    pub(crate) fn code(self) -> &'static str {
+    pub fn code(self) -> &'static str {
         match self {
             Self::RegistryVersionRequirements => {
                 "rust.workspace.registry-dependencies-have-version-constraints"
@@ -116,7 +116,7 @@ impl Truss {
         }
     }
 
-    pub(crate) fn title(self) -> &'static str {
+    pub fn title(self) -> &'static str {
         match self {
             Self::RegistryVersionRequirements => {
                 "Registry dependencies declare a version constraint"
@@ -144,14 +144,14 @@ impl Truss {
     }
 
     /// Whether findings carry a key, so a baseline can allow a count per key.
-    pub(crate) fn keyed(self) -> bool {
+    pub fn keyed(self) -> bool {
         matches!(self, Self::UnsafeBudget)
     }
 
     /// The truss reads the layers a workspace declares under
     /// `[workspace.metadata.overtruss.architecture]`; without them it does
     /// not apply.
-    pub(crate) fn needs_architecture(self) -> bool {
+    pub fn needs_architecture(self) -> bool {
         matches!(
             self,
             Self::DeclaredLayers
@@ -161,7 +161,7 @@ impl Truss {
         )
     }
 
-    pub(crate) fn evidence(self) -> Evidence {
+    pub fn evidence(self) -> Evidence {
         match self {
             Self::WorkspacePathDependencies
             | Self::RegistryVersionRequirements
@@ -171,16 +171,16 @@ impl Truss {
     }
 
     /// The second segment of the code.
-    pub(crate) fn family(self) -> &'static str {
+    pub fn family(self) -> &'static str {
         self.code().split('.').nth(1).unwrap_or_default()
     }
 
     /// The mechanism behind the truss, for display.
-    pub(crate) fn control(self) -> &'static str {
+    pub fn control(self) -> &'static str {
         self.evidence().worker()
     }
 
-    pub(crate) fn rule(self) -> &'static str {
+    pub fn rule(self) -> &'static str {
         match self {
             Self::RegistryVersionRequirements => {
                 "A registry dependency of a workspace member states a version requirement other than `*`."
@@ -231,7 +231,7 @@ impl Truss {
         }
     }
 
-    pub(crate) fn fix(self) -> &'static str {
+    pub fn fix(self) -> &'static str {
         match self {
             Self::RegistryVersionRequirements => {
                 "State the version the code was written against, such as `1.4`."
@@ -264,7 +264,7 @@ impl Truss {
                 "Return an error type the library defines, an enum that implements `std::error::Error`, so a caller can match its variants."
             }
             Self::PublicItemsHaveOutsideUsers => {
-                "Make the function `pub(crate)`, so the compiler can see when nothing uses it."
+                "Make the function `pub`, so the compiler can see when nothing uses it."
             }
             Self::UnsafeBudget => {
                 "Replace the `unsafe` code with a safe abstraction. If the owner accepts it, record the count with `overtruss-rust baseline rust.security.unsafe-budget --grow-reason \"<why, and who decided>\"`."

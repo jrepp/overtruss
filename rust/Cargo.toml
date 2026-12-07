@@ -15,6 +15,7 @@ bin-dir = "{ bin }{ binary-ext }"
 
 [dependencies]
 anyhow = "1"
+overtruss-core = { path = "core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # rust-analyzer's library crates have no stable API. Pin them together and

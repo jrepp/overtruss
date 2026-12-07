@@ -1,50 +1,50 @@
 //! The `truss-result/v1` artifact: the evidence handoff of one audit run.
 //! Its shape is fixed by `truss/schema/truss-result-v1.schema.json`.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Serialize)]
-pub(crate) struct TrussResult {
-    pub(crate) schema: &'static str,
-    pub(crate) point: Point,
-    pub(crate) kind: Kind,
-    pub(crate) scope: Scope,
-    pub(crate) producer: Producer,
-    pub(crate) outcomes: Vec<Outcome>,
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct TrussResult {
+    pub schema: String,
+    pub point: Point,
+    pub kind: Kind,
+    pub scope: Scope,
+    pub producer: Producer,
+    pub outcomes: Vec<Outcome>,
     /// Trusses left out of the run because they do not apply here.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(crate) excluded: Vec<Exclusion>,
-    pub(crate) metrics: Metrics,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub excluded: Vec<Exclusion>,
+    pub metrics: Metrics,
 }
 
 /// A truss the run left out, and why.
-#[derive(Serialize)]
-pub(crate) struct Exclusion {
-    pub(crate) truss_code: &'static str,
-    pub(crate) reason: String,
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Exclusion {
+    pub truss_code: String,
+    pub reason: String,
 }
 
 /// What the run cost, so its speed is measured and not guessed.
-#[derive(Clone, Serialize)]
-pub(crate) struct Metrics {
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Metrics {
     /// When the run began, in UTC as RFC 3339.
-    pub(crate) started_at: String,
-    pub(crate) total_ms: u64,
-    pub(crate) workers: Vec<Worker>,
+    pub started_at: String,
+    pub total_ms: u64,
+    pub workers: Vec<Worker>,
 }
 
 /// One evidence worker's share of a run. Workers run side by side, so their
 /// times may sum to more than the total.
-#[derive(Clone, Serialize)]
-pub(crate) struct Worker {
-    pub(crate) kind: &'static str,
-    pub(crate) ms: u64,
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Worker {
+    pub kind: String,
+    pub ms: u64,
     /// How many trusses read this worker's evidence.
-    pub(crate) trusses: usize,
+    pub trusses: usize,
 }
 
 /// Seconds since the Unix epoch as an RFC 3339 UTC timestamp.
-pub(crate) fn timestamp(seconds: u64) -> String {
+pub fn timestamp(seconds: u64) -> String {
     const DAY: u64 = 86_400;
     // Days-to-civil conversion over 400-year eras that begin on 1 March.
     let days = seconds / DAY + 719_468;
@@ -89,67 +89,67 @@ mod tests {
 }
 
 impl TrussResult {
-    pub(crate) const SCHEMA: &'static str = "truss-result/v1";
+    pub const SCHEMA: &'static str = "truss-result/v1";
 }
 
 /// Where a run happens. An audit is the deep inventory.
-#[derive(Copy, Clone, Serialize)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub(crate) enum Point {
+pub enum Point {
     Nightly,
 }
 
-#[derive(Copy, Clone, Serialize)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub(crate) enum Kind {
+pub enum Kind {
     Audit,
 }
 
-#[derive(Serialize)]
-pub(crate) struct Scope {
-    pub(crate) whole: bool,
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Scope {
+    pub whole: bool,
 }
 
-#[derive(Serialize)]
-pub(crate) struct Producer {
-    pub(crate) tool: &'static str,
-    pub(crate) version: String,
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Producer {
+    pub tool: String,
+    pub version: String,
 }
 
-#[derive(Copy, Clone, PartialEq, Eq, Serialize)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum Status {
+pub enum Status {
     Pass,
     Violation,
     NotRun,
 }
 
-#[derive(Serialize)]
-pub(crate) struct Outcome {
-    pub(crate) truss_code: &'static str,
-    pub(crate) status: Status,
-    pub(crate) existing_count: usize,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(crate) sites: Vec<Site>,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub(crate) detail: String,
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Outcome {
+    pub truss_code: String,
+    pub status: Status,
+    pub existing_count: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sites: Vec<Site>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub detail: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) ratchet_baseline: Option<RatchetBaseline>,
+    pub ratchet_baseline: Option<RatchetBaseline>,
 }
 
 /// The baseline a ratchet's audit read, or why it could not.
-#[derive(Serialize)]
-pub(crate) struct RatchetBaseline {
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct RatchetBaseline {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) entries: Option<usize>,
+    pub entries: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) error: Option<String>,
+    pub error: Option<String>,
 }
 
 /// Findings of one truss clustered by the unit that holds them.
-#[derive(Serialize)]
-pub(crate) struct Site {
-    pub(crate) label: String,
-    pub(crate) count: usize,
-    pub(crate) files: Vec<String>,
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Site {
+    pub label: String,
+    pub count: usize,
+    pub files: Vec<String>,
 }

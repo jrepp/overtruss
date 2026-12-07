@@ -1,0 +1,59 @@
+{
+  "schema": "truss-result/v1",
+  "point": "nightly",
+  "kind": "audit",
+  "scope": {
+    "whole": true
+  },
+  "producer": {
+    "tool": "overtruss-rust",
+    "version": "0.1.0-rc.2"
+  },
+  "outcomes": [
+    {
+      "truss_code": "rust.security.unsafe-budget",
+      "status": "violation",
+      "existing_count": 2,
+      "sites": [
+        {
+          "label": "shop",
+          "count": 2,
+          "files": [
+            "lib.rs"
+          ]
+        }
+      ],
+      "ratchet_baseline": {
+        "entries": 2
+      }
+    },
+    {
+      "truss_code": "rust.workspace.path-dependencies-are-members",
+      "status": "not_run",
+      "existing_count": 0,
+      "detail": "cargo metadata could not be read"
+    }
+  ],
+  "excluded": [
+    {
+      "truss_code": "rust.architecture.layered-imports",
+      "reason": "no architecture is declared; add [workspace.metadata.overtruss.architecture] to the root manifest"
+    }
+  ],
+  "metrics": {
+    "started_at": "2026-12-03T19:51:35Z",
+    "total_ms": 12,
+    "workers": [
+      {
+        "kind": "cargo-metadata",
+        "ms": 3,
+        "trusses": 1
+      },
+      {
+        "kind": "program-facts",
+        "ms": 9,
+        "trusses": 1
+      }
+    ]
+  }
+}

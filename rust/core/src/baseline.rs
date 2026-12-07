@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 
 /// Findings counted by key.
-pub(crate) type Counts = BTreeMap<String, usize>;
+pub type Counts = BTreeMap<String, usize>;
 
 /// Starts the header line that records a decision to let a baseline grow.
 /// The lines are kept when the baseline is recorded again.
@@ -26,12 +26,12 @@ const ALLOWLIST_PRAGMA: &str = " # pragma: allowlist secret";
 const SHOWN: usize = 5;
 
 /// The baseline's path relative to the workspace root.
-pub(crate) fn path(truss: Truss) -> String {
+pub fn path(truss: Truss) -> String {
     format!("truss/baselines/{}.txt", truss.code())
 }
 
 /// Counts the findings that carry a key.
-pub(crate) fn counts(findings: &[Finding]) -> Counts {
+pub fn counts(findings: &[Finding]) -> Counts {
     let mut counts = Counts::new();
     for key in findings.iter().filter_map(|finding| finding.key.as_ref()) {
         *counts.entry(key.clone()).or_default() += 1;
@@ -41,20 +41,20 @@ pub(crate) fn counts(findings: &[Finding]) -> Counts {
 
 /// A recorded baseline: the allowance of each key and the grow notes of its header.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Baseline {
+pub struct Baseline {
     allowed: Counts,
     notes: Vec<String>,
 }
 
 /// A truss's baseline as a run found it: where it is and what it holds.
-pub(crate) struct Allowance {
-    pub(crate) path: String,
+pub struct Allowance {
+    pub path: String,
     /// Why the file could not be read or parsed, when it could not.
-    pub(crate) baseline: Result<Baseline, String>,
+    pub baseline: Result<Baseline, String>,
 }
 
 impl Baseline {
-    pub(crate) fn parse(text: &str) -> Result<Self, String> {
+    pub fn parse(text: &str) -> Result<Self, String> {
         let mut baseline = Self::default();
         for (index, line) in text.lines().enumerate() {
             let number = index + 1;
@@ -98,12 +98,12 @@ impl Baseline {
     }
 
     /// The recorded debt.
-    pub(crate) fn total(&self) -> usize {
+    pub fn total(&self) -> usize {
         self.allowed.values().sum()
     }
 
     /// How many keys carry an allowance.
-    pub(crate) fn entries(&self) -> usize {
+    pub fn entries(&self) -> usize {
         self.allowed.len()
     }
 
@@ -112,7 +112,7 @@ impl Baseline {
     }
 
     /// The keys holding more than their allowance, as `key: N, allowed M`.
-    pub(crate) fn grown(&self, counts: &Counts) -> Vec<String> {
+    pub fn grown(&self, counts: &Counts) -> Vec<String> {
         counts
             .iter()
             .filter(|(key, count)| **count > self.allowed(key))
@@ -123,7 +123,7 @@ impl Baseline {
     /// The keys holding fewer than their allowance, as
     /// `key: now N, baseline says M`. Lowering them stops the slack being
     /// spent again.
-    pub(crate) fn stale(&self, counts: &Counts) -> Vec<String> {
+    pub fn stale(&self, counts: &Counts) -> Vec<String> {
         self.allowed
             .iter()
             .filter(|(key, allowed)| counts.get(*key).copied().unwrap_or(0) < **allowed)
@@ -137,7 +137,7 @@ impl Baseline {
     /// What `check` reports against this baseline: the findings of each key
     /// over its allowance followed by one line per such key, and the stale
     /// rows. A finding without a key has no allowance and is always reported.
-    pub(crate) fn judge(&self, findings: &[Finding], path: &str) -> Verdict {
+    pub fn judge(&self, findings: &[Finding], path: &str) -> Verdict {
         let counts = counts(findings);
         let over: BTreeMap<&str, usize> = counts
             .iter()
@@ -168,18 +168,18 @@ impl Baseline {
 }
 
 /// What a check concludes against a baseline.
-pub(crate) struct Verdict {
+pub struct Verdict {
     /// The lines to print; any line fails the check.
-    pub(crate) rows: Vec<String>,
+    pub rows: Vec<String>,
     /// Keys whose allowance is above what was measured.
-    pub(crate) stale: Vec<String>,
+    pub stale: Vec<String>,
 }
 
 /// Renders the baseline that records `counts`. Against a previous baseline a
 /// key may only shrink: a rise is refused unless `grow_reason` explains it,
 /// and the explanation is kept in the header with the time `at`. A first
 /// baseline grows nothing. Keys measured at zero are left out.
-pub(crate) fn record(
+pub fn record(
     truss: Truss,
     counts: &Counts,
     previous: Option<&Baseline>,

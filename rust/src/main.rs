@@ -1,19 +1,19 @@
 mod arch;
-mod baseline;
 mod bundle;
 mod cargo;
-mod catalog;
 mod checks;
 mod facts;
-mod result;
 mod workspace;
 
+// The domain model moved to the core crate; the crate-wide paths stay.
+pub(crate) use overtruss_core::{baseline, catalog, map, result, run};
+
 use baseline::{Allowance, Baseline};
-use bundle::Run;
 use cargo::Metadata;
 use catalog::{Evidence, Finding, Truss};
 use facts::Facts;
 use result::{Metrics, Worker};
+use run::Run;
 
 use std::env;
 use std::ffi::OsString;
@@ -160,12 +160,12 @@ impl Gathered {
             total_ms: self.started.1.elapsed().as_millis() as u64,
             workers: vec![
                 Worker {
-                    kind: Evidence::Manifest.worker(),
+                    kind: Evidence::Manifest.worker().to_owned(),
                     ms: self.manifest_ms,
                     trusses: reading(Evidence::Manifest),
                 },
                 Worker {
-                    kind: Evidence::Program.worker(),
+                    kind: Evidence::Program.worker().to_owned(),
                     ms: self.program_ms,
                     trusses: reading(Evidence::Program),
                 },
