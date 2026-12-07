@@ -87,7 +87,7 @@ func checkWebFixture(t *testing.T, code engine.Code, dir string, want []string) 
 	}
 	var findings []string
 	for _, line := range strings.Split(string(stdout), "\n") {
-		if strings.Contains(line, " "+string(code)+" ") {
+		if strings.HasPrefix(line, string(code)+" ") {
 			findings = append(findings, line)
 		}
 	}
