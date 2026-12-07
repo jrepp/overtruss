@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -184,4 +185,76 @@ func debtParts(key string) (place, name string) {
 		return place, name
 	}
 	return path.Dir(key), path.Base(key)
+}
+
+// conflictMarker returns the marker a line opens, or "" for any other line.
+// A marker is seven repeated characters followed by a space or the end of
+// the line, the way git writes them.
+func conflictMarker(line string) string {
+	for _, marker := range []string{"<<<<<<<", "|||||||", "=======", ">>>>>>>"} {
+		if rest, ok := strings.CutPrefix(line, marker); ok && (rest == "" || rest[0] == ' ' || rest[0] == '\t') {
+			return marker
+		}
+	}
+	return ""
+}
+
+// conflictLine returns the line of the first merge-conflict marker in a
+// file, or 0 when the file is clean or absent. A rebase or merge
+// that left markers in a baseline or the registry is damage the gate must
+// refuse at every point: a truss reads its own baseline only at the points
+// that run it, so at pre-commit the damage would stay invisible until CI.
+func conflictLine(path string) (int, error) {
+	fh, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = fh.Close() }()
+	sc := bufio.NewScanner(fh)
+	sc.Buffer(nil, 1<<30)
+	for n := 1; sc.Scan(); n++ {
+		if conflictMarker(sc.Text()) != "" {
+			return n, nil
+		}
+	}
+	return 0, sc.Err()
+}
+
+// refuseConflictedFile refuses a file that holds a merge-conflict marker,
+// naming it as shown.
+func refuseConflictedFile(path, shown string) error {
+	line, err := conflictLine(path)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", shown, err)
+	}
+	if line > 0 {
+		return fmt.Errorf("%s:%d holds a merge-conflict marker; resolve the conflict, then run overtruss again", shown, line)
+	}
+	return nil
+}
+
+// refuseConflicted refuses a run when any named repository-relative file
+// holds a merge-conflict marker.
+func refuseConflicted(root string, files ...string) error {
+	for _, rel := range files {
+		if err := refuseConflictedFile(filepath.Join(root, filepath.FromSlash(rel)), rel); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// trussInputs are the files a run reads to decide: the registry, the
+// recorded baselines and the architecture target.
+func trussInputs(reg *engine.Registry) []string {
+	files := make([]string, 0, len(reg.Trusses)+1)
+	for i := range reg.Trusses {
+		if p := &reg.Trusses[i]; p.Baseline != "" {
+			files = append(files, p.Baseline)
+		}
+	}
+	return append(files, architectureTarget)
 }

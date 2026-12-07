@@ -43,6 +43,9 @@ func recordBaselineCmdWithConfig(ctx context.Context, args []string, config proc
 		return fail(errNeedsOwnRegistry(command))
 	}
 	reg := src.reg
+	if err := refuseConflicted(rf.root, trussInputs(reg)...); err != nil {
+		return fail(err)
+	}
 	codes := make([]engine.Code, 0, fs.NArg())
 	for _, arg := range fs.Args() {
 		code := canonicalCode(reg, arg)
