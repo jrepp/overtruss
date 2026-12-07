@@ -29,10 +29,11 @@ func recordBaselineCmdWithConfig(ctx context.Context, args []string, config proc
 	var rf runFlags
 	rf.register(fs, "", config)
 	growReason := fs.String("grow-reason", "", "why recorded debt may grow, and who decided it; written into the baseline for review (required when a count would rise)")
-	if err := fs.Parse(args); err != nil {
+	args, err := parseInterspersed(fs, args)
+	if err != nil {
 		return exitCommandError
 	}
-	if fs.NArg() == 0 {
+	if len(args) == 0 {
 		return fail(fmt.Errorf("%s needs at least one truss code: overtruss %s TRUSS_CODE", command, command))
 	}
 	src, err := rf.loadRegistry()
@@ -43,8 +44,8 @@ func recordBaselineCmdWithConfig(ctx context.Context, args []string, config proc
 		return fail(errNeedsOwnRegistry(command))
 	}
 	reg := src.reg
-	codes := make([]engine.Code, 0, fs.NArg())
-	for _, arg := range fs.Args() {
+	codes := make([]engine.Code, 0, len(args))
+	for _, arg := range args {
 		code := canonicalCode(reg, arg)
 		p := trussByID(reg, code)
 		if p.ID == "" {
@@ -77,7 +78,7 @@ func recordBaselineCmdWithConfig(ctx context.Context, args []string, config proc
 	if err != nil {
 		return fail(err)
 	}
-	notes := make(map[engine.Code][]string, fs.NArg())
+	notes := make(map[engine.Code][]string, len(codes))
 	var refused []string
 	for _, id := range codes {
 		p := trussByID(reg, id)
@@ -119,6 +120,29 @@ func recordBaselineCmdWithConfig(ctx context.Context, args []string, config proc
 		}
 	}
 	return 0
+}
+
+// parseInterspersed parses flags wherever they appear among the
+// positional arguments, which it returns in order. The standard flag
+// package stops at the first positional argument, so `baseline CODE
+// --grow-reason TEXT` would read the flag as a truss code. A "--"
+// argument ends flag parsing.
+func parseInterspersed(fs *flag.FlagSet, args []string) ([]string, error) {
+	var positional []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		rest := fs.Args()
+		if len(rest) == 0 {
+			return positional, nil
+		}
+		if consumed := len(args) - len(rest); consumed > 0 && args[consumed-1] == "--" {
+			return append(positional, rest...), nil
+		}
+		positional = append(positional, rest[0])
+		args = rest[1:]
+	}
 }
 
 // writeBaseline writes one truss's counts as its baseline under root and

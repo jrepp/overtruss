@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
@@ -184,4 +185,29 @@ func TestJudgeReportsAStaleBaselineOnlyForAWholeModuleRun(t *testing.T) {
 
 	scoped := &bindings{root: root, reg: reg, scope: engine.Scope{Files: []string{"cmd/sample/other.go"}}}
 	require.Zero(t, scoped.judge(engine.KindEnforce, testTruss002, t2).StaleCount)
+}
+
+// A flag given after the truss codes is still a flag: `baseline CODE
+// --grow-reason TEXT` once read "--grow-reason" as an unknown truss code.
+func TestBaselineFlagsMayFollowTheTrussCodes(t *testing.T) {
+	tests := []struct {
+		name       string
+		args       []string
+		positional []string
+		reason     string
+	}{
+		{name: "flag first", args: []string{"--grow-reason", "why", "a"}, positional: []string{"a"}, reason: "why"},
+		{name: "flag after a code", args: []string{"a", "--grow-reason", "why", "b"}, positional: []string{"a", "b"}, reason: "why"},
+		{name: "double dash ends flags", args: []string{"a", "--", "--grow-reason"}, positional: []string{"a", "--grow-reason"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := flag.NewFlagSet("baseline", flag.ContinueOnError)
+			reason := fs.String("grow-reason", "", "")
+			positional, err := parseInterspersed(fs, tc.args)
+			require.NoError(t, err)
+			require.Equal(t, tc.positional, positional)
+			require.Equal(t, tc.reason, *reason)
+		})
+	}
 }
