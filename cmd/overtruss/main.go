@@ -425,10 +425,12 @@ func (f *runFlags) loadRegistry() (registrySource, error) {
 }
 
 func resolveRegistry(named string, inRoot func(string) string) (registrySource, error) {
-	file := inRoot(registryDefault)
+	rel := registryDefault
 	if named != "" {
-		file = inRoot(named)
-	} else {
+		rel = named
+	}
+	file := inRoot(rel)
+	if named == "" {
 		_, err := os.Stat(file)
 		if errors.Is(err, fs.ErrNotExist) {
 			reg, parseErr := engine.ParseRegistry(truss.DefaultRegistry())
@@ -437,6 +439,9 @@ func resolveRegistry(named string, inRoot func(string) string) (registrySource, 
 		if err != nil {
 			return registrySource{}, fmt.Errorf("stat registry %s: %w", file, err)
 		}
+	}
+	if err := refuseConflictedFile(file, rel); err != nil {
+		return registrySource{}, err
 	}
 	reg, err := engine.LoadRegistry(file)
 	return registrySource{reg: reg, label: file}, err
@@ -508,6 +513,9 @@ func checkCmdWithConfig(ctx context.Context, args []string, config processConfig
 		return fail(errNeedsOwnRegistry("check"))
 	}
 	reg := src.reg
+	if err := refuseConflicted(rf.root, trussInputs(reg)...); err != nil {
+		return fail(err)
+	}
 	pt, err := resolvePoint(*pointFlag, config.point)
 	if err != nil {
 		return fail(err)

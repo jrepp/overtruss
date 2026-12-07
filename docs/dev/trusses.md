@@ -219,6 +219,12 @@ Run both matrices with `just jvm-acceptance`. To replay a single rule, run
 
 The shipped Go registry stores two inventories. Import keys name the importer and dependency. Suppression keys bind a directive and rule to its source site. A source change that removes a counted occurrence passes without a bookkeeping commit. The unused allowance remains visible in the whole-module audit and may be removed in a later cleanup. Until removed, an identical occurrence can consume it again. Removing a row revokes that allowance.
 
+### Refused inputs
+
+`check` and `baseline` (and its `freeze` alias) refuse to run when the registry, any recorded baseline or `truss/architecture.yml` holds a merge-conflict marker (`<<<<<<<`, `|||||||`, `=======` or `>>>>>>>` at the start of a line). The refusal is one line that names the file and line, such as `truss/baselines/go.x.txt:12 holds a merge-conflict marker; resolve the conflict, then run overtruss again`, and the run exits 2 at every point. A truss reads its baseline only at the points that run it, so without this a conflicted baseline passes pre-commit and fails later in CI.
+
+`baseline` also refuses when the tree holds untracked Go files or Go files deleted without staging the deletion. The scan reads tracked and staged files, so recording then writes counts the next commit will not hold. Stage the change with `git add -A` and run it again. `check` still tolerates stray untracked source files, so a local scratch file cannot fail a run that CI would pass.
+
 Run `just allowances BASE_SHA HEAD_SHA` to compare two full local commit IDs. The command reads Git blobs and reports row additions, reductions and changes in enforced policy. Growth or a weakening needs review. Invalid registry or baseline inputs fail the comparison.
 
 Before pushing a committed PR branch, run `just pr-preflight` (or `just pr-preflight BASE_REF`). It compares HEAD to `origin/main` by default, builds the comparator from that trusted base, checks its workflow's declared permissions, then runs the format, vet, build, latest-tag version and `just ci` lanes. Fetch the base first. A dirty tree, invalid comparison, allowance growth or missing workflow permission is reported rather than silently passed. The permission check inspects workflow declarations; the actual Actions token and GitHub API access can only be confirmed by an Actions run.
