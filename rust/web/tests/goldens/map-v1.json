@@ -14,10 +14,10 @@
       "plural": "directories"
     },
     "edge": {
-      "singular": "none (no dependency graph)",
-      "plural": "none (no dependency graph)",
-      "outgoing": "None (no dependency graph)",
-      "incoming": "None (no dependency graph)"
+      "singular": "dependency",
+      "plural": "dependencies",
+      "outgoing": "Depends on",
+      "incoming": "Used by"
     }
   },
   "totals": {

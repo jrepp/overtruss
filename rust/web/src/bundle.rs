@@ -27,10 +27,10 @@ const VOCABULARY: Vocabulary = Vocabulary {
         plural: "directories",
     },
     edge: Edge {
-        singular: "none (no dependency graph)",
-        plural: "none (no dependency graph)",
-        outgoing: "None (no dependency graph)",
-        incoming: "None (no dependency graph)",
+        singular: "dependency",
+        plural: "dependencies",
+        outgoing: "Depends on",
+        incoming: "Used by",
     },
 };
 
