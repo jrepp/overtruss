@@ -1,11 +1,12 @@
 # go.architecture.declared-import-edges: Declared import surface
 # Every import between two packages of the module is listed in a shrink-only allowlist; a new edge is a reviewed diff.
-# Recorded at 7d5e926a55af by `overtruss baseline go.architecture.declared-import-edges`. This list may only shrink.
+# Recorded at 59327f7e081b by `overtruss baseline go.architecture.declared-import-edges`. This list may only shrink.
 # Format: <count> <key> or quoted <count> <Go double-quoted key>
 # Grown at 54c690eee402: shared project threshold settings live in internal/limits (go/scan -> internal/limits: 1, allowed 0; go/typed -> internal/limits: 1, allowed 0; internal/engine -> internal/limits: 1, allowed 0) # pragma: allowlist secret
 # Grown at 03c84c42e1ab: go/arch reads the scan dependency graph to seed and plan architecture targets; jrepp decided (go/arch -> go/scan: 1, allowed 0) # pragma: allowlist secret
 # Grown at 07ad6120b518: cmd/overtruss wires the architecture subcommand against go/arch; jrepp decided (cmd/overtruss -> go/arch: 1, allowed 0) # pragma: allowlist secret
 # Grown at 7d5e926a55af: cmd/versioncheck reads the scan graph and semver validation; jrepp decided (cmd/versioncheck -> go/scan: 1, allowed 0; cmd/versioncheck -> internal/semver: 1, allowed 0) # pragma: allowlist secret
+# Grown at 59327f7e081b: Codex moved the capability report into scripts at maintainer request. It imports truss to reuse the shared catalog parser. (scripts -> truss: 1, allowed 0) # pragma: allowlist secret
 1 cmd/gomove -> go/arch
 1 cmd/gomove -> internal/move
 1 cmd/gomove -> internal/moveanalysis
@@ -24,3 +25,4 @@
 1 go/typed -> internal/limits
 1 internal/engine -> internal/limits
 1 internal/testguard -> internal/testgit
+1 scripts -> truss
