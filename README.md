@@ -19,7 +19,7 @@ Open `.overtruss/map.html` to explore the Truss Map. Use dependency layers to dr
 
 Each run is also kept under `.overtruss/maps/`, named after its commit, so mapping again later draws the previous run on the family radar and lists each truss whose count moved. Add `--compare ../other-repo` to lay another repository's latest run over yours, and `--family architecture` to map one family. Go downloads the tool on the first run. The command leaves your module's dependencies alone. If your project has no OverTruss registry, it uses the built-in catalog of 67 Go rules.
 
-Use Go 1.27.4 or newer. Lint checks also need `golangci-lint` 2.14.0 on your `PATH`. The report identifies checks that need more configuration or evidence. To include test coverage, pass `map --coverage cover.out` with a profile from your module.
+Use Go 1.27.3 or newer. Lint checks also need `golangci-lint` 2.14.0 on your `PATH`. The report identifies checks that need more configuration or evidence. To include test coverage, pass `map --coverage cover.out` with a profile from your module.
 
 ## Install locally
 
@@ -77,4 +77,4 @@ See the [Rust guide](rust/README.md) for the checks, the layer declaration and e
 
 ## Contributing
 
-In an OverTruss checkout, run `just ci` for the full suite or `just regression TRUSS_CODE` to replay one rule's acceptance cases. The CI lanes use Go 1.27.4, golangci-lint 2.14.0, stable Rust with rustfmt and rust-src, and Node 26. [Contributor instructions](AGENTS.md) · [Recording a regression](docs/dev/trusses.md#recording-a-regression) · [Engineering documents](docs-cms/README.md) · [MIT license](LICENSE)
+In an OverTruss checkout, run `just ci` for the full suite or `just regression TRUSS_CODE` to replay one rule's acceptance cases. The CI lanes use Go 1.27.4 (the go.mod toolchain line; the module itself builds on 1.27.3), golangci-lint 2.14.0, stable Rust with rustfmt and rust-src, and Node 26. [Contributor instructions](AGENTS.md) · [Recording a regression](docs/dev/trusses.md#recording-a-regression) · [Engineering documents](docs-cms/README.md) · [MIT license](LICENSE)

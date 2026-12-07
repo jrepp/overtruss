@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -184,4 +185,125 @@ func debtParts(key string) (place, name string) {
 		return place, name
 	}
 	return path.Dir(key), path.Base(key)
+}
+
+// conflictMarker returns the marker a line opens, or "" for any other line.
+// A marker is seven repeated characters followed by a space or the end of
+// the line, the way git writes them.
+func conflictMarker(line string) string {
+	for _, marker := range []string{"<<<<<<<", "|||||||", "=======", ">>>>>>>"} {
+		if rest, ok := strings.CutPrefix(line, marker); ok && (rest == "" || rest[0] == ' ' || rest[0] == '\t') {
+			return marker
+		}
+	}
+	return ""
+}
+
+// conflictLine returns the line of the first merge-conflict marker in a
+// file, or 0 when the file is clean or absent. A rebase or merge
+// that left markers in a baseline or the registry is damage the gate must
+// refuse at every point: a truss reads its own baseline only at the points
+// that run it, so at pre-commit the damage would stay invisible until CI.
+func conflictLine(path string) (int, error) {
+	fh, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = fh.Close() }()
+	sc := bufio.NewScanner(fh)
+	sc.Buffer(nil, 1<<30)
+	for n := 1; sc.Scan(); n++ {
+		if conflictMarker(sc.Text()) != "" {
+			return n, nil
+		}
+	}
+	return 0, sc.Err()
+}
+
+// refuseConflictedFile refuses a file that holds a merge-conflict marker,
+// naming it as shown.
+func refuseConflictedFile(path, shown string) error {
+	line, err := conflictLine(path)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", shown, err)
+	}
+	if line > 0 {
+		return fmt.Errorf("%s:%d holds a merge-conflict marker; resolve the conflict, then run overtruss again", shown, line)
+	}
+	return nil
+}
+
+// refuseConflicted refuses a run when any named repository-relative file
+// holds a merge-conflict marker.
+func refuseConflicted(root string, files ...string) error {
+	for _, rel := range files {
+		if err := refuseConflictedFile(filepath.Join(root, filepath.FromSlash(rel)), rel); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// trussInputs are the files a run reads to decide: the registry, the
+// recorded baselines and the architecture target.
+func trussInputs(reg *engine.Registry) []string {
+	files := make([]string, 0, len(reg.Trusses)+1)
+	for i := range reg.Trusses {
+		if p := &reg.Trusses[i]; p.Baseline != "" {
+			files = append(files, p.Baseline)
+		}
+	}
+	return append(files, architectureTarget)
+}
+
+// unscannableTree explains why recording a baseline over root would record
+// a tree other than the one the next commit holds, or returns "". The scan
+// reads the tracked and staged Go files, so an untracked file is invisible
+// to it, and a file deleted without staging the deletion is still listed
+// while it is gone. Outside a git checkout the scan walks the filesystem,
+// so there is nothing to compare.
+func unscannableTree(git gitFunc) string {
+	out, err := git("status", "--porcelain", "-uall", "-z")
+	if err != nil {
+		return ""
+	}
+	var untracked, deleted int
+	for entry := range strings.SplitSeq(out, "\x00") {
+		if len(entry) < 4 || !strings.HasSuffix(entry, ".go") {
+			continue
+		}
+		switch entry[:2] {
+		case "??":
+			untracked++
+		case " D":
+			deleted++
+		}
+	}
+	switch {
+	case untracked > 0 && deleted > 0:
+		return fmt.Sprintf("%d untracked and %d deleted Go file(s) are not staged", untracked, deleted)
+	case untracked > 0:
+		return fmt.Sprintf("%d untracked Go file(s)", untracked)
+	case deleted > 0:
+		return fmt.Sprintf("%d deleted Go file(s) are not staged", deleted)
+	}
+	return ""
+}
+
+// refuseUnscannableTree refuses to record baselines over a tree the scan
+// cannot read in full, and names the step that finishes the change.
+func refuseUnscannableTree(git gitFunc, command string, codes []engine.Code) error {
+	problem := unscannableTree(git)
+	if problem == "" {
+		return nil
+	}
+	names := make([]string, len(codes))
+	for i, code := range codes {
+		names[i] = string(code)
+	}
+	return fmt.Errorf("%s: %s, and the scan reads the index; run `git add -A` and `overtruss %s %s` again so the baseline records the tree the commit will hold",
+		command, problem, command, strings.Join(names, " "))
 }
