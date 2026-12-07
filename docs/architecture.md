@@ -48,8 +48,79 @@ packages:
 
 The Go types live in `go/arch`. `arch.Parse` reads a target and rejects an
 unexpected schema or a missing module path, and `(*Target).Encode` writes the
-canonical form. Soundness checks such as cycles and layer order are a later
-step.
+canonical form. `overtruss architecture validate` checks soundness: unknown
+packages and layers, declared edges that cross the layer rule, and cycles.
+
+## Layer rule: a line or a matrix
+
+A target states its layer rule in one of two forms. Use one form only; a
+target that sets both fails validation.
+
+`layers` is a straight line, outer to inner. It is the default, and its
+meaning is unchanged: a package may import its own layer or a deeper one.
+
+`may_import` is a matrix. Each key declares a layer, and its list names every
+layer that a package of that layer may import, its own layer included. The
+matrix can say what a line cannot. Two layers can be siblings that neither
+imports. One tooling layer can import every layer while no layer imports it.
+
+```yaml
+schema: overtruss/architecture-target/v2
+module: example.com/service
+may_import:
+  support: [support]
+  contract: [support, contract]
+  client: [support, contract, client]   # client and server are siblings:
+  server: [support, contract, server]   # neither lists the other
+  tooling: [support, contract, client, server, tooling]
+packages:
+  client/sdk: {layer: client}
+  internal/store: {layer: server}
+  internal/testkit: {layer: tooling}
+```
+
+A layer that leaves itself out of its own list forbids imports between its
+own packages. Every layer named in a list must be a key. A package with no
+layer is exempt from the layer rule in both forms.
+
+`may_import` is an optional v2 field. A v2 binary that predates it rejects the
+file as an unknown field, so an older tool fails instead of skipping the rule.
+
+### Checking the code against the layer rule
+
+`overtruss architecture validate` judges the declared `imports`. The
+`go.architecture.layer-edges` truss judges the code. It reports each import
+between two placed packages that the layer rule refuses, whichever form the
+target uses. The key is `FROM -> TO`, the same key as
+`go.architecture.declared-import-edges`. The finding names both layers. Test
+files are left out. The check spans modules nested below the root when their
+import paths lie under the root module, so a matrix can separate a nested
+client module from the server. A run without a target, without a layer rule,
+or with an unsound layer rule reports the truss as not run.
+
+### Owners, interfaces and import bounds
+
+- `go/arch` owns the schema. `Target.MayImport` holds the matrix.
+  `(*Target).LayerOf(dir)` returns a package's layer.
+  `(*Target).LayerAllows(from, to)` applies whichever form is declared.
+  `(*Target).LayerProblems()` lists the soundness faults that would make the
+  rule meaningless: both forms set, an undeclared layer on a package, or an
+  undeclared layer in a list. `Validate` includes those faults.
+- `go/scan` owns the measurement. It defines the consumer interface
+  `scan.LayerPolicy` (`LayerOf`, `LayerAllows`) and
+  `(*Tree).LayerEdges(policy, include)`, so it never imports `go/arch`.
+  `CountWithLimits` and `FindingsWithLimits` reject `layer-edges` because the
+  check needs a policy that they do not take.
+- `cmd/overtruss` binds the two. It reads `truss/architecture.yml` and checks
+  `LayerProblems`. Then it passes the target as the policy to every
+  scan-check caller through one dispatch function.
+- No import edge is added. `go/arch` imports `go/scan`, and `go/scan` imports
+  only `internal/limits`, as before.
+
+The target is Go-specific because its packages are module directories. Cargo
+workspaces declare their own ordered layers in the manifest, and the Rust
+`rust.architecture.layered-imports` check keeps the line form there. A matrix
+for Cargo is not designed yet.
 
 ## Reviewing OverTruss's own boundaries
 

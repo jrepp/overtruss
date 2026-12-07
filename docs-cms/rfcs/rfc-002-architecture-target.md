@@ -42,7 +42,24 @@ edges:
   - { from: cmd/overtruss, to: internal/engine }
 ```
 
-`layers` is ordered from outer to inner. Every package names its layer and an optional owner. `edges` is the target dependency surface: every `from` to `to` edge the module should have. Anything else in the current graph is a candidate for removal.
+`layers` is ordered from outer to inner. Every package names its layer and an optional owner.
+
+### Layer matrix
+
+A line cannot express two sibling layers. For example, a client and a server must not import each other, and a tooling layer may import both. A v2 target can therefore replace `layers` with a `may_import` matrix:
+
+```yaml
+may_import:
+  support: [support]
+  contract: [support, contract]
+  client: [support, contract, client]
+  server: [support, contract, server]
+  tooling: [support, contract, client, server, tooling]
+```
+
+Each key declares a layer, and its list is every layer it may import, its own included. A target sets `layers` or `may_import`, never both. The line stays the default and keeps its meaning. A package without a layer is exempt in both forms. The field is optional. A v2 reader that predates it rejects the file, so an older tool fails instead of skipping the rule.
+
+`go/arch` owns the field. `(*Target).LayerOf`, `LayerAllows` and `LayerProblems` apply either form. `go/scan` measures through its own `LayerPolicy` interface, so the import bounds do not change. The `go.architecture.layer-edges` truss holds the code to the rule. It reports each import between placed packages that the rule refuses, keyed `FROM -> TO`. It spans nested modules under the root module path and excludes tests. It reports not-run when the target has no layer rule or the rule is unsound. The full contract is in [docs/architecture.md](../../docs/architecture.md#layer-rule-a-line-or-a-matrix). `edges` is the target dependency surface: every `from` to `to` edge the module should have. Anything else in the current graph is a candidate for removal.
 
 ## Commands
 
@@ -90,9 +107,10 @@ The move tool is a downstream consumer of the plan artifact, not part of the CLI
 | FR-3 sound target | `validate` exits non-zero with named violations | Covered | Commands | Fixture tests |
 | FR-4 derived plan | `plan` emits ordered, risk-labeled moves | Covered | Plan schema | Fixture test |
 | FR-5 automated moves | A move tool consumes the plan and is idempotent | Covered | Move tool contract | Move-tool test |
-| FR-6 clean findings | `check` converges toward the target | Deferred | Commands | Follow-on slice |
+| FR-6 clean findings | `check` converges toward the target | Covered | Commands | `declared-import-edges` reads the target's edges |
+| FR-7 layer matrix | A target can declare sibling layers and an everything-importing layer, and `check` reports code that crosses them | Covered | Layer matrix | `go.architecture.layer-edges` acceptance case and `go/arch` unit tests |
 
-FR-6 is deferred to a follow-on change so the artifacts and plan land first.
+FR-6 landed after the artifacts and plan: `check` holds `go.architecture.declared-import-edges` to the target's declared edges when a target exists.
 
 ## Data Model Changes
 
