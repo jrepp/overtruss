@@ -124,9 +124,20 @@ import-tools: jvm-tools
 capabilities *args:
     go run scripts/capabilities.go "$@"
 
+# Checkout-only acceptance authoring, coverage audit, replay and guidance.
+[positional-arguments]
+maintainer *args:
+    go run scripts/maintainer.go scripts/maintainer_acceptance.go "$@"
+
+[positional-arguments]
+maintainer-test:
+    go test scripts/maintainer.go scripts/maintainer_acceptance.go scripts/maintainer_test.go
+
 [positional-arguments]
 shared-conformance *policies: build jvm-tools
     go test scripts/capabilities.go scripts/capabilities_test.go
+    just maintainer-test
+    just maintainer audit --json > /dev/null
     python3 -B scripts/shared_defaults.py
     python3 -B test-support/shared_policies.py "$@"
 

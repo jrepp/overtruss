@@ -39,6 +39,100 @@ The base control, `concurrency.owned-tasks`, states that once in `usage`.
 Its Go binding describes bare goroutines and its Rust binding describes
 discarded task handles. Each engine keeps its own fixtures and enforcement.
 
+#### Maintainer commands
+
+Run `just maintainer` for checkout-only tools written in Go. Run
+`just maintainer docs` to read this guide in the terminal. These commands use
+the shared YAML catalog as their database of control IDs and native bindings.
+
+| Task | Command |
+| --- | --- |
+| Audit bindings and acceptance links | `just maintainer audit` |
+| Export links, fixture paths and broken evidence | `just maintainer audit --json` |
+| Focus the audit on one language | `just maintainer audit --language rust` |
+| Start a Rust acceptance pair for a missing control | `just maintainer init-test --language rust --kind program determinism.injected-clock` |
+| Replay a shared control in every bound language | `just maintainer test concurrency.owned-tasks` |
+| Replay that control in Rust only | `just maintainer test --language rust concurrency.owned-tasks` |
+| Replay every registered shared binding | `just maintainer test` |
+| Verify the maintainer tooling | `just maintainer-test` |
+
+Put options before the policy ID. The audit labels each language/control pair
+as `linked`, `missing`, `n/a` or `broken`. A linked entry has exactly one native
+acceptance case and existing positive and negative inputs, or a supported
+fixture generator. This is a structural audit: use `test` to establish whether
+the checker passes its evidence. Missing bindings are expected development
+work; broken links make the audit fail. The JSON includes the native code,
+acceptance index and fixture paths so maintainers can follow the evidence.
+
+The test command resolves codes from the bindings rather than assuming every
+language uses the shared ID as its native name. It runs each selected native
+acceptance pair and its named regressions through `just regression`, continues
+after a failure, and fails if any replay fails. Selecting no bindings is an
+error. Run `just capabilities --missing` alongside it to see unimplemented
+controls; replaying implemented controls does not close those gaps.
+
+#### Building acceptance evidence
+
+Start from a shared control's `usage`, portable `config`, and existing native
+examples. Describe the native scope: what code is measured, what one finding
+counts, and which cases are excluded. Choose the acceptance kind that runs the
+production worker, then initialize a pair with `just maintainer init-test`.
+Use `--code` when the native name differs from `LANGUAGE.POLICY`.
+
+| Language | Acceptance index | Fixture root | Kinds |
+| --- | --- | --- | --- |
+| Go | [go/acceptance.yml](../../go/acceptance.yml) | `go/testdata/acceptance/CODE/` | `lint`, `scan`, `typed`, `coverage`, `review` |
+| Rust | [rust/acceptance.yml](../../rust/acceptance.yml) | `rust/tests/fixtures/CODE/` | `manifest`, `program` |
+| Java | [java/acceptance.yml](../../java/acceptance.yml) | `java/tests/fixtures/CODE/` | `syntax`, `typed` |
+| Kotlin | [kotlin/acceptance.yml](../../kotlin/acceptance.yml) | `kotlin/tests/fixtures/CODE/` | `syntax`, `typed` |
+
+JavaScript and TypeScript have import integration tests but no native
+acceptance-index runner yet. Add that adapter before scaffolding their shared
+acceptance evidence. The initializer reports unsupported languages explicitly.
+
+The initializer creates starter inputs and `acceptance.draft.yml` under the
+native fixture root. The draft records `shared_policy`, `language`, the proposed
+binding and the native acceptance case. It refuses existing fixture paths,
+existing bindings, reused native codes and controls outside the language's scope.
+It leaves the acceptance index and shared catalog unchanged while the pair is
+unfinished. Both starter inputs need editing; an empty diagnostics file is not
+an expected failing result.
+
+1. Write the smallest violation and its closest clean counterpart. Assert the
+   exact negative measurement and zero positive findings. Rust and JVM cases
+   record exact negative CLI lines in `bad/findings.txt`. Go uses the worker's
+   acceptance assertions; review and coverage checks need verdicts and profiles
+   rather than source directories.
+2. Cover the native scope and exclusions. For portable thresholds, test exactly
+   at and one unit above the default and an override, plus invalid settings.
+   Pair a false-positive regression with a nearby real violation. Keep named
+   counterexamples under `regressions/NAME/` as described below.
+3. Implement and register the native checker, then copy the draft's `case` into
+   the language's acceptance index. Run `just regression CODE` and verify both
+   inputs through the production worker. For Go, also run `just truss-manual`
+   and `just truss-acceptance`; for Rust, run `just rust-test`; for Java or
+   Kotlin, run `just jvm-acceptance`.
+4. Replace the draft scope with the actual measurement contract. Copy its
+   `binding` to `rules.SHARED_ID.implementations.LANGUAGE` in
+   [the shared catalog](../../truss/shared-policies.yml). The binding's `code`
+   must equal the acceptance case's `truss`. For example,
+   `concurrency.owned-tasks` joins to `go.concurrency.owned-goroutines` in
+   `go/acceptance.yml` and `rust.concurrency.owned-tasks` in
+   `rust/acceptance.yml`. Keep purpose and portable defaults on the shared
+   control; keep native details in its scope, checker and fixtures.
+5. Remove `acceptance.draft.yml` after registration. Run `just format-catalog`,
+   `just maintainer audit`, and `just maintainer test SHARED_ID`. Add or extend
+   the shared workload when the claim has portable settings or boundary
+   behavior, then run `just shared-conformance` and `just ci`.
+
+The link is the native truss code, as specified by
+[ADR-001](../../docs-cms/adr/adr-001-truss-identity.md). The shared catalog
+references the acceptance index instead of duplicating fixture paths. CI runs
+the structural audit and verifies catalog bindings against native indexes;
+native acceptance lanes execute the evidence. Shared conformance workloads
+exercise the portable contract across languages and complement those native
+cases. A catalog entry alone does not prove behavior.
+
 To add another implementation, add its acceptance case and one
 `implementations.<language>` entry with the native `code` and a `scope`
 describing what the engine measures. CI verifies that the code exists in
