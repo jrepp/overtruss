@@ -192,7 +192,7 @@ impl Gathered {
 /// baseline; an unreadable or malformed one, or a file for a truss that does
 /// not count by key, is an error.
 fn read_baseline(root: &Path, truss: Truss) -> Result<Option<Baseline>, String> {
-    let relative = baseline::path(truss);
+    let relative = baseline::path(truss.code());
     let text = match std::fs::read_to_string(root.join(&relative)) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -211,7 +211,7 @@ fn read_baseline(root: &Path, truss: Truss) -> Result<Option<Baseline>, String> 
 
 /// The baseline an audit reports beside a truss, when its file exists.
 fn allowance(root: &Path, truss: Truss) -> Option<Allowance> {
-    let path = baseline::path(truss);
+    let path = baseline::path(truss.code());
     let baseline = match read_baseline(root, truss) {
         Ok(None) => return None,
         Ok(Some(baseline)) => Ok(baseline),
@@ -252,8 +252,16 @@ fn record_baseline(
     let root = &gathered.metadata.workspace_root;
     let previous = read_baseline(root, truss)?;
     let counts = baseline::counts(&findings);
-    let text = baseline::record(truss, &counts, previous.as_ref(), grow_reason, &now())?;
-    let relative = baseline::path(truss);
+    let text = baseline::record(
+        truss.code(),
+        truss.title(),
+        truss.rule(),
+        &counts,
+        previous.as_ref(),
+        grow_reason,
+        &now(),
+    )?;
+    let relative = baseline::path(truss.code());
     let file = root.join(&relative);
     if let Some(directory) = file.parent() {
         std::fs::create_dir_all(directory)
@@ -386,7 +394,7 @@ fn check(codes: &[OsString], all: bool, manifest: &Path, jobs: usize) -> Result<
                 .map(|finding| finding.text.clone())
                 .collect(),
             Some(recorded) => {
-                let verdict = recorded.judge(&findings, &baseline::path(truss));
+                let verdict = recorded.judge(&findings, &baseline::path(truss.code()));
                 notes.extend(verdict.stale.into_iter().map(|stale| {
                     format!(
                         "overtruss-rust: {} baseline is stale at {stale}; run `overtruss-rust baseline {}` to lower it",

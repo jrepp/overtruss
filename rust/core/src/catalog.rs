@@ -4,7 +4,7 @@ use std::ffi::OsStr;
 use std::fmt;
 
 /// One reported occurrence of a truss.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Finding {
     /// The workspace-relative file it was found in, when it has one.
     pub file: Option<String>,

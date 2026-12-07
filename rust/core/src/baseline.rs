@@ -7,7 +7,7 @@
 //! with JSON escapes, which Go's string unquoting also reads. Reading and
 //! writing the file is the caller's; everything here is pure.
 
-use crate::catalog::{Finding, Truss};
+use crate::catalog::Finding;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
@@ -25,9 +25,11 @@ const ALLOWLIST_PRAGMA: &str = " # pragma: allowlist secret";
 /// How many grown keys a note or refusal names before counting the rest.
 const SHOWN: usize = 5;
 
-/// The baseline's path relative to the workspace root.
-pub fn path(truss: Truss) -> String {
-    format!("truss/baselines/{}.txt", truss.code())
+/// A baseline's path relative to the workspace root. Every producer stores
+/// its baselines at the same relative path, so the repository's allowance
+/// tooling reads them all.
+pub fn path(code: &str) -> String {
+    format!("truss/baselines/{code}.txt")
 }
 
 /// Counts the findings that carry a key.
@@ -175,18 +177,20 @@ pub struct Verdict {
     pub stale: Vec<String>,
 }
 
-/// Renders the baseline that records `counts`. Against a previous baseline a
-/// key may only shrink: a rise is refused unless `grow_reason` explains it,
-/// and the explanation is kept in the header with the time `at`. A first
-/// baseline grows nothing. Keys measured at zero are left out.
+/// Renders the baseline that records `counts` for the truss named by `code`,
+/// `title` and `rule`. Against a previous baseline a key may only shrink: a
+/// rise is refused unless `grow_reason` explains it, and the explanation is
+/// kept in the header with the time `at`. A first baseline grows nothing.
+/// Keys measured at zero are left out.
 pub fn record(
-    truss: Truss,
+    code: &str,
+    title: &str,
+    rule: &str,
     counts: &Counts,
     previous: Option<&Baseline>,
     grow_reason: Option<&str>,
     at: &str,
 ) -> Result<String, String> {
-    let code = truss.code();
     let mut notes = previous
         .map(|baseline| baseline.notes.clone())
         .unwrap_or_default();
@@ -211,8 +215,8 @@ pub fn record(
     }
     let mut text = String::new();
     let mut header = vec![
-        format!("{code}: {}", truss.title()),
-        truss.rule().to_owned(),
+        format!("{code}: {title}"),
+        rule.to_owned(),
         format!("Recorded by `overtruss-rust baseline {code}`. This list may only shrink."),
         "Format: <count> <key> or quoted <count> <JSON double-quoted key>".to_owned(),
     ];
@@ -262,6 +266,9 @@ mod tests {
     }
 
     const PATH: &str = "truss/baselines/rust.security.unsafe-budget.txt";
+    const CODE: &str = "rust.security.unsafe-budget";
+    const TITLE: &str = "Unsafe code stays within each crate's recorded budget";
+    const RULE: &str = "Production code writes no unsafe beyond the budget.";
 
     #[test]
     fn a_count_at_its_allowance_passes() {
@@ -324,7 +331,7 @@ mod tests {
             ("empty".to_owned(), 0),
             (" padded".to_owned(), 1),
         ]);
-        let text = record(Truss::UnsafeBudget, &counts, None, None, "now").unwrap();
+        let text = record(CODE, TITLE, RULE, &counts, None, None, "now").unwrap();
         let rows: Vec<_> = text.lines().filter(|line| !line.starts_with('#')).collect();
         assert_eq!(rows, ["quoted 1 \" padded\"", "1 cart", "2 shop"]);
         assert!(text.starts_with("# rust.security.unsafe-budget: "));
@@ -337,13 +344,15 @@ mod tests {
     fn recording_refuses_growth_without_a_reason() {
         let previous = baseline("1 shop\n");
         let counts = Counts::from([("shop".to_owned(), 2)]);
-        let refused = record(Truss::UnsafeBudget, &counts, Some(&previous), None, "now");
+        let refused = record(CODE, TITLE, RULE, &counts, Some(&previous), None, "now");
         let error = refused.unwrap_err();
         assert!(error.contains("nothing was written"), "{error}");
         assert!(error.contains("shop: 2, allowed 1"), "{error}");
         assert!(
             record(
-                Truss::UnsafeBudget,
+                CODE,
+                TITLE,
+                RULE,
                 &counts,
                 Some(&previous),
                 Some("  "),
@@ -358,7 +367,9 @@ mod tests {
         let previous = baseline("1 shop\n");
         let counts = Counts::from([("shop".to_owned(), 2), ("cart".to_owned(), 1)]);
         let text = record(
-            Truss::UnsafeBudget,
+            CODE,
+            TITLE,
+            RULE,
             &counts,
             Some(&previous),
             Some("FFI to the\n allocator; owner decided"),
@@ -369,7 +380,7 @@ mod tests {
         assert!(text.lines().any(|line| line == note), "{text}");
         let shrunk = Counts::from([("shop".to_owned(), 1)]);
         let again = Baseline::parse(&text).unwrap();
-        let text = record(Truss::UnsafeBudget, &shrunk, Some(&again), None, "later").unwrap();
+        let text = record(CODE, TITLE, RULE, &shrunk, Some(&again), None, "later").unwrap();
         assert!(text.lines().any(|line| line == note), "{text}");
         assert!(text.ends_with("\n1 shop\n"), "{text}");
     }
@@ -377,6 +388,6 @@ mod tests {
     #[test]
     fn a_first_baseline_records_any_count() {
         let counts = Counts::from([("shop".to_owned(), 9)]);
-        assert!(record(Truss::UnsafeBudget, &counts, None, None, "now").is_ok());
+        assert!(record(CODE, TITLE, RULE, &counts, None, None, "now").is_ok());
     }
 }

@@ -9,7 +9,12 @@ repository = "https://github.com/jrepp/overtruss"
 
 [dependencies]
 overtruss-core = { path = "../core" }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The CSS parse path only: no bundler, no Node, no source maps. The exact
+# versions the engine probe resolved, pinned so the token shapes stay stable.
+lightningcss = { version = "=1.0.0-alpha.72", default-features = false }
+cssparser = "=0.37.0"
 
 [lints]
 rust.unsafe_code = "forbid"

@@ -1,20 +1,25 @@
-//! The web checker CLI. The checks for CSS, TypeScript and JavaScript are
-//! not implemented yet; until one lands, `list` prints nothing and `check`
-//! and `audit` refuse rather than report an empty catalog as clean.
+//! The web checker CLI. The checks share the domain model with the other
+//! producers through the core crate: their findings are core findings, their
+//! baselines are core ratchets, and their audits assemble the same
+//! `truss-result/v1` artifact.
 
-use overtruss_core::result::{Kind, Metrics, Point, Producer, Scope, TrussResult, timestamp};
+mod audit;
+mod catalog;
+mod config;
+mod css;
+
+use catalog::Truss;
+use config::{CONFIG_NAME, Config};
+use overtruss_core::baseline::{self, Allowance, Baseline};
+use overtruss_core::result::Metrics;
 use std::env;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "overtruss-web version | list
-overtruss-web check CODE [CODE...] | audit [--json]";
-
-/// Why `check` and `audit` cannot run: the catalog lists implemented checks
-/// only, and none are implemented for the web languages yet.
-const NO_CHECKS: &str =
-    "no implemented checks; `list` shows the implemented ones and the web catalog is empty";
+overtruss-web check CODE ROOT | audit [--json] ROOT";
 
 fn main() -> ExitCode {
     match run(&env::args_os().skip(1).collect::<Vec<_>>()) {
@@ -32,47 +37,235 @@ fn run(args: &[OsString]) -> Result<ExitCode, String> {
     match words.as_slice() {
         [Some("version" | "--version")] => println!("overtruss-web {version}"),
         [Some("--help" | "-h")] => println!("{USAGE}"),
-        // The contract is that `list` shows the implemented checks; none are.
-        [Some("list")] => {}
-        [Some("check"), ..] => return Err(NO_CHECKS.into()),
-        [Some("audit"), ..] => {
-            let result = empty_result(version)?;
-            if args.iter().any(|arg| arg == "--json") {
-                println!("{}", encode(&result)?);
+        [Some("list")] => {
+            for truss in Truss::ALL {
+                println!("{}  {}", truss.code(), truss.title());
             }
-            return Err(NO_CHECKS.into());
+        }
+        [Some("check"), Some(_), Some(_)] => {
+            return check(&args[1], Path::new(&args[2]));
+        }
+        [Some("check"), ..] => return Err(USAGE.into()),
+        [Some("audit"), ..] => {
+            let mut json = false;
+            let mut root = None;
+            for arg in args.iter().skip(1) {
+                if arg == "--json" {
+                    json = true;
+                } else if root.is_none() && arg.to_str().is_some_and(|word| !word.starts_with('-'))
+                {
+                    root = Some(PathBuf::from(arg));
+                } else {
+                    return Err(USAGE.into());
+                }
+            }
+            let root = root.ok_or(USAGE)?;
+            return audit(&root, json, version);
         }
         _ => return Err(USAGE.into()),
     }
     Ok(ExitCode::SUCCESS)
 }
 
-/// The `truss-result/v1` an audit of the empty web catalog produces. It is
-/// valid artifact input for the gate and the report, and carries no outcome.
-fn empty_result(version: &str) -> Result<TrussResult, String> {
-    let seconds = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
-    Ok(TrussResult {
-        schema: TrussResult::SCHEMA.to_owned(),
-        point: Point::Nightly,
-        kind: Kind::Audit,
-        scope: Scope { whole: true },
-        producer: Producer {
-            tool: "overtruss-web".to_owned(),
-            version: version.to_owned(),
-        },
-        outcomes: Vec::new(),
-        excluded: Vec::new(),
-        metrics: Metrics {
-            started_at: timestamp(seconds),
-            total_ms: 0,
-            workers: Vec::new(),
-        },
+/// Runs one truss over the audit root and holds it to its baseline when the
+/// root records one. Exit 0 is clean, 1 is findings, 2 is an input or
+/// config error: a sheet that does not parse, or a malformed baseline.
+fn check(code: &OsString, root: &Path) -> Result<ExitCode, String> {
+    let truss =
+        Truss::parse(code).ok_or_else(|| format!("unknown truss: {}", code.to_string_lossy()))?;
+    let config = read_config(root)?;
+    let sheets = sheets(root)?;
+    let findings = scan(&sheets, &config)?;
+    let findings: Vec<_> = findings
+        .into_iter()
+        .filter(|slot| slot.truss == truss)
+        .map(|slot| slot.finding)
+        .collect();
+    let mut notes = Vec::new();
+    let rows = match read_baseline(root, truss.code())? {
+        None => findings.iter().map(|f| f.text.clone()).collect(),
+        Some(recorded) => {
+            let verdict = recorded.judge(&findings, &baseline::path(truss.code()));
+            notes.extend(verdict.stale.into_iter().map(|stale| {
+                format!(
+                    "overtruss-web: {} baseline is stale at {stale}; record the lower count to raise it",
+                    truss.code()
+                )
+            }));
+            verdict.rows
+        }
+    };
+    for note in notes {
+        eprintln!("{note}");
+    }
+    for row in &rows {
+        println!("{} {row}", truss.code());
+    }
+    Ok(if rows.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
     })
 }
 
-fn encode(value: &TrussResult) -> Result<String, String> {
+/// A whole-root audit: every implemented check over one collection of
+/// stylesheets. Debt is the expected content of an inventory, so the audit
+/// exits 1 only when a check could not run.
+fn audit(root: &Path, json: bool, version: &str) -> Result<ExitCode, String> {
+    let started = Instant::now();
+    let since_epoch = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    // A config the audit cannot read is a check that cannot run: each
+    // outcome is `not run` with the reason, and the audit exits 1.
+    let loaded = read_config(root);
+    let config_error = loaded.as_ref().err().cloned();
+    let config = loaded.unwrap_or_default();
+    let sheets = if config_error.is_some() {
+        Ok(Vec::new())
+    } else {
+        sheets(root)
+    };
+    let mut runs = Vec::new();
+    for truss in Truss::ALL {
+        let outcome = match (&config_error, &sheets) {
+            (Some(reason), _) => Err(reason.clone()),
+            (None, Ok(sheets)) => {
+                let findings = scan(sheets, &config)?;
+                let owned: Vec<_> = findings
+                    .into_iter()
+                    .filter(|slot| slot.truss == truss)
+                    .map(|slot| slot.finding)
+                    .collect();
+                Ok(owned)
+            }
+            (None, Err(reason)) => Err(reason.clone()),
+        };
+        runs.push(audit::Run {
+            truss,
+            outcome,
+            allowance: allowance(root, truss.code()),
+        });
+    }
+    let metrics = Metrics {
+        started_at: overtruss_core::result::timestamp(since_epoch.as_secs()),
+        total_ms: started.elapsed().as_millis() as u64,
+        workers: vec![overtruss_core::result::Worker {
+            kind: "css".to_owned(),
+            ms: started.elapsed().as_millis() as u64,
+            trusses: Truss::ALL.len(),
+        }],
+    };
+    if json {
+        println!("{}", encode(&audit::result(&runs, version, &metrics))?);
+    } else {
+        print!("{}", audit::inventory(&root.to_string_lossy(), &runs));
+    }
+    let could_run = runs.iter().all(|run| run.outcome.is_ok());
+    Ok(if could_run {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    })
+}
+
+/// Scans every sheet once, against the config.
+fn scan(sheets: &[(String, String)], config: &Config) -> Result<Vec<css::SlotFinding>, String> {
+    let mut findings = Vec::new();
+    for (file, source) in sheets {
+        findings.extend(css::scan(source, file, config)?);
+    }
+    Ok(findings)
+}
+
+/// Reads the declared design values from the config file at the audit root.
+/// Without it there is nothing to hold the styles to, so it is required.
+fn read_config(root: &Path) -> Result<Config, String> {
+    let file = root.join(CONFIG_NAME);
+    let text = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(format!(
+                "{CONFIG_NAME} not found at {}; the checks read the declared type scale and weight set from it",
+                file.display()
+            ));
+        }
+        Err(error) => return Err(format!("reading {}: {error}", file.display())),
+    };
+    Config::parse(&text)
+}
+
+/// Reads a truss's baseline under the audit root. An absent file is no
+/// baseline; an unreadable or malformed one is an error.
+fn read_baseline(root: &Path, code: &str) -> Result<Option<Baseline>, String> {
+    let relative = baseline::path(code);
+    let text = match std::fs::read_to_string(root.join(&relative)) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("baseline {relative}: {error}")),
+    };
+    let keyed = Truss::parse(OsStr::new(code)).is_some_and(|truss| truss.keyed());
+    if !keyed {
+        return Err(format!(
+            "baseline {relative}: {code} does not count findings by key, so it takes no baseline"
+        ));
+    }
+    Baseline::parse(&text)
+        .map(Some)
+        .map_err(|error| format!("baseline {relative}: {error}"))
+}
+
+/// The baseline an audit reports beside a truss, when its file exists.
+fn allowance(root: &Path, code: &str) -> Option<Allowance> {
+    let path = baseline::path(code);
+    let baseline = match read_baseline(root, code) {
+        Ok(None) => return None,
+        Ok(Some(baseline)) => Ok(baseline),
+        Err(error) => Err(error),
+    };
+    Some(Allowance { path, baseline })
+}
+
+/// Every stylesheet under the audit root, as its root-relative,
+/// forward-slash path and its text, in path order. Hidden directories and
+/// `node_modules` are not project sources and are skipped.
+fn sheets(root: &Path) -> Result<Vec<(String, String)>, String> {
+    let mut out = Vec::new();
+    collect(root, root, &mut out)?;
+    out.sort();
+    Ok(out)
+}
+
+fn collect(base: &Path, dir: &Path, out: &mut Vec<(String, String)>) -> Result<(), String> {
+    let entries =
+        std::fs::read_dir(dir).map_err(|error| format!("reading {}: {error}", dir.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|error| format!("reading {}: {error}", dir.display()))?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let path = entry.path();
+        if path.is_dir() {
+            if name.starts_with('.') || name == "node_modules" {
+                continue;
+            }
+            collect(base, &path, out)?;
+        } else if path.extension().is_some_and(|ext| ext == "css") {
+            let relative = path
+                .strip_prefix(base)
+                .map_err(|error| format!("reading {}: {error}", path.display()))?;
+            let relative = relative
+                .components()
+                .map(|component| component.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
+            let source = std::fs::read_to_string(&path)
+                .map_err(|error| format!("reading {}: {error}", path.display()))?;
+            out.push((relative, source));
+        }
+    }
+    Ok(())
+}
+
+fn encode(value: &impl serde::Serialize) -> Result<String, String> {
     serde_json::to_string_pretty(value).map_err(|error| format!("encoding JSON: {error}"))
 }
