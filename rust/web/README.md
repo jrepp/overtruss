@@ -1,10 +1,12 @@
 # Native web checker
 
 `overtruss-web` is the native checker for web frontends: CSS, TypeScript and
-JavaScript. It shares the domain model with `overtruss-rust` through
-`overtruss-core`, so its findings flow through the same pipeline as every
-other producer's: the `truss-result/v1` artifact, the ratchet baselines and
-the `overtruss/map/v1` bundle, with no adapter code.
+JavaScript, in standalone files and in the `<style>` and `<script>` blocks
+embedded in `.astro` components and `.html` documents. It shares the domain
+model with `overtruss-rust` through `overtruss-core`, so its findings flow
+through the same pipeline as every other producer's: the `truss-result/v1`
+artifact, the ratchet baselines and the `overtruss/map/v1` bundle, with no
+adapter code.
 
 ## Commands
 
@@ -91,6 +93,33 @@ judged as `16px`; a `calc()` over a variable is judged as written.
 Custom property definitions (`--x: 21px`) are not font values and are not
 read.
 
+## Embedded blocks
+
+A real site tree keeps its styles inside its components, so the walk also
+reads `.astro` components and `.html` documents: every `<style>` block in
+one is parsed as that host file's stylesheet, and every executable
+`<script>` block is parsed as that host file's script. Extraction is a
+small balanced scan — tags match case-insensitively, an open tag may carry
+any attributes, and the first closing tag of a block closes it, the way
+such documents are authored. The scan reads no markup grammar: HTML
+comments are document content, so a block inside one is extracted exactly
+as if it were not commented, and markup a script quotes in its strings is
+not this scan's problem — the script ends at its own first closing tag.
+
+A `<script>` block is parsed when its `type` names executable script —
+absent, `module` or `text/javascript` — and it is written in the file: a
+`src` attribute names a file outside this tree, and every other `type`,
+such as `application/json`, is a data block the scanners do not read.
+A `<script lang="ts">` or an Astro component script with no attributes is
+read as TSX, the form plain scripts, TypeScript component scripts and JSX
+scripts all parse as.
+
+A finding or a parse error of a block names the host file, and its line is
+the line in the host file: a block's text is padded above with newlines so
+every line the scanners read is already the host file's absolute line.
+The keys stay line-free, so moving a rule between a component and its
+stylesheet never moves a key; only the displayed line does.
+
 ## What the token check reads
 
 Stylesheets contribute both sides: every `--name:` declaration defines its
@@ -98,13 +127,15 @@ name, and every `var(--name)` in a declaration value — longhand,
 shorthand, custom-property value, nested in a function or a fallback — is
 a reference at its rule's line.
 
-Scripts (`.ts`, `.tsx`, `.js`, `.jsx`) are parsed with oxc (compile-time
-only; the binary needs no Node, no npm install). Every string the AST
-holds is read literally, wherever it sits: a quoted object key in an
-inline style object, a `style.setProperty` argument, a JSX attribute
-value, or any other string. A string that is exactly a `--name` defines
-the token; a string containing `var(--name)` is a reference at its line.
-Aliases are never resolved — the literal counts wherever it is written.
+Scripts (`.ts`, `.tsx`, `.js`, `.jsx`, and the executable `<script>` blocks
+of `.astro` components and `.html` documents) are parsed with oxc
+(compile-time only; the binary needs no Node, no npm install). Every
+string the AST holds is read literally, wherever it sits: a quoted object
+key in an inline style object, a `style.setProperty` argument, a JSX
+attribute value, or any other string. A string that is exactly a `--name`
+defines the token; a string containing `var(--name)` is a reference at
+its line. Aliases are never resolved — the literal counts wherever it is
+written.
 
 A template literal without expressions (`\`--space-4\``) names its token
 like any string. A template built from parts (`\`--space-${n}\``) is
@@ -137,6 +168,10 @@ a reference in a stylesheet carries its rule's line.
 
 The font checks read stylesheets only, and a stylesheet that does not
 parse is invalid input: `check` exits 2 and the audit reports the reason.
+A `<style>` or `<script>` block left open at the end of its file is the
+same invalid input: the block's content up to the end of the file is still
+parsed, but the run names the host file and exits 2, because the block's
+real end — and with it the rest of the document — is unknown.
 The token check reads the scripts too, and one file failing there cannot
 silently shrink the answer — its definitions might have resolved another
 file's reference. So a file that fails to parse makes the token outcome
@@ -172,11 +207,15 @@ records the css worker's time under `metrics` — the same shape the gate,
 
 ## Scope
 
-`check` and `audit` read every `.css`, `.ts`, `.tsx`, `.js` and `.jsx` file
-under the audit root, in path order. Directories whose names start with `.`
-and `node_modules` are skipped; they are not project sources. Module
-specifiers and imports are not resolved — names are read as written — and
-minified scripts are read like any other parse.
+`check` and `audit` read every `.css`, `.ts`, `.tsx`, `.js` and `.jsx`
+file under the audit root, plus every `.astro` component and `.html`
+document, whose `<style>` and `<script>` blocks are read as the host
+file's stylesheet and scripts, in path order. Directories whose names
+start with `.` and `node_modules` are skipped; they are not project
+sources. Astro frontmatter — the `---` fenced block above a component's
+markup — is not a `<script>` block and is not read. Module specifiers and
+imports are not resolved — names are read as written — and minified
+scripts are read like any other parse.
 
 ## Distribution
 
