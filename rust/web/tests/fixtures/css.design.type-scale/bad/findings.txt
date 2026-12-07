@@ -1,0 +1,3 @@
+css.design.type-scale font-size 19px is not in the declared type scale
+css.design.type-scale font-size 21px is not in the declared type scale
+css.design.type-scale font-size 1.2em is not in the declared type scale

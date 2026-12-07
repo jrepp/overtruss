@@ -1,0 +1,4 @@
+.title{font-weight:600}
+.hero{font:bold 16px/1.5 system-ui}
+.body{font-weight:var(--weight,400)}
+:root{--weight:700}

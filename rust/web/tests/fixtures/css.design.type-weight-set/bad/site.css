@@ -1,0 +1,23 @@
+.title {
+  font-weight: 550;
+}
+
+.hero {
+  font: italic 900 14px/1.4 system-ui;
+}
+
+.muted {
+  font-weight: var(--weight, 650);
+}
+
+.caption {
+  font-weight: bolder;
+}
+
+.body {
+  font-weight: 600;
+}
+
+.small {
+  font: 300 var(--caption-size, 0.875rem)/1.3 system-ui;
+}
