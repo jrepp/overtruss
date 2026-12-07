@@ -258,3 +258,52 @@ func trussInputs(reg *engine.Registry) []string {
 	}
 	return append(files, architectureTarget)
 }
+
+// unscannableTree explains why recording a baseline over root would record
+// a tree other than the one the next commit holds, or returns "". The scan
+// reads the tracked and staged Go files, so an untracked file is invisible
+// to it, and a file deleted without staging the deletion is still listed
+// while it is gone. Outside a git checkout the scan walks the filesystem,
+// so there is nothing to compare.
+func unscannableTree(git gitFunc) string {
+	out, err := git("status", "--porcelain", "-uall", "-z")
+	if err != nil {
+		return ""
+	}
+	var untracked, deleted int
+	for entry := range strings.SplitSeq(out, "\x00") {
+		if len(entry) < 4 || !strings.HasSuffix(entry, ".go") {
+			continue
+		}
+		switch entry[:2] {
+		case "??":
+			untracked++
+		case " D":
+			deleted++
+		}
+	}
+	switch {
+	case untracked > 0 && deleted > 0:
+		return fmt.Sprintf("%d untracked and %d deleted Go file(s) are not staged", untracked, deleted)
+	case untracked > 0:
+		return fmt.Sprintf("%d untracked Go file(s)", untracked)
+	case deleted > 0:
+		return fmt.Sprintf("%d deleted Go file(s) are not staged", deleted)
+	}
+	return ""
+}
+
+// refuseUnscannableTree refuses to record baselines over a tree the scan
+// cannot read in full, and names the step that finishes the change.
+func refuseUnscannableTree(git gitFunc, command string, codes []engine.Code) error {
+	problem := unscannableTree(git)
+	if problem == "" {
+		return nil
+	}
+	names := make([]string, len(codes))
+	for i, code := range codes {
+		names[i] = string(code)
+	}
+	return fmt.Errorf("%s: %s, and the scan reads the index; run `git add -A` and `overtruss %s %s` again so the baseline records the tree the commit will hold",
+		command, problem, command, strings.Join(names, " "))
+}

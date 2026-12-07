@@ -60,7 +60,11 @@ func recordBaselineCmdWithConfig(ctx context.Context, args []string, config proc
 			codes = append(codes, code)
 		}
 	}
-	head, _, err := headState(gitIn(ctx, rf.root))
+	git := gitIn(ctx, rf.root)
+	if err := refuseUnscannableTree(git, command, codes); err != nil {
+		return fail(err)
+	}
+	head, _, err := headState(git)
 	if err != nil {
 		return fail(err)
 	}
