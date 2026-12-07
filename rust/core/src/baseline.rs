@@ -14,6 +14,15 @@ use std::fmt::Write;
 /// Findings counted by key.
 pub type Counts = BTreeMap<String, usize>;
 
+/// The truss's public words: the code a finding names, the title the
+/// inventory prints and the rule it holds the tree to. One bundle, so
+/// every caller hands the catalog's row exactly once.
+pub struct Words<'a> {
+    pub code: &'a str,
+    pub title: &'a str,
+    pub rule: &'a str,
+}
+
 /// Starts the header line that records a decision to let a baseline grow.
 /// The lines are kept when the baseline is recorded again.
 const GROWN: &str = "Grown at ";
@@ -184,14 +193,13 @@ pub struct Verdict {
 /// Keys measured at zero are left out.
 pub fn record(
     producer: &str,
-    code: &str,
-    title: &str,
-    rule: &str,
+    words: &Words,
     counts: &Counts,
     previous: Option<&Baseline>,
     grow_reason: Option<&str>,
     at: &str,
 ) -> Result<String, String> {
+    let Words { code, title, rule } = *words;
     let mut notes = previous
         .map(|baseline| baseline.notes.clone())
         .unwrap_or_default();
@@ -218,7 +226,10 @@ pub fn record(
     let mut header = vec![
         format!("{code}: {title}"),
         rule.to_owned(),
-        format!("Recorded by `{producer} baseline {code}`. This list may only shrink."),
+        format!(
+            "Recorded by `{producer} baseline {}`. This list may only shrink.",
+            words.code
+        ),
         "Format: <count> <key> or quoted <count> <JSON double-quoted key>".to_owned(),
     ];
     header.extend(notes);
@@ -251,6 +262,12 @@ fn summarize(keys: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const WORDS: Words = Words {
+        code: CODE,
+        title: TITLE,
+        rule: RULE,
+    };
 
     fn finding(key: &str, line: u32) -> Finding {
         Finding {
@@ -332,17 +349,7 @@ mod tests {
             ("empty".to_owned(), 0),
             (" padded".to_owned(), 1),
         ]);
-        let text = record(
-            "overtruss-rust",
-            CODE,
-            TITLE,
-            RULE,
-            &counts,
-            None,
-            None,
-            "now",
-        )
-        .unwrap();
+        let text = record("overtruss-rust", &WORDS, &counts, None, None, "now").unwrap();
         let rows: Vec<_> = text.lines().filter(|line| !line.starts_with('#')).collect();
         assert_eq!(rows, ["quoted 1 \" padded\"", "1 cart", "2 shop"]);
         assert!(text.starts_with("# rust.security.unsafe-budget: "));
@@ -357,9 +364,7 @@ mod tests {
         let counts = Counts::from([("shop".to_owned(), 2)]);
         let refused = record(
             "overtruss-rust",
-            CODE,
-            TITLE,
-            RULE,
+            &WORDS,
             &counts,
             Some(&previous),
             None,
@@ -371,9 +376,7 @@ mod tests {
         assert!(
             record(
                 "overtruss-rust",
-                CODE,
-                TITLE,
-                RULE,
+                &WORDS,
                 &counts,
                 Some(&previous),
                 Some("  "),
@@ -389,9 +392,7 @@ mod tests {
         let counts = Counts::from([("shop".to_owned(), 2), ("cart".to_owned(), 1)]);
         let text = record(
             "overtruss-rust",
-            CODE,
-            TITLE,
-            RULE,
+            &WORDS,
             &counts,
             Some(&previous),
             Some("FFI to the\n allocator; owner decided"),
@@ -404,9 +405,7 @@ mod tests {
         let again = Baseline::parse(&text).unwrap();
         let text = record(
             "overtruss-rust",
-            CODE,
-            TITLE,
-            RULE,
+            &WORDS,
             &shrunk,
             Some(&again),
             None,
@@ -420,18 +419,6 @@ mod tests {
     #[test]
     fn a_first_baseline_records_any_count() {
         let counts = Counts::from([("shop".to_owned(), 9)]);
-        assert!(
-            record(
-                "overtruss-rust",
-                CODE,
-                TITLE,
-                RULE,
-                &counts,
-                None,
-                None,
-                "now"
-            )
-            .is_ok()
-        );
+        assert!(record("overtruss-rust", &WORDS, &counts, None, None, "now").is_ok());
     }
 }

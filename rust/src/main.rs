@@ -254,9 +254,11 @@ fn record_baseline(
     let counts = baseline::counts(&findings);
     let text = baseline::record(
         "overtruss-rust",
-        truss.code(),
-        truss.title(),
-        truss.rule(),
+        &baseline::Words {
+            code: truss.code(),
+            title: truss.title(),
+            rule: truss.rule(),
+        },
         &counts,
         previous.as_ref(),
         grow_reason,

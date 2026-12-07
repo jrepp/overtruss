@@ -18,6 +18,16 @@ pub enum Truss {
 }
 
 impl Truss {
+    /// The truss's words for a baseline header: code, title and rule in
+    /// one bundle, handed to the shared recorder exactly once.
+    pub fn words(&self) -> overtruss_core::baseline::Words<'_> {
+        overtruss_core::baseline::Words {
+            code: self.code(),
+            title: self.title(),
+            rule: self.rule(),
+        }
+    }
+
     pub const ALL: [Self; 3] = [Self::TypeScale, Self::TypeWeightSet, Self::TokensDefined];
 
     pub fn parse(input: &OsStr) -> Option<Self> {

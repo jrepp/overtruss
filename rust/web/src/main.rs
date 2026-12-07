@@ -306,9 +306,7 @@ fn record_baseline(
         .unwrap_or_default();
     let text = baseline::record(
         "overtruss-web",
-        truss.code(),
-        truss.title(),
-        truss.rule(),
+        &truss.words(),
         &counts,
         previous.as_ref(),
         grow_reason,

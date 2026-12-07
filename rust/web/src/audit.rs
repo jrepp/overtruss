@@ -403,9 +403,11 @@ mod tests {
     fn baseline_text(truss: Truss, counts: &Counts) -> String {
         baseline::record(
             "overtruss-web",
-            truss.code(),
-            truss.title(),
-            truss.rule(),
+            &baseline::Words {
+                code: truss.code(),
+                title: truss.title(),
+                rule: truss.rule(),
+            },
             counts,
             None,
             None,
@@ -472,9 +474,7 @@ mod tests {
         let counts = Counts::from([("styles/site.css font-size:19px".to_owned(), 2)]);
         let refused = baseline::record(
             "overtruss-web",
-            Truss::TypeScale.code(),
-            Truss::TypeScale.title(),
-            Truss::TypeScale.rule(),
+            &Truss::TypeScale.words(),
             &counts,
             Some(&previous),
             None,
@@ -488,9 +488,7 @@ mod tests {
         );
         let recorded = baseline::record(
             "overtruss-web",
-            Truss::TypeScale.code(),
-            Truss::TypeScale.title(),
-            Truss::TypeScale.rule(),
+            &Truss::TypeScale.words(),
             &counts,
             Some(&previous),
             Some("a size joined the scale; owner decided"),
