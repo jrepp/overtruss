@@ -7,6 +7,7 @@ mod audit;
 mod catalog;
 mod config;
 mod css;
+mod embed;
 mod js;
 mod names;
 mod tokens;
@@ -84,7 +85,11 @@ fn check(code: &OsString, root: &Path) -> Result<ExitCode, String> {
         // A structural check takes no baseline; a recorded one is invalid
         // input, not a ratchet the check is held to.
         read_baseline(root, truss.code())?;
-        let scanned = tokens::scan(&sheets(root)?, &scripts(root)?, &config);
+        let tree = sources(root)?;
+        let mut scanned = tokens::scan(&tree.sheets, &tree.scripts, &config);
+        // A block left open at the end of its file is an input error, the
+        // same partial shape a file that does not parse reports.
+        scanned.errors.extend(tree.errors);
         for finding in &scanned.findings {
             println!("{} {finding}", truss.code());
         }
@@ -99,8 +104,13 @@ fn check(code: &OsString, root: &Path) -> Result<ExitCode, String> {
             ExitCode::from(1)
         });
     }
-    let sheets = sheets(root)?;
-    let findings = scan(&sheets, &config)?;
+    let tree = sources(root)?;
+    let findings = scan(&tree.sheets, &config)?;
+    if !tree.errors.is_empty() {
+        // A block left open at the end of its file is invalid input, like
+        // a stylesheet that does not parse.
+        return Err(tree.errors.join("; "));
+    }
     let findings: Vec<_> = findings
         .into_iter()
         .filter(|slot| slot.truss == truss)
@@ -133,54 +143,52 @@ fn check(code: &OsString, root: &Path) -> Result<ExitCode, String> {
     })
 }
 
-/// A whole-root audit: every implemented check over one collection of
-/// stylesheets and scripts. Debt is the expected content of an inventory,
-/// so the audit exits 1 only when a check could not run.
+/// A whole-root audit: every implemented check over the stylesheets and
+/// scripts of the audit root, standalone and embedded alike. Debt is the
+/// expected content of an inventory, so the audit exits 1 only when a
+/// check could not run.
 fn audit(root: &Path, json: bool, version: &str) -> Result<ExitCode, String> {
     let started = Instant::now();
     let since_epoch = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
     // A config the audit cannot read is a check that cannot run: each
-    // outcome is `not run` with the reason, and the audit exits 1.
-    let loaded = read_config(root);
-    let config_error = loaded.as_ref().err().cloned();
-    let config = loaded.unwrap_or_default();
-    let sheets = if config_error.is_some() {
-        Ok(Vec::new())
-    } else {
-        sheets(root)
-    };
-    let scripts = if config_error.is_some() {
-        Ok(Vec::new())
-    } else {
-        scripts(root)
-    };
+    // outcome is `not run` with the reason, and the audit exits 1. A root
+    // that cannot be walked is the same input error.
+    let loaded = read_config(root).and_then(|config| sources(root).map(|tree| (config, tree)));
     let mut runs = Vec::new();
     for truss in Truss::ALL {
-        let (findings, error) = match (&config_error, &sheets, &scripts) {
-            (Some(reason), ..) => (Vec::new(), Some(reason.clone())),
-            (_, Err(reason), _) | (_, _, Err(reason)) => (Vec::new(), Some(reason.clone())),
-            (_, Ok(sheets), Ok(scripts)) => match truss {
+        let (findings, error) = match loaded.as_ref() {
+            Err(reason) => (Vec::new(), Some(reason.clone())),
+            Ok((config, tree)) => match truss {
                 Truss::TokensDefined => {
-                    let scanned = tokens::scan(sheets, scripts, &config);
+                    let mut scanned = tokens::scan(&tree.sheets, &tree.scripts, config);
+                    // A block left open at the end of its file is an input
+                    // error, the same partial shape an unparsable file
+                    // reports: the parsed findings stay visible.
+                    scanned.errors.extend(tree.errors.iter().cloned());
                     let error = match scanned.errors.as_slice() {
                         [] => None,
                         errors => Some(errors.join("; ")),
                     };
                     (scanned.findings, error)
                 }
-                _ => match scan(sheets, &config) {
+                _ => match scan(&tree.sheets, config) {
                     Ok(all) => {
+                        // A block left open at the end of its file leaves
+                        // the check unable to answer for the root, like a
+                        // stylesheet that does not parse.
+                        let error = match tree.errors.as_slice() {
+                            [] => None,
+                            errors => Some(errors.join("; ")),
+                        };
                         let owned: Vec<_> = all
                             .into_iter()
                             .filter(|slot| slot.truss == truss)
                             .map(|slot| slot.finding)
                             .collect();
-                        (owned, None)
+                        (owned, error)
                     }
-                    // A stylesheet that does not parse leaves the check
-                    // unable to answer for the root.
                     Err(reason) => (Vec::new(), Some(reason)),
                 },
             },
@@ -276,32 +284,32 @@ fn allowance(root: &Path, code: &str) -> Option<Allowance> {
     Some(Allowance { path, baseline })
 }
 
-/// Every stylesheet under the audit root, as its root-relative,
-/// forward-slash path and its text, in path order. Hidden directories and
+/// The sources of one audit root: the stylesheets and scripts it holds —
+/// standalone files and the `<style>` and `<script>` blocks embedded in
+/// its `.astro` components and `.html` documents — plus one input error
+/// per embedded block left open at the end of its file.
+#[derive(Default)]
+struct Tree {
+    sheets: Vec<(String, String)>,
+    scripts: Vec<(String, String)>,
+    errors: Vec<String>,
+}
+
+/// Walks the audit root once and reads every source it holds. Sheets and
+/// scripts are in path order; one file's embedded blocks keep document
+/// order, which is the order their lines run in. Hidden directories and
 /// `node_modules` are not project sources and are skipped.
-fn sheets(root: &Path) -> Result<Vec<(String, String)>, String> {
-    sources(root, &["css"])
+fn sources(root: &Path) -> Result<Tree, String> {
+    let mut tree = Tree::default();
+    collect(root, root, &mut tree)?;
+    // The sort is stable, so the embedded blocks of one file stay in
+    // document order and their findings list in line order.
+    tree.sheets.sort_by(|a, b| a.0.cmp(&b.0));
+    tree.scripts.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(tree)
 }
 
-/// Every TypeScript or JavaScript source under the audit root: `.ts`,
-/// `.tsx`, `.js` and `.jsx`, in path order.
-fn scripts(root: &Path) -> Result<Vec<(String, String)>, String> {
-    sources(root, &["ts", "tsx", "js", "jsx"])
-}
-
-fn sources(root: &Path, extensions: &[&str]) -> Result<Vec<(String, String)>, String> {
-    let mut out = Vec::new();
-    collect(root, root, extensions, &mut out)?;
-    out.sort();
-    Ok(out)
-}
-
-fn collect(
-    base: &Path,
-    dir: &Path,
-    extensions: &[&str],
-    out: &mut Vec<(String, String)>,
-) -> Result<(), String> {
+fn collect(base: &Path, dir: &Path, tree: &mut Tree) -> Result<(), String> {
     let entries =
         std::fs::read_dir(dir).map_err(|error| format!("reading {}: {error}", dir.display()))?;
     for entry in entries {
@@ -313,25 +321,57 @@ fn collect(
             if name.starts_with('.') || name == "node_modules" {
                 continue;
             }
-            collect(base, &path, extensions, out)?;
-        } else if path
-            .extension()
-            .is_some_and(|ext| extensions.contains(&ext.to_string_lossy().as_ref()))
-        {
-            let relative = path
-                .strip_prefix(base)
-                .map_err(|error| format!("reading {}: {error}", path.display()))?;
-            let relative = relative
-                .components()
-                .map(|component| component.as_os_str().to_string_lossy())
-                .collect::<Vec<_>>()
-                .join("/");
-            let source = std::fs::read_to_string(&path)
-                .map_err(|error| format!("reading {}: {error}", path.display()))?;
-            out.push((relative, source));
+            collect(base, &path, tree)?;
+            continue;
+        }
+        let Some(extension) = path.extension().and_then(|ext| ext.to_str()) else {
+            continue;
+        };
+        let relative = path
+            .strip_prefix(base)
+            .map_err(|error| format!("reading {}: {error}", path.display()))?;
+        let relative = relative
+            .components()
+            .map(|component| component.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/");
+        match extension {
+            "css" => {
+                let source = read(&path)?;
+                tree.sheets.push((relative, source));
+            }
+            "ts" | "tsx" | "js" | "jsx" => {
+                let source = read(&path)?;
+                tree.scripts.push((relative, source));
+            }
+            "astro" | "html" => {
+                let source = read(&path)?;
+                embedded(&relative, &source, tree);
+            }
+            _ => {}
         }
     }
     Ok(())
+}
+
+fn read(path: &Path) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|error| format!("reading {}: {error}", path.display()))
+}
+
+/// Splits one component or document file into the blocks the scanners
+/// read: every `<style>` block feeds the CSS checks as the host file,
+/// every executable `<script>` block feeds the token check, and a block
+/// left open at the end of the file is an input error naming it.
+fn embedded(file: &str, source: &str, tree: &mut Tree) {
+    let extracted = embed::extract(file, source);
+    tree.errors.extend(extracted.errors);
+    for block in &extracted.blocks {
+        let padded = block.padded();
+        match block.kind {
+            embed::Kind::Style => tree.sheets.push((file.to_owned(), padded)),
+            embed::Kind::Script => tree.scripts.push((file.to_owned(), padded)),
+        }
+    }
 }
 
 fn encode(value: &impl serde::Serialize) -> Result<String, String> {

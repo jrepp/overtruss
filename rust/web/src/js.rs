@@ -15,14 +15,18 @@ use oxc_span::SourceType;
 /// The custom-property facts of one script held in memory. `file` is the
 /// audit-root-relative path, forward-slash separated, and names the file
 /// in any parse error. The extension picks the dialect: `.ts`, `.tsx`,
-/// `.js` and `.jsx` are read.
+/// `.js` and `.jsx` are read; a block embedded in a component or document
+/// file carries its host's extension, which is no script dialect of its
+/// own, so it reads as TSX — the form plain scripts, TypeScript
+/// component scripts and JSX scripts all parse as.
 pub fn token_facts(source: &str, file: &str) -> Result<TokenFacts, String> {
     let extension = file
         .rsplit_once('.')
         .map(|(_, extension)| extension)
         .unwrap_or_default();
-    let source_type =
-        SourceType::from_extension(extension).map_err(|error| format!("{file}: {error}"))?;
+    let source_type = SourceType::from_extension(extension)
+        .map_err(|error| format!("{file}: {error}"))
+        .unwrap_or_else(|_| SourceType::tsx());
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, source_type).parse();
     // The parser recovers into a partial AST, so an AST being present
@@ -312,5 +316,19 @@ mod tests {
             "export const Card = () => <div data-theme=\"var(--x)\" />;\n",
         );
         assert_eq!(referenced(&facts), [("--x", 1)]);
+    }
+
+    #[test]
+    fn a_block_of_a_component_file_reads_as_tsx() {
+        // A block embedded in a component or document file has no script
+        // extension of its own: it reads as TSX, so a component script
+        // with a type annotation and one with JSX both parse.
+        let typed = facts("src/Card.astro", "const accent: string = '--x';\n");
+        assert_eq!(defined(&typed), ["--x"]);
+        let jsx = facts(
+            "docs/page.html",
+            "export const Card = () => <div data-theme=\"var(--x)\" />;\n",
+        );
+        assert_eq!(referenced(&jsx), [("--x", 1)]);
     }
 }
