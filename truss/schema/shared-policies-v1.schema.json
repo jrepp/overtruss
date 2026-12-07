@@ -23,6 +23,7 @@
       "required": ["usage", "config", "implementations"],
       "properties": {
         "usage": {"type": "string", "minLength": 1},
+        "applies_to": {"$ref": "#/properties/languages"},
         "config": {
           "type": "object", "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
           "additionalProperties": {"$ref": "#/$defs/integerOption"}

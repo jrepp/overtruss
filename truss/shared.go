@@ -2,6 +2,7 @@ package truss
 
 import (
 	_ "embed"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -23,9 +24,15 @@ type PolicyCatalog struct {
 // SharedRule defines a claim independently of the worker that measures it.
 type SharedRule struct {
 	Usage           string                    `json:"usage" yaml:"usage"`
+	AppliesTo       []string                  `json:"applies_to,omitempty" yaml:"applies_to,omitempty"`
 	Config          map[string]IntegerOption  `json:"config" yaml:"config"`
 	Implementations map[string]Implementation `json:"implementations" yaml:"implementations"`
 	Performance     *Workload                 `json:"performance,omitempty" yaml:"performance,omitempty"`
+}
+
+// Applies reports whether a language is in scope for this shared claim.
+func (rule SharedRule) Applies(language string) bool {
+	return rule.AppliesTo == nil || slices.Contains(rule.AppliesTo, language)
 }
 
 // IntegerOption gives the portable range and default of a shared setting.

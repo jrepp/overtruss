@@ -9,14 +9,14 @@ const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 // lexically, independent of the machine's locale.
 const fields = new Map([
   ["", ["schema", "languages", "rules"]],
-  ["rules.*", ["usage", "config", "implementations", "performance"]],
+  ["rules.*", ["usage", "applies_to", "config", "implementations", "performance"]],
   ["rules.*.config.*", ["type", "minimum", "maximum", "default"]],
   ["rules.*.implementations.*", ["code", "scope"]],
   ["rules.*.performance", ["workload", "files", "max_seconds"]],
 ]);
 
 function order(node, path) {
-  if (isSeq(node) && path === "languages") {
+  if (isSeq(node) && (path === "languages" || path === "rules.*.applies_to")) {
     node.flow = false;
     node.items.sort((a, b) => compare(a.value, b.value));
   }

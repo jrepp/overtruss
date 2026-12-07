@@ -17,7 +17,12 @@ To adopt enforcement, run `overtruss init`, select the trusses for that reposito
 ### Sharing policies across languages
 
 `overtruss capabilities` prints the matrix of declared implementations. A dash
-means the catalog has no binding for that language. Use `--json` to get the
+marks a missing binding, and `n/a` marks a language outside the rule's scope.
+Run `overtruss capabilities --missing` for the gaps grouped by language. Add
+`--language java` to focus on Java or `--json` to export the gap report.
+The report counts controls in the shared catalog. Individual language catalogs
+also contain checks that have yet to be proposed as shared controls.
+Use `overtruss capabilities --json` to get the
 versioned catalog, including each native rule code, scope and portable settings.
 Language-specific checks can ship independently. [Shared policies](../../truss/shared-policies.yml)
 and [format schema](../../truss/schema/shared-policies-v1.schema.json).
@@ -28,11 +33,19 @@ with `npm --prefix site ci` on a fresh checkout). Languages, rule IDs, option
 names and language bindings sort lexically. Each entry uses a fixed field
 order, with one setting or binding per block. CI checks the committed format.
 
-To share a rule, declare its observable behavior under a `family.rule` ID,
-then bind each implementation to its native acceptance code. Record scope and
-counting differences on that binding. For example, Go and Java flag files
-above the same threshold, while Go also weights debt by declaration count.
-CI checks each binding against the language's acceptance index.
+Start with the code reviewers care about. For example, Go's
+`owned-goroutines` and Rust's `owned-tasks` both ask who owns spawned work.
+The base control, `concurrency.owned-tasks`, states that once in `usage`.
+Its Go binding describes bare goroutines and its Rust binding describes
+discarded task handles. Each engine keeps its own fixtures and enforcement.
+
+To add another implementation, add its acceptance case and one
+`implementations.<language>` entry with the native `code` and a `scope`
+describing what the engine measures. CI verifies that the code exists in
+the language's acceptance index. To introduce a new shared claim, give it a
+`family.rule` ID and put portable options in `config`. Omit `applies_to`
+for portable claims. List languages only for a real applicability constraint,
+such as the JDK import rule. Missing bindings are derived automatically.
 
 The catalog supplies portable option names, ranges and defaults. Maven copies
 it into the JVM runtime resources. After changing a shared Go option, run
