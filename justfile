@@ -200,6 +200,8 @@ contract-test: site-test
     set -euo pipefail
     work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
     go run ./cmd/overtruss map --out "$work/map.html" --data "$work/go.json" >/dev/null || [[ $? -eq 1 ]]
+    cargo -V
+    rustup show active-toolchain || true
     cargo run --quiet --locked -p overtruss-rust -- map --data "$work/rust.json" >/dev/null || [[ $? -eq 1 ]]
     node site/test/contract.mjs "$work/go.json" "$work/rust.json"
 
