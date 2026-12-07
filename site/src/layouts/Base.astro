@@ -6,7 +6,6 @@ import "@fontsource/dm-sans/latin-600.css";
 import "../styles/tokens.css";
 import markSvg from "../../../design/marks/overtruss-mark-light.svg?raw";
 import { base, repo } from "../lib/map";
-const { wide = "80rem" } = Astro.props;
 const inline = (svg: string) => svg.replace(/^<\?xml[^>]*\?>\s*/, "");
 ---
 <!doctype html>
@@ -18,7 +17,7 @@ const inline = (svg: string) => svg.replace(/^<\?xml[^>]*\?>\s*/, "");
     <link rel="icon" type="image/svg+xml" href={base + "/favicon.svg"} />
     <title>OverTruss · Structural code checks</title>
   </head>
-  <body style={`--wide:${wide}`}>
+  <body>
     <header class="wrap">
       <nav aria-label="Project"><a href={base + "/manual.html"}>Manual</a><a href={repo}>GitHub</a></nav>
       <a class="brand" href={base + "/"} aria-label="OverTruss"><span>OverTruss</span><span class="mark" set:html={inline(markSvg)} /></a>
@@ -28,7 +27,7 @@ const inline = (svg: string) => svg.replace(/^<\?xml[^>]*\?>\s*/, "");
   </body>
 </html>
 <style is:global>
-  :root { --gap:1.5rem; }
+  :root { --gap:1.5rem; --wide:80rem; }
   * { box-sizing:border-box; }
   body { margin:0; font:1.02rem/1.55 "DM Sans",sans-serif; color:var(--ink); background:var(--paper); }
   .wrap { max-width:var(--wide); margin-inline:auto; padding-inline:clamp(1.2rem,4vw,3rem); }

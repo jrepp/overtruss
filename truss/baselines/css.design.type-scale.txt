@@ -1,0 +1,49 @@
+# css.design.type-scale: Font sizes stay within the declared type scale
+# Every font size, written as a longhand or inside the font shorthand, is one of the sizes the project declares in overtruss-web.json.
+# Recorded by `overtruss-rust baseline css.design.type-scale`. This list may only shrink.
+# Format: <count> <key> or quoted <count> <JSON double-quoted key>
+# Grown at 2026-12-07T19:34:45Z: Base.astro re-joins the audited tree once --wide is static; its 1.02rem body size is recorded debt, lead decision for the dogfood adoption (site/src/layouts/Base.astro font-size:.84rem: 1, allowed 0; site/src/layouts/Base.astro font-size:.86em: 1, allowed 0; site/src/layouts/Base.astro font-size:1.02rem: 1, allowed 0; site/src/layouts/Base.astro font-size:clamp(1.8rem, 3vw, 2.5rem): 1, allowed 0; site/src/layouts/Base.astro font-size:clamp(1.9rem, 4vw, 3.4rem): 1, allowed 0; and 1 more) # pragma: allowlist secret
+1 cmd/overtruss/pages/manual.css font-size:1.2rem
+1 cmd/overtruss/pages/manual.css font-size:1.35rem
+1 cmd/overtruss/pages/manual.css font-size:1.9rem
+1 cmd/overtruss/pages/manual.css font-size:2.2rem
+1 cmd/overtruss/pages/manual.css font-size:clamp(2.4rem, 5vw, 3.8rem)
+1 cmd/overtruss/pages/report.css font-size:1.15rem
+1 cmd/overtruss/pages/report.css font-size:12.5px
+1 cmd/overtruss/pages/report.css font-size:15px
+1 site/src/components/Graph.astro font-size:10.5px
+1 site/src/components/Stats.astro font-size:clamp(1.9rem, 3.2vw, 2.6rem)
+1 site/src/layouts/Base.astro font-size:.84rem
+1 site/src/layouts/Base.astro font-size:.86em
+1 site/src/layouts/Base.astro font-size:1.02rem
+1 site/src/layouts/Base.astro font-size:clamp(1.8rem, 3vw, 2.5rem)
+1 site/src/layouts/Base.astro font-size:clamp(1.9rem, 4vw, 3.4rem)
+1 site/src/layouts/Base.astro font-size:clamp(2.6rem, 5.2vw, 4.6rem)
+1 site/src/pages/index.astro font-size:1.15rem
+1 site/src/pages/index.astro font-size:clamp(2.4rem, 4.4vw, 3.6rem)
+1 site/src/pages/index.astro font-size:clamp(2.8rem, 5.2vw, 4.7rem)
+1 truss/manual.html font-size:1.15rem
+1 truss/manual.html font-size:1.2rem
+1 truss/manual.html font-size:1.35rem
+1 truss/manual.html font-size:1.9rem
+1 truss/manual.html font-size:12.5px
+1 truss/manual.html font-size:15px
+1 truss/manual.html font-size:2.2rem
+1 truss/manual.html font-size:clamp(2.4rem, 5vw, 3.8rem)
+3 truss/pages/map.html font-size:.75rem
+1 truss/pages/map.html font-size:.83rem
+7 truss/pages/map.html font-size:.85rem
+1 truss/pages/map.html font-size:.87rem
+1 truss/pages/map.html font-size:.93rem
+1 truss/pages/map.html font-size:1.02rem
+2 truss/pages/map.html font-size:1.05rem
+1 truss/pages/map.html font-size:1.15rem
+2 truss/pages/map.html font-size:1.5rem
+1 truss/pages/map.html font-size:1.7rem
+1 truss/pages/map.html font-size:10px
+1 truss/pages/map.html font-size:12.5px
+1 truss/pages/map.html font-size:15px
+1 truss/pages/map.html font-size:8px
+1 truss/pages/map.html font-size:9px
+1 truss/pages/map.html font-size:clamp(1.65rem, 3.5vw, 2.7rem)
+1 truss/pages/map.html font-size:clamp(2.2rem, 5vw, 3.6rem)

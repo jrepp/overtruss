@@ -194,4 +194,11 @@ contract-test: site-test
     node site/test/contract.mjs "$work/go.json" "$work/rust.json"
 
 [parallel]
-ci: go-unit truss-acceptance self-check rust-test contract-test journeys vendored-consumer design-check language-imports
+ci: go-unit truss-acceptance self-check rust-test contract-test journeys vendored-consumer design-check language-imports web-check
+
+# Hold this repository's own web surface to the web design checks: the
+# site, the shared report and manual pages, and the generated map page.
+web-check:
+    cargo run --quiet --locked -p overtruss-web -- check css.design.type-scale .
+    cargo run --quiet --locked -p overtruss-web -- check css.design.type-weight-set .
+    cargo run --quiet --locked -p overtruss-web -- check css.design.tokens-defined .
