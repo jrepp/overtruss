@@ -244,6 +244,18 @@ trusses:
       tool: go-analysis
       check: package-contract
 
+  - code: go.architecture.layer-edges
+    family: architecture
+    title: Layers import only the layers they may import
+    rule: "Every import between two packages that truss/architecture.yml places in layers goes to a layer its importer may import: an equal or deeper layer of a layers line, or a layer listed under the importer's layer in a may_import matrix. Test files are not counted, a package without a layer is exempt, and modules nested under the root module path are included."
+    fix: "Move what both sides need into a layer both may import, and import it from there; do not import across the divide. Place a new package in its layer. If the edge is intended, change the layer rule in truss/architecture.yml in a reviewed change."
+    mode: block
+    waiver_role: review
+    points: [ci]
+    control:
+      tool: scan
+      check: layer-edges
+
   # --- Context propagation ---
 
   - code: go.context.roots-at-entrypoints

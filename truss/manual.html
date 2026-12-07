@@ -390,6 +390,7 @@ dd {
 <h2>Architecture</h2>
 <a href="#go.architecture.layered-imports">layered-imports</a>
 <a href="#go.architecture.declared-import-edges">declared-import-edges</a>
+<a href="#go.architecture.layer-edges">layer-edges</a>
 <a href="#go.architecture.package-file-limit">package-file-limit</a>
 <a href="#go.architecture.typed-store-access">typed-store-access</a>
 <a href="#go.architecture.owned-api-types">owned-api-types</a>
@@ -500,7 +501,7 @@ go tool overtruss audit</pre></li>
 </ol>
 <p>To read one rule’s findings in your module, run <code>overtruss findings TRUSS_CODE</code>.</p>
 </section>
-<h2 class="rules">67 Go rules</h2>
+<h2 class="rules">68 Go rules</h2>
 <p>Each example uses the OverTruss repository’s policy. The default configuration shows the settings that <code>overtruss init</code> writes for that rule in a new project’s <code>truss/registry.yml</code>.</p>
 <h2 class="family">Architecture</h2>
 <section id="go.architecture.layered-imports">
@@ -600,6 +601,133 @@ control:
 </div>
 </div>
 
+</section>
+<section id="go.architecture.layer-edges">
+<h3 class="check-heading"><a href="#go.architecture.layer-edges">Layers import only the layers they may import</a></h3>
+<p class="id"><code>go.architecture.layer-edges</code> <span class="mode block">block</span></p>
+<p>Every import between two packages that truss/architecture.yml places in layers goes to a layer its importer may import: an equal or deeper layer of a layers line, or a layer listed under the importer&#39;s layer in a may_import matrix. Test files are not counted, a package without a layer is exempt, and modules nested under the root module path are included.</p>
+<dl><dt>How to fix</dt><dd>Move what both sides need into a layer both may import, and import it from there; do not import across the divide. Place a new package in its layer. If the edge is intended, change the layer rule in truss/architecture.yml in a reviewed change.</dd><dt>Example policy</dt><dd>Any finding fails the gate, and only the review role may waive it.</dd></dl>
+<h4>Default configuration</h4>
+<pre class="report"><code>mode: observe
+points: [ci]
+control:
+    tool: scan
+    check: layer-edges</code></pre>
+
+<h4>The gate reports</h4>
+<pre class="report">client -&gt; server (layer client may not import server)</pre>
+<div class="sides">
+<div><h4>Before</h4>
+<figure class="file"><figcaption>client/client.go</figcaption><pre><code><span><i>  1  </i>// Package client reaches into its sibling, the server: a refused layer edge.
+</span><span><i>  2  </i>package client
+</span><span><i>  3  </i>
+</span><span><i>  4  </i>import &#34;example.test/layers/server&#34;
+</span><span><i>  5  </i>
+</span><span><i>  6  </i>// Name borrows the server&#39;s name across the divide.
+</span><span><i>  7  </i>func Name() string { return &#34;client of &#34; &#43; server.Name() }
+</span></code></pre></figure>
+<figure class="file"><figcaption>go.mod</figcaption><pre><code><span><i>  1  </i>module example.test/layers
+</span><span><i>  2  </i>
+</span><span><i>  3  </i>go 1.24
+</span></code></pre></figure>
+<figure class="file"><figcaption>server/server.go</figcaption><pre><code><span><i>  1  </i>// Package server is the server side.
+</span><span><i>  2  </i>package server
+</span><span><i>  3  </i>
+</span><span><i>  4  </i>import &#34;example.test/layers/support&#34;
+</span><span><i>  5  </i>
+</span><span><i>  6  </i>// Name names the server.
+</span><span><i>  7  </i>func Name() string { return support.Name(&#34;server&#34;) }
+</span></code></pre></figure>
+<figure class="file"><figcaption>support/support.go</figcaption><pre><code><span><i>  1  </i>// Package support holds the neutral helper both sides share.
+</span><span><i>  2  </i>package support
+</span><span><i>  3  </i>
+</span><span><i>  4  </i>// Name trims nothing; it is the shared helper.
+</span><span><i>  5  </i>func Name(s string) string { return s }
+</span></code></pre></figure>
+<figure class="file"><figcaption>tooling/tooling.go</figcaption><pre><code><span><i>  1  </i>// Package tooling is a test helper: it may import every layer.
+</span><span><i>  2  </i>package tooling
+</span><span><i>  3  </i>
+</span><span><i>  4  </i>import (
+</span><span><i>  5  </i>    &#34;example.test/layers/client&#34;
+</span><span><i>  6  </i>    &#34;example.test/layers/server&#34;
+</span><span><i>  7  </i>)
+</span><span><i>  8  </i>
+</span><span><i>  9  </i>// Names names both sides.
+</span><span><i> 10  </i>func Names() []string { return []string{client.Name(), server.Name()} }
+</span></code></pre></figure>
+<figure class="file"><figcaption>truss/architecture.yml</figcaption><pre><code><span><i>  1  </i>schema: overtruss/architecture-target/v2
+</span><span><i>  2  </i>module: example.test/layers
+</span><span><i>  3  </i># client and server are siblings: neither lists the other. tooling may
+</span><span><i>  4  </i># import every layer, and no layer lists tooling.
+</span><span><i>  5  </i>may_import:
+</span><span><i>  6  </i>  support: [support]
+</span><span><i>  7  </i>  client: [support, client]
+</span><span><i>  8  </i>  server: [support, server]
+</span><span><i>  9  </i>  tooling: [support, client, server, tooling]
+</span><span><i> 10  </i>packages:
+</span><span><i> 11  </i>  client: {layer: client}
+</span><span><i> 12  </i>  server: {layer: server}
+</span><span><i> 13  </i>  support: {layer: support}
+</span><span><i> 14  </i>  tooling: {layer: tooling}
+</span></code></pre></figure>
+</div><div><h4>After</h4>
+<figure class="file"><figcaption>client/client.go</figcaption><pre><code><span><i>  1  </i>// Package client imports only the shared support layer.
+</span><span><i>  2  </i>package client
+</span><span><i>  3  </i>
+</span><span><i>  4  </i>import &#34;example.test/layers/support&#34;
+</span><span><i>  5  </i>
+</span><span><i>  6  </i>// Name names the client through the shared helper.
+</span><span><i>  7  </i>func Name() string { return support.Name(&#34;client&#34;) }
+</span></code></pre></figure>
+<figure class="file"><figcaption>go.mod</figcaption><pre><code><span><i>  1  </i>module example.test/layers
+</span><span><i>  2  </i>
+</span><span><i>  3  </i>go 1.24
+</span></code></pre></figure>
+<figure class="file"><figcaption>server/server.go</figcaption><pre><code><span><i>  1  </i>// Package server is the server side.
+</span><span><i>  2  </i>package server
+</span><span><i>  3  </i>
+</span><span><i>  4  </i>import &#34;example.test/layers/support&#34;
+</span><span><i>  5  </i>
+</span><span><i>  6  </i>// Name names the server.
+</span><span><i>  7  </i>func Name() string { return support.Name(&#34;server&#34;) }
+</span></code></pre></figure>
+<figure class="file"><figcaption>support/support.go</figcaption><pre><code><span><i>  1  </i>// Package support holds the neutral helper both sides share.
+</span><span><i>  2  </i>package support
+</span><span><i>  3  </i>
+</span><span><i>  4  </i>// Name trims nothing; it is the shared helper.
+</span><span><i>  5  </i>func Name(s string) string { return s }
+</span></code></pre></figure>
+<figure class="file"><figcaption>tooling/tooling.go</figcaption><pre><code><span><i>  1  </i>// Package tooling is a test helper: it may import every layer.
+</span><span><i>  2  </i>package tooling
+</span><span><i>  3  </i>
+</span><span><i>  4  </i>import (
+</span><span><i>  5  </i>    &#34;example.test/layers/client&#34;
+</span><span><i>  6  </i>    &#34;example.test/layers/server&#34;
+</span><span><i>  7  </i>)
+</span><span><i>  8  </i>
+</span><span><i>  9  </i>// Names names both sides.
+</span><span><i> 10  </i>func Names() []string { return []string{client.Name(), server.Name()} }
+</span></code></pre></figure>
+<figure class="file"><figcaption>truss/architecture.yml</figcaption><pre><code><span><i>  1  </i>schema: overtruss/architecture-target/v2
+</span><span><i>  2  </i>module: example.test/layers
+</span><span><i>  3  </i># client and server are siblings: neither lists the other. tooling may
+</span><span><i>  4  </i># import every layer, and no layer lists tooling.
+</span><span><i>  5  </i>may_import:
+</span><span><i>  6  </i>  support: [support]
+</span><span><i>  7  </i>  client: [support, client]
+</span><span><i>  8  </i>  server: [support, server]
+</span><span><i>  9  </i>  tooling: [support, client, server, tooling]
+</span><span><i> 10  </i>packages:
+</span><span><i> 11  </i>  client: {layer: client}
+</span><span><i> 12  </i>  server: {layer: server}
+</span><span><i> 13  </i>  support: {layer: support}
+</span><span><i> 14  </i>  tooling: {layer: tooling}
+</span></code></pre></figure>
+</div>
+</div>
+<h4>Recorded regressions</h4>
+<ul><li><code>nested-module-sibling</code> &mdash; expected measurement 1 before the fix and 0 after.</li><li><code>tooling-not-importable</code> &mdash; expected measurement 1 before the fix and 0 after.</li><li><code>linear-layers-outward</code> &mdash; expected measurement 1 before the fix and 0 after.</li></ul>
+<p>Replay with <code>just regression go.architecture.layer-edges</code>.</p>
 </section>
 <section id="go.architecture.package-file-limit">
 <h3 class="check-heading"><a href="#go.architecture.package-file-limit">No god packages</a></h3>

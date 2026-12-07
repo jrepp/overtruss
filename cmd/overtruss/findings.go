@@ -56,6 +56,7 @@ func findingsCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args [
 		say(stderr, "overtruss: %v\n", err)
 		return exitCommandError
 	}
+	excluded = withoutLayerRule(rf.root, src.reg, excluded)
 	if excluded != nil {
 		if reason := excluded[id]; reason != "" {
 			return findingsUnavailable(stderr, id, reason)

@@ -384,11 +384,15 @@ func (b bindings) scanTallies(trusses []engine.Code) (map[engine.Code]tally, err
 	tallies := make(map[engine.Code]tally, len(trusses))
 	for _, id := range trusses {
 		p := trussByID(b.reg, id)
-		counts, err := tree.CountWithLimits(p.Control.Check, p.Control.Include, p.Control.Limits)
+		counts, lines, err := measureScan(b.root, tree, p.Control)
+		if errors.Is(err, errLayerRuleUnavailable) {
+			tallies[id] = tally{unavailable: err}
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", id, err)
 		}
-		t := tally{counts: counts, sites: map[string]int{}}
+		t := tally{counts: counts, lines: lines, sites: map[string]int{}}
 		keys := make([]string, 0, len(counts))
 		for key := range counts {
 			keys = append(keys, key)
@@ -402,11 +406,8 @@ func (b bindings) scanTallies(trusses []engine.Code) (map[engine.Code]tally, err
 		for _, key := range keys[:min(baselineExampleLimit, len(keys))] {
 			t.samples = append(t.samples, fmt.Sprintf("%s (%d)", key, counts[key]))
 		}
-		if t.lines, err = tree.FindingsWithLimits(p.Control.Check, p.Control.Include, p.Control.Limits); err != nil {
-			return nil, fmt.Errorf("%s: %w", id, err)
-		}
 		switch p.Control.Check {
-		case scan.CheckImportEdges:
+		case scan.CheckImportEdges, scan.CheckLayerEdges:
 			for _, finding := range t.lines {
 				t.sites[finding.Path]++
 			}

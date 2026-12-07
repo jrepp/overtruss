@@ -27,22 +27,26 @@ type packageDeclaration struct {
 }
 
 type targetFile struct {
-	Schema   string                        `yaml:"schema"`
-	Module   string                        `yaml:"module"`
-	Layers   []string                      `yaml:"layers,omitempty"`
-	Packages map[string]packageDeclaration `yaml:"packages,omitempty"`
-	Moves    []Relocation                  `yaml:"moves,omitempty"`
+	Schema    string                        `yaml:"schema"`
+	Module    string                        `yaml:"module"`
+	Layers    []string                      `yaml:"layers,omitempty"`
+	MayImport map[string][]string           `yaml:"may_import,omitempty"`
+	Packages  map[string]packageDeclaration `yaml:"packages,omitempty"`
+	Moves     []Relocation                  `yaml:"moves,omitempty"`
 }
 
 // Target is the declared architecture a module should have: its packages, the
-// layers and owners they belong to, and the allowed dependency surface.
+// layers and owners they belong to, and the allowed dependency surface. The
+// layer rule is either Layers, ordered from outer to inner, or MayImport,
+// which lists for each layer every layer it may import.
 type Target struct {
-	Schema   string             `yaml:"schema"`
-	Module   string             `yaml:"module"`
-	Layers   []string           `yaml:"layers,omitempty"`
-	Packages map[string]Package `yaml:"packages,omitempty"`
-	Edges    []Edge             `yaml:"edges,omitempty"`
-	Moves    []Relocation       `yaml:"moves,omitempty"`
+	Schema    string              `yaml:"schema"`
+	Module    string              `yaml:"module"`
+	Layers    []string            `yaml:"layers,omitempty"`
+	MayImport map[string][]string `yaml:"may_import,omitempty"`
+	Packages  map[string]Package  `yaml:"packages,omitempty"`
+	Edges     []Edge              `yaml:"edges,omitempty"`
+	Moves     []Relocation        `yaml:"moves,omitempty"`
 }
 
 // Package places one package directory in a layer and names its owner.
@@ -85,7 +89,7 @@ func Parse(data []byte) (*Target, error) {
 		if err := decoder.Decode(&file); err != nil {
 			return nil, fmt.Errorf("parse architecture target: %w", err)
 		}
-		target = Target{Schema: file.Schema, Module: file.Module, Layers: file.Layers, Moves: file.Moves}
+		target = Target{Schema: file.Schema, Module: file.Module, Layers: file.Layers, MayImport: file.MayImport, Moves: file.Moves}
 		if file.Packages != nil {
 			target.Packages = make(map[string]Package, len(file.Packages))
 		}
@@ -112,7 +116,7 @@ const yamlIndent = 2
 func (t *Target) Encode(w io.Writer) error {
 	enc := yaml.NewEncoder(w)
 	enc.SetIndent(yamlIndent)
-	file := targetFile{Schema: SchemaTarget, Module: t.Module, Layers: t.Layers, Moves: t.Moves,
+	file := targetFile{Schema: SchemaTarget, Module: t.Module, Layers: t.Layers, MayImport: t.MayImport, Moves: t.Moves,
 		Packages: make(map[string]packageDeclaration, len(t.Packages))}
 	for name, pkg := range t.Packages {
 		file.Packages[name] = packageDeclaration{Package: pkg}

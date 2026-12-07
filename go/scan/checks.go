@@ -128,6 +128,8 @@ func (t *Tree) FindingsWithLimits(check string, include []string, configured lim
 				out = append(out, Finding{Path: from, Text: fmt.Sprintf("%s -> %s (1)", from, to)})
 			}
 		}
+	case CheckLayerEdges:
+		return nil, ErrNeedsLayerPolicy
 	default:
 		return nil, fmt.Errorf("trussscan: cannot list findings for %q", check)
 	}
@@ -192,7 +194,7 @@ func countsIn(counter, rel string) bool {
 func Checks() []string {
 	names := []string{checkGoStatements, checkProcessExits, checkPanics, checkStoreAssertions,
 		checkSuppressions, checkAmbientTerminal, checkTableTests, checkBodyComments,
-		checkPackageFiles, CheckImportEdges}
+		checkPackageFiles, CheckImportEdges, CheckLayerEdges}
 	sort.Strings(names)
 	return names
 }
@@ -202,7 +204,7 @@ func Known(name string) bool {
 	if _, ok := countersFor(name); ok {
 		return true
 	}
-	return name == checkPackageFiles || name == CheckImportEdges
+	return name == checkPackageFiles || name == CheckImportEdges || name == CheckLayerEdges
 }
 
 // Count runs one check over the tree. include narrows it to matching
@@ -229,6 +231,8 @@ func (t *Tree) CountWithLimits(check string, include []string, configured limits
 		return packageFiles(t, include, configured), nil
 	case CheckImportEdges:
 		return importEdges(t, include), nil
+	case CheckLayerEdges:
+		return nil, ErrNeedsLayerPolicy
 	default:
 		return nil, fmt.Errorf("trussscan: unknown check %q", check)
 	}
