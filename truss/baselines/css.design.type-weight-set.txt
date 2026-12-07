@@ -1,6 +1,6 @@
 # css.design.type-weight-set: Font weights stay within the declared weight set
 # Every font weight, written as a longhand or inside the font shorthand, is one of the weights the project declares in overtruss-web.json.
-# Recorded by `overtruss-rust baseline css.design.type-weight-set`. This list may only shrink.
+# Recorded by `overtruss-web baseline css.design.type-weight-set`. This list may only shrink.
 # Format: <count> <key> or quoted <count> <JSON double-quoted key>
 1 cmd/overtruss/pages/manual.css font-weight:800
 2 cmd/overtruss/pages/report.css font-weight:800

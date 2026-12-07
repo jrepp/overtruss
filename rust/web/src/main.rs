@@ -305,6 +305,7 @@ fn record_baseline(
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
     let text = baseline::record(
+        "overtruss-web",
         truss.code(),
         truss.title(),
         truss.rule(),

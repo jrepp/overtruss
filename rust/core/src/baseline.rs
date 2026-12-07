@@ -183,6 +183,7 @@ pub struct Verdict {
 /// kept in the header with the time `at`. A first baseline grows nothing.
 /// Keys measured at zero are left out.
 pub fn record(
+    producer: &str,
     code: &str,
     title: &str,
     rule: &str,
@@ -217,7 +218,7 @@ pub fn record(
     let mut header = vec![
         format!("{code}: {title}"),
         rule.to_owned(),
-        format!("Recorded by `overtruss-rust baseline {code}`. This list may only shrink."),
+        format!("Recorded by `{producer} baseline {code}`. This list may only shrink."),
         "Format: <count> <key> or quoted <count> <JSON double-quoted key>".to_owned(),
     ];
     header.extend(notes);
@@ -331,7 +332,17 @@ mod tests {
             ("empty".to_owned(), 0),
             (" padded".to_owned(), 1),
         ]);
-        let text = record(CODE, TITLE, RULE, &counts, None, None, "now").unwrap();
+        let text = record(
+            "overtruss-rust",
+            CODE,
+            TITLE,
+            RULE,
+            &counts,
+            None,
+            None,
+            "now",
+        )
+        .unwrap();
         let rows: Vec<_> = text.lines().filter(|line| !line.starts_with('#')).collect();
         assert_eq!(rows, ["quoted 1 \" padded\"", "1 cart", "2 shop"]);
         assert!(text.starts_with("# rust.security.unsafe-budget: "));
@@ -344,12 +355,22 @@ mod tests {
     fn recording_refuses_growth_without_a_reason() {
         let previous = baseline("1 shop\n");
         let counts = Counts::from([("shop".to_owned(), 2)]);
-        let refused = record(CODE, TITLE, RULE, &counts, Some(&previous), None, "now");
+        let refused = record(
+            "overtruss-rust",
+            CODE,
+            TITLE,
+            RULE,
+            &counts,
+            Some(&previous),
+            None,
+            "now",
+        );
         let error = refused.unwrap_err();
         assert!(error.contains("nothing was written"), "{error}");
         assert!(error.contains("shop: 2, allowed 1"), "{error}");
         assert!(
             record(
+                "overtruss-rust",
                 CODE,
                 TITLE,
                 RULE,
@@ -367,6 +388,7 @@ mod tests {
         let previous = baseline("1 shop\n");
         let counts = Counts::from([("shop".to_owned(), 2), ("cart".to_owned(), 1)]);
         let text = record(
+            "overtruss-rust",
             CODE,
             TITLE,
             RULE,
@@ -380,7 +402,17 @@ mod tests {
         assert!(text.lines().any(|line| line == note), "{text}");
         let shrunk = Counts::from([("shop".to_owned(), 1)]);
         let again = Baseline::parse(&text).unwrap();
-        let text = record(CODE, TITLE, RULE, &shrunk, Some(&again), None, "later").unwrap();
+        let text = record(
+            "overtruss-rust",
+            CODE,
+            TITLE,
+            RULE,
+            &shrunk,
+            Some(&again),
+            None,
+            "later",
+        )
+        .unwrap();
         assert!(text.lines().any(|line| line == note), "{text}");
         assert!(text.ends_with("\n1 shop\n"), "{text}");
     }
@@ -388,6 +420,18 @@ mod tests {
     #[test]
     fn a_first_baseline_records_any_count() {
         let counts = Counts::from([("shop".to_owned(), 9)]);
-        assert!(record(CODE, TITLE, RULE, &counts, None, None, "now").is_ok());
+        assert!(
+            record(
+                "overtruss-rust",
+                CODE,
+                TITLE,
+                RULE,
+                &counts,
+                None,
+                None,
+                "now"
+            )
+            .is_ok()
+        );
     }
 }

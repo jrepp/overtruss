@@ -253,6 +253,7 @@ fn record_baseline(
     let previous = read_baseline(root, truss)?;
     let counts = baseline::counts(&findings);
     let text = baseline::record(
+        "overtruss-rust",
         truss.code(),
         truss.title(),
         truss.rule(),
