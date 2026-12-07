@@ -1,6 +1,8 @@
 module github.com/jrepp/overtruss
 
-go 1.27.4
+go 1.27.3
+
+toolchain go1.27.4
 
 ignore ./typescript/node_modules
 
