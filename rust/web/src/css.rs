@@ -8,7 +8,7 @@
 //! names the sheet defines and the `var()` references it writes.
 
 use crate::catalog::Truss;
-use crate::config::{Config, SizeUnit, number};
+use crate::config::{CLAMP_PREFIX, Config, SizeUnit, normalize_clamp, number};
 use crate::names::{Reference, TokenFacts};
 use lightningcss::declaration::DeclarationBlock;
 use lightningcss::printer::PrinterOptions;
@@ -116,18 +116,22 @@ struct Candidate {
     property: &'static str,
     /// The value as the sheet wrote it, canonicalized the way CSS writes it.
     value: String,
-    /// The slot's numeric meaning, when it has one in px/rem or 1..=1000.
+    /// The slot's numeric meaning, when it has one: a px, rem or em size,
+    /// a weight, or a clamp() literal's normalized text.
     numeric: Option<Numeric>,
 }
 
 enum Numeric {
     Size(f32, SizeUnit),
     Weight(f32),
+    /// A `clamp()` size, held as its whitespace-collapsed literal.
+    Clamp(String),
 }
 
-/// Where a slot holds no numeric value — a keyword size, a `calc()`, a
-/// percentage, or the relative `bolder` and `lighter` weights — it can only
-/// be outside a declared scale of px/rem tokens or numeric weights.
+/// Where a slot holds no numeric value — a keyword size, a percentage, a
+/// non-clamp() function such as a `calc()` over a variable, or the relative
+/// `bolder` and `lighter` weights — it can only be outside a declared scale
+/// or weight set.
 fn off(property: &'static str, value: String) -> Candidate {
     Candidate {
         property,
@@ -212,9 +216,10 @@ fn visit_block(
         }
     }
     for candidate in dedupe(candidates) {
-        let outside = match candidate.numeric {
-            Some(Numeric::Size(value, unit)) => !config.allows_size(value, unit),
-            Some(Numeric::Weight(weight)) => !config.allows_weight(weight),
+        let outside = match &candidate.numeric {
+            Some(Numeric::Size(value, unit)) => !config.allows_size(*value, *unit),
+            Some(Numeric::Weight(weight)) => !config.allows_weight(*weight),
+            Some(Numeric::Clamp(literal)) => !config.allows_clamp(literal),
             None => true,
         };
         if outside {
@@ -263,9 +268,10 @@ fn dedupe(candidates: Vec<Candidate>) -> Vec<Candidate> {
     kept
 }
 
-/// Typed font-size values: a px or rem dimension is judged on the declared
-/// scale; every other form — keywords, percentages, `calc()`, other units —
-/// is outside a px/rem scale by construction.
+/// Typed font-size values: a px, rem or em dimension is judged on the
+/// declared scale, and a `clamp()` on its normalized text; every other
+/// form — keywords, percentages, non-clamp() math functions, other units —
+/// is outside by construction.
 fn size_candidates(size: &FontSize, candidates: &mut Vec<Candidate>) {
     let property = "font-size";
     match size {
@@ -273,6 +279,7 @@ fn size_candidates(size: &FontSize, candidates: &mut Vec<Candidate>) {
             let value = match unit {
                 LengthValue::Px(value) => Some((value, SizeUnit::Px)),
                 LengthValue::Rem(value) => Some((value, SizeUnit::Rem)),
+                LengthValue::Em(value) => Some((value, SizeUnit::Em)),
                 _ => None,
             };
             candidates.push(Candidate {
@@ -285,7 +292,7 @@ fn size_candidates(size: &FontSize, candidates: &mut Vec<Candidate>) {
             candidates.push(off(property, format!("{}%", number(*value * 100.0))));
         }
         FontSize::Length(DimensionPercentage::Calc(_)) => {
-            candidates.push(off(property, css(size)));
+            candidates.push(size_text_candidate(property, css(size)));
         }
         // Absolute and relative size keywords, such as `large` or `larger`.
         _ => candidates.push(off(property, css(size))),
@@ -360,7 +367,7 @@ fn font_slot_candidates<'i>(tokens: &[TokenOrValue<'i>], candidates: &mut Vec<Ca
                 break;
             }
             TokenOrValue::Function(function) => {
-                candidates.push(off("font-size", render_function(function)));
+                candidates.push(size_text_candidate("font-size", render_function(function)));
                 break;
             }
             TokenOrValue::Var(variable) => {
@@ -401,7 +408,9 @@ fn slot_candidates<'i>(
             TokenOrValue::Token(Token::Dimension { value, unit, .. }) => {
                 Some(size_dimension(*value, unit))
             }
-            TokenOrValue::Function(function) => Some(off(property, render_function(function))),
+            TokenOrValue::Function(function) => {
+                Some(size_text_candidate(property, render_function(function)))
+            }
             TokenOrValue::Var(variable) => slot_value(variable, property == "font-size"),
             TokenOrValue::Token(Token::Number { value, .. }) if property == "font-weight" => {
                 Some(weight_of(*value))
@@ -501,6 +510,7 @@ fn size_length(unit: &LengthValue) -> Candidate {
     let value = match unit {
         LengthValue::Px(value) => Some((*value, SizeUnit::Px)),
         LengthValue::Rem(value) => Some((*value, SizeUnit::Rem)),
+        LengthValue::Em(value) => Some((*value, SizeUnit::Em)),
         _ => None,
     };
     Candidate {
@@ -515,6 +525,7 @@ fn size_dimension(value: f32, unit: &str) -> Candidate {
     let numeric = match unit.as_str() {
         "px" => Some(Numeric::Size(value, SizeUnit::Px)),
         "rem" => Some(Numeric::Size(value, SizeUnit::Rem)),
+        "em" => Some(Numeric::Size(value, SizeUnit::Em)),
         _ => None,
     };
     Candidate {
@@ -530,6 +541,24 @@ fn size_percent(unit_value: f32, int_value: Option<i32>) -> Candidate {
         None => format!("{}%", number(unit_value * 100.0)),
     };
     off("font-size", percent)
+}
+
+/// A size slot the parser left as text: a `clamp()` literal is judged
+/// against the declared clamp members by normalized text, so how the author
+/// spaced the value does not decide the match; every other form — a
+/// percentage, a `calc()` over a variable — is outside the scale by
+/// construction. Weight slots have no clamp form and keep their finding.
+fn size_text_candidate(property: &'static str, text: String) -> Candidate {
+    let normalized = normalize_clamp(&text);
+    if property == "font-size" && normalized.starts_with(CLAMP_PREFIX) {
+        Candidate {
+            property,
+            value: text,
+            numeric: Some(Numeric::Clamp(normalized)),
+        }
+    } else {
+        off(property, text)
+    }
 }
 
 /// Renders a custom function, such as a `calc()` the parser could not type,
@@ -683,6 +712,73 @@ mod tests {
                 "font-size 12pt is not in the declared type scale",
             ]
         );
+    }
+
+    #[test]
+    fn a_declared_em_size_matches_the_written_value_only() {
+        let findings = scanned(
+            ".a { font-size: .9em; } .b { font-size: 0.9em; } .c { font-size: 1.1em; }",
+            &config(r#"{"font-sizes": ["0.9em"], "font-weights": [400]}"#),
+        );
+        assert_eq!(
+            rows(&findings),
+            ["font-size 1.1em is not in the declared type scale"]
+        );
+    }
+
+    #[test]
+    fn a_declared_clamp_literal_matches_across_spacing() {
+        // The config declares the literal single-spaced; the sheets write it
+        // with extra inner whitespace. The match is on the whitespace
+        // collapsed text, and the typed and token-rendered paths alike.
+        let findings = scanned(
+            ".a { font-size: clamp(.85rem,   1.6vw, 1.2rem); } .b { font-size: clamp(.85rem, 1.6vw, 1.2rem); }
+            .c { font: 600 clamp(.85rem, 1.6vw,  1.2rem)/1.5 system-ui; }",
+            &config(r#"{"font-sizes": ["clamp(.85rem, 1.6vw, 1.2rem)"], "font-weights": [600]}"#),
+        );
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn clamp_literals_match_neither_dimension_members_nor_the_reverse() {
+        // A clamp candidate is outside a scale of rem members even when its
+        // parts are declared, and a dimension candidate is outside a scale
+        // of clamp members: the kinds never cross.
+        let findings = scanned(
+            ".a { font-size: clamp(.85rem, 1.6vw, 1.2rem); }",
+            &config(r#"{"font-sizes": ["0.85rem", "1.2rem"], "font-weights": [400]}"#),
+        );
+        assert_eq!(
+            rows(&findings),
+            ["font-size clamp(.85rem, 1.6vw, 1.2rem) is not in the declared type scale"]
+        );
+        let findings = scanned(
+            ".a { font-size: .85rem; }",
+            &config(r#"{"font-sizes": ["clamp(.85rem, 1.6vw, 1.2rem)"], "font-weights": [400]}"#),
+        );
+        assert_eq!(
+            rows(&findings),
+            ["font-size .85rem is not in the declared type scale"]
+        );
+    }
+
+    #[test]
+    fn a_clamp_over_a_variable_matches_its_declared_literal() {
+        // The token-rendered path keeps the author's spacing; the collapsed
+        // match still holds, and a different literal is a finding.
+        let findings = scanned(
+            ".a { font-size: clamp(.85rem, var(--vw), 1.2rem); }
+            .b { font-size: clamp(.85rem,  var(--vw),  1.2rem); }",
+            &config(
+                r#"{"font-sizes": ["clamp(.85rem, var(--vw), 1.2rem)"], "font-weights": [400]}"#,
+            ),
+        );
+        assert!(findings.is_empty());
+        let findings = scanned(
+            ".a { font-size: clamp(.85rem, var(--vw), 1.2rem); }",
+            &config(r#"{"font-sizes": ["clamp(.85rem, 1.6vw, 1.2rem)"], "font-weights": [400]}"#),
+        );
+        assert!(!rows(&findings).is_empty());
     }
 
     #[test]

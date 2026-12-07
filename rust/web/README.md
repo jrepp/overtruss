@@ -58,16 +58,26 @@ styles to, so `check` exits 2.
 
 ```json
 {
-  "font-sizes": ["0.75rem", "0.875rem", "1rem", "16px", "18px"],
+  "font-sizes": [
+    "0.75rem", "0.875rem", "1rem", "16px", "18px",
+    "0.9em", "clamp(1.8rem, 3vw, 2.5rem)"
+  ],
   "font-weights": [400, 500, 600, 700],
   "token-prefixes": ["--scale", "--space"]
 }
 ```
 
-- `font-sizes` is a list of px or rem sizes, such as `"16px"` or
-  `"0.9375rem"`. A size in any other unit is outside the declared scale.
-  Two entries with the same value and unit are one token: `"16px"` and
-  `"16.0px"` are the same size.
+- `font-sizes` is a list of px, rem and em sizes, such as `"16px"`,
+  `"0.9375rem"` or `"0.9em"`, and of `clamp()` literals such as
+  `"clamp(1.8rem, 3vw, 2.5rem)"`. A size in any other unit is outside the
+  declared scale. Two px/rem/em entries with the same value and unit are
+  one token: `"16px"` and `"16.0px"` are the same size. An `em` entry
+  matches the written em value only, never an absolute size, because `em`
+  is cascade-relative and carries no absolute value to compare. A
+  `clamp()` entry matches a stylesheet `clamp()` whose text, trimmed and
+  with runs of inner whitespace collapsed to one space, is identical — a
+  fluid size is judged as authored, not evaluated — and a `clamp()` entry
+  never matches a px, rem or em member, or the reverse.
 - `font-weights` is a list of weights from 1 to 1000, or the keywords
   `"normal"` (400) and `"bold"` (700).
 - `token-prefixes` is optional and narrows `css.design.tokens-defined` to
@@ -79,9 +89,10 @@ styles to, so `check` exits 2.
   fills in). A path is excluded when it equals a prefix or sits beneath
   one. Excluding a file is a scope declaration in the config, where it
   is reviewed; it is never a silent skip.
-- An unknown key, a size in another unit, a weight outside the range, or a
-  prefix without its dashes is invalid config and exits 2; it is never a
-  finding and never a panic.
+- An unknown key, a size in another unit, a `clamp()` literal without
+  balanced parentheses, a weight outside the range, or a prefix without
+  its dashes is invalid config and exits 2; it is never a finding and
+  never a panic.
 
 ## What the scanner reads
 

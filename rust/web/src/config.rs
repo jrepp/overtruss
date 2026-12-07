@@ -9,9 +9,11 @@ use serde::Deserialize;
 /// `overtruss-TOOL` naming.
 pub const CONFIG_NAME: &str = "overtruss-web.json";
 
-/// One declared size, as `"<number>px"` or `"<number>rem"`. Compared to a
-/// stylesheet value by unit and magnitude, never by text, so `"16.0px"` and
-/// `"16px"` are one token.
+/// One declared px, rem or em size, as `"<number>px"`, `"<number>rem"` or
+/// `"<number>em"`. Compared to a stylesheet value by unit and magnitude,
+/// never by text, so `"16.0px"` and `"16px"` are one token. An `em` is
+/// cascade-relative, so it matches the written value only and is never
+/// converted to an absolute size.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypeSize {
     pub value: f32,
@@ -24,7 +26,30 @@ pub struct TypeSize {
 pub enum SizeUnit {
     Px,
     Rem,
+    /// Relative to the parent font size: matched as written, never
+    /// converted to an absolute size.
+    Em,
 }
+
+/// One `font-sizes` member: a px, rem or em dimension judged by unit and
+/// magnitude, or a `clamp()` literal judged by normalized text.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DeclaredSize {
+    Dimension(TypeSize),
+    Clamp(ClampLiteral),
+}
+
+/// A declared `clamp()` literal: the entry as the config wrote it for
+/// reader-facing rows, and the form matches run on — trimmed, with runs of
+/// inner whitespace collapsed to one space.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClampLiteral {
+    pub raw: String,
+    pub normalized: String,
+}
+
+/// The prefix that marks a `font-sizes` entry as a clamp() literal.
+pub const CLAMP_PREFIX: &str = "clamp(";
 
 /// One declared weight: `1..=1000`, or the keyword `"normal"` (`400`) or
 /// `"bold"` (`700`). Stored as its numeric weight.
@@ -40,7 +65,7 @@ impl TypeWeight {
 /// The declared values a project locks its web styles to.
 #[derive(Debug, Default, PartialEq)]
 pub struct Config {
-    pub font_sizes: Vec<TypeSize>,
+    pub font_sizes: Vec<DeclaredSize>,
     pub font_weights: Vec<TypeWeight>,
     /// The custom-property prefixes `css.design.tokens-defined` checks;
     /// empty checks every `--name`.
@@ -141,12 +166,30 @@ impl Config {
             .any(|declared| (f32::from(declared.value()) - weight).abs() < 1e-3)
     }
 
-    /// Whether a px/rem size is declared.
+    /// Whether a px, rem or em size is declared. A clamp() member matches
+    /// no numeric size.
     pub fn allows_size(&self, value: f32, unit: SizeUnit) -> bool {
-        self.font_sizes
-            .iter()
-            .any(|declared| declared.unit == unit && (declared.value - value).abs() < 1e-4)
+        self.font_sizes.iter().any(|declared| match declared {
+            DeclaredSize::Dimension(size) => size.unit == unit && (size.value - value).abs() < 1e-4,
+            DeclaredSize::Clamp(_) => false,
+        })
     }
+
+    /// Whether a normalized clamp() literal is declared. A dimension
+    /// member matches no clamp() literal.
+    pub fn allows_clamp(&self, normalized: &str) -> bool {
+        self.font_sizes.iter().any(|declared| match declared {
+            DeclaredSize::Clamp(clamp) => clamp.normalized == normalized,
+            DeclaredSize::Dimension(_) => false,
+        })
+    }
+}
+
+/// The form clamp() matches run on: trimmed, with runs of inner whitespace
+/// collapsed to one space, so how an author spaced the value does not
+/// decide the match.
+pub fn normalize_clamp(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Formats a number the way CSS writes it: `16.0` as `16`, `1.5` as `1.5`.
@@ -158,14 +201,57 @@ pub(crate) fn number(value: f32) -> String {
     }
 }
 
-fn parse_size(value: &serde_json::Value) -> Result<TypeSize, String> {
+/// Parses one `font-sizes` entry: a clamp() literal when it names the
+/// function, a px/rem/em dimension otherwise.
+fn parse_size(value: &serde_json::Value) -> Result<DeclaredSize, String> {
     let Some(text) = value.as_str() else {
         return Err(format!(
-            "expected a px or rem size such as \"16px\", got {value}"
+            "expected a size such as \"16px\" or \"clamp(1rem, 2vw, 1.5rem)\", got {value}"
         ));
     };
     let trimmed = text.trim();
-    let invalid = || format!("expected a px or rem size such as \"16px\", got \"{text}\"");
+    if trimmed.starts_with(CLAMP_PREFIX) {
+        return parse_clamp(text, trimmed);
+    }
+    parse_dimension(text, trimmed).map(DeclaredSize::Dimension)
+}
+
+fn parse_clamp(raw: &str, trimmed: &str) -> Result<DeclaredSize, String> {
+    if !paren_balanced(trimmed) {
+        return Err(format!(
+            "expected a clamp() literal with balanced parentheses, got \"{raw}\""
+        ));
+    }
+    Ok(DeclaredSize::Clamp(ClampLiteral {
+        raw: raw.to_owned(),
+        normalized: normalize_clamp(trimmed),
+    }))
+}
+
+/// True when every `(` in the text has a later `)` to close it.
+fn paren_balanced(text: &str) -> bool {
+    let mut depth: usize = 0;
+    for character in text.chars() {
+        match character {
+            '(' => depth += 1,
+            ')' => {
+                if depth == 0 {
+                    return false;
+                }
+                depth -= 1;
+            }
+            _ => {}
+        }
+    }
+    depth == 0
+}
+
+fn parse_dimension(text: &str, trimmed: &str) -> Result<TypeSize, String> {
+    let invalid = || {
+        format!(
+            "expected a size such as \"16px\", \"0.9em\" or \"clamp(1rem, 2vw, 1.5rem)\", got \"{text}\""
+        )
+    };
     // The unit starts after the last digit or dot of the number part.
     let split = trimmed
         .rfind(|c: char| c.is_ascii_digit() || c == '.')
@@ -175,6 +261,7 @@ fn parse_size(value: &serde_json::Value) -> Result<TypeSize, String> {
     let unit = match unit_part {
         "px" => SizeUnit::Px,
         "rem" => SizeUnit::Rem,
+        "em" => SizeUnit::Em,
         _ => return Err(invalid()),
     };
     let parsed = value_part.parse::<f32>().map_err(|_| invalid())?;
@@ -226,16 +313,16 @@ mod tests {
         assert_eq!(
             config.font_sizes,
             [
-                TypeSize {
+                DeclaredSize::Dimension(TypeSize {
                     value: 16.0,
                     unit: SizeUnit::Px,
                     raw: "16px".to_owned()
-                },
-                TypeSize {
+                }),
+                DeclaredSize::Dimension(TypeSize {
                     value: 0.9375,
                     unit: SizeUnit::Rem,
                     raw: "0.9375rem".to_owned()
-                },
+                }),
             ]
         );
         // The keywords carry their numeric weights.
@@ -288,8 +375,54 @@ mod tests {
     }
 
     #[test]
-    fn a_size_outside_px_and_rem_is_invalid() {
-        for text in ["1.2em", "12pt", "16", "PX", ""] {
+    fn em_sizes_are_declared_as_written() {
+        let config = parse(r#"{"font-sizes": ["0.9em"], "font-weights": [400]}"#);
+        assert_eq!(
+            config.font_sizes,
+            [DeclaredSize::Dimension(TypeSize {
+                value: 0.9,
+                unit: SizeUnit::Em,
+                raw: "0.9em".to_owned()
+            })]
+        );
+        assert!(config.allows_size(0.9, SizeUnit::Em));
+        // An em is cascade-relative: it declares the written value only, so
+        // it matches no absolute size, and no absolute member matches an em
+        // candidate.
+        assert!(!config.allows_size(0.9, SizeUnit::Rem));
+        assert!(!config.allows_size(0.9, SizeUnit::Px));
+        assert!(
+            !parse(r#"{"font-sizes": ["14.4px"], "font-weights": [400]}"#)
+                .allows_size(0.9, SizeUnit::Em)
+        );
+    }
+
+    #[test]
+    fn clamp_literals_are_declared_by_normalized_text() {
+        let config = parse(
+            r#"{"font-sizes": ["  clamp(.85rem, 1.6vw,   1.2rem)  "], "font-weights": [400]}"#,
+        );
+        assert_eq!(
+            config.font_sizes,
+            [DeclaredSize::Clamp(ClampLiteral {
+                raw: "  clamp(.85rem, 1.6vw,   1.2rem)  ".to_owned(),
+                normalized: "clamp(.85rem, 1.6vw, 1.2rem)".to_owned()
+            })]
+        );
+        assert!(config.allows_clamp("clamp(.85rem, 1.6vw, 1.2rem)"));
+        assert!(!config.allows_clamp("clamp(.9rem, 1.6vw, 1.2rem)"));
+        // The kinds never cross: a clamp member matches no numeric size,
+        // and a dimension member no clamp literal.
+        assert!(!config.allows_size(0.85, SizeUnit::Rem));
+        assert!(
+            !parse(r#"{"font-sizes": ["16px"], "font-weights": [400]}"#)
+                .allows_clamp("clamp(16px, 1.6vw, 1.2rem)")
+        );
+    }
+
+    #[test]
+    fn a_size_outside_px_rem_and_em_is_invalid() {
+        for text in ["12pt", "16", "PX", "em", ""] {
             let error = Config::parse(&format!(
                 r#"{{"font-sizes": ["{text}"], "font-weights": [400]}}"#
             ))
@@ -309,6 +442,18 @@ mod tests {
     fn a_non_string_size_is_invalid() {
         let error = Config::parse(r#"{"font-sizes": [16], "font-weights": [400]}"#).unwrap_err();
         assert!(error.contains("font-sizes[0]"), "{error}");
+    }
+
+    #[test]
+    fn an_unbalanced_clamp_literal_is_invalid() {
+        for text in ["clamp(1rem, 2vw, 1.5rem", "clamp(1rem))", "clamp("] {
+            let error = Config::parse(&format!(
+                r#"{{"font-sizes": ["{text}"], "font-weights": [400]}}"#
+            ))
+            .unwrap_err();
+            assert!(error.contains("font-sizes[0]"), "{text}: {error}");
+            assert!(error.contains("balanced parentheses"), "{text}: {error}");
+        }
     }
 
     #[test]
