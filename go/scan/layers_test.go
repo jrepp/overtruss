@@ -46,12 +46,13 @@ func siblingPolicy() matrixPolicy {
 	}
 }
 
+// TestLayerEdgesReportSiblingImportsAndAllowTooling places the client in a
+// nested module whose path lies under the root module's.
 func TestLayerEdgesReportSiblingImportsAndAllowTooling(t *testing.T) {
 	tr := &Tree{
 		Module: testModuleM,
 		Nested: []string{"client"},
 		Files: map[string]FileFacts{
-			// A nested module whose path lies under the root module's.
 			"client/sdk/sdk.go":            {Imports: []string{testModuleM + "/internal/store"}},
 			"internal/store/store.go":      {},
 			"internal/testkit/kit.go":      {Imports: []string{testModuleM + "/client/sdk", testModuleM + "/internal/store"}},
