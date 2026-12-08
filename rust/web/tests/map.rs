@@ -85,8 +85,12 @@ fn map_writes_the_shared_bundle() {
     metrics["started_at"] = "1970-01-01T00:00:00Z".into();
     metrics["total_ms"] = 0.into();
     metrics["workers"][0]["ms"] = 0.into();
+    // The golden pins a representative producer version; the binary reports
+    // the workspace's own, which moves with releases. Compare content, not
+    // the release stamp.
+    let expected: serde_json::Value = serde_json::from_str(GOLDEN).unwrap();
+    bundle["result"]["producer"]["version"] = expected["result"]["producer"]["version"].clone();
     let pinned = serde_json::to_string_pretty(&bundle).unwrap();
-    let expected = serde_json::from_str::<serde_json::Value>(GOLDEN).unwrap();
     assert_eq!(
         format!("{pinned}\n"),
         format!("{}\n", serde_json::to_string_pretty(&expected).unwrap())
