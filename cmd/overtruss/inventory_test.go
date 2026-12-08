@@ -337,6 +337,40 @@ func TestMapCoverageGenerationAndOptOut(t *testing.T) {
 	require.Contains(t, bundle.Result.Excluded[0].Reason, "intentional failure")
 }
 
+func TestMapPartialCoverageDegradesVisiblyWhenSomePackagesFail(t *testing.T) {
+	root := t.TempDir()
+	reg := builtinRegistry(t)
+	reg.Trusses = []engine.Truss{*trussByID(reg, testCoverageTarget)}
+	data, err := yaml.Marshal(reg)
+	require.NoError(t, err)
+	for name, content := range map[string]string{
+		moduleManifestFile:   "module example.test/partialcov\n\ngo 1.24\n",
+		testRegistryFile:     string(data),
+		"okpkg/ok.go":        "package okpkg\n\nfunc Value() int { return 1 }\n",
+		"okpkg/ok_test.go":   "package okpkg\n\nimport \"testing\"\n\nfunc TestValue(t *testing.T) { if Value() != 1 { t.Fatal() } }\n",
+		"badpkg/bad.go":      "package badpkg\n\nfunc Value() int { return 2 }\n",
+		"badpkg/bad_test.go": "package badpkg\n\nimport \"testing\"\n\nfunc TestValue(t *testing.T) { t.Fatal(\"boom\") }\n",
+	} {
+		file := filepath.Join(root, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(file), privateDirMode))
+		require.NoError(t, os.WriteFile(file, []byte(content), privateFileMode))
+	}
+	args := []string{flagRoot, root, flagRegistry, testRegistryFile, flagOut, "report.html"}
+	var stdout, stderr bytes.Buffer
+	require.Equal(t, 1, mapCmdWithConfig(t.Context(), &stdout, &stderr, args, testProcessConfig()))
+	bundle := pageBundle(t, filepath.Join(root, "report.html"))
+	require.Contains(t, bundle.CoverageSource, "partial: 1 package(s) failed tests or build")
+	require.Contains(t, bundle.CoverageNote, "partial coverage: 1 package(s) failed tests or build")
+	require.Contains(t, bundle.CoverageNote, "example.test/partialcov/badpkg")
+	require.Empty(t, bundle.Result.Excluded)
+	scope := outcomeOf(t, bundle, testCoverageTarget).CoverageScope
+	require.NotNil(t, scope)
+	require.True(t, scope.Generated)
+	require.False(t, scope.Complete)
+	require.Contains(t, scope.Packages, "example.test/partialcov/okpkg")
+	require.Contains(t, scope.Missing, "example.test/partialcov/badpkg")
+}
+
 func TestMapUncuratedPreviewsKeepAuditExcluded(t *testing.T) {
 	root := t.TempDir()
 	for name, content := range map[string]string{
