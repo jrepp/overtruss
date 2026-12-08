@@ -284,7 +284,9 @@ func lintIssues(ctx context.Context, root string, environ, linters, targets []st
 		return nil, err
 	}
 	targets = append(configArgs, targets...)
-	cmd := tool.command(ctx, lintArgs(linters, targets)...)
+	// #nosec G204 -- linter names come from the checked-in registry; targets are validated.
+	cmd := exec.CommandContext(ctx, "golangci-lint", lintArgs(linters, targets)...)
+	tool.apply(cmd)
 	cmd.Dir = root
 	cmd.Env = append(slices.Clone(environ), "GOFLAGS=-buildvcs=false")
 	var stdout, stderr bytes.Buffer

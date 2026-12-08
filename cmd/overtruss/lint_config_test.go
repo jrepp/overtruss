@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -127,4 +128,101 @@ func readLintConsumerResult(t *testing.T, root, path string) engine.Result {
 func writeLintConsumerFile(t *testing.T, root, name, content string) {
 	t.Helper()
 	require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte(content), privateFileMode))
+}
+
+func writeFakeExecutable(t *testing.T, path, script string) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), privateDirMode))
+	require.NoError(t, os.WriteFile(path, []byte(script), 0o700))
+}
+
+func testCacheEnv(root string, pathDirs ...string) []string {
+	list := ""
+	for i, d := range pathDirs {
+		if i > 0 {
+			list += string(os.PathListSeparator)
+		}
+		list += d
+	}
+	return []string{
+		"PATH=" + list,
+		"HOME=" + root,
+		"XDG_CACHE_HOME=" + filepath.Join(root, "cache"),
+		"LocalAppData=" + filepath.Join(root, "cache"),
+	}
+}
+
+func TestResolveLintCommandPrefersPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script stubs require POSIX")
+	}
+	root := t.TempDir()
+	binDir := filepath.Join(root, "bin")
+	want := filepath.Join(binDir, golangciLintBinary)
+	writeFakeExecutable(t, want, "#!/bin/sh\nexit 0\n")
+
+	got, err := resolveLintCommand(t.Context(), testCacheEnv(root, binDir))
+	require.NoError(t, err)
+	require.Equal(t, want, got.path)
+	require.Empty(t, got.prefix)
+}
+
+func TestResolveLintCommandUsesCachedBinary(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script stubs require POSIX")
+	}
+	root := t.TempDir()
+	env := testCacheEnv(root)
+	cached, ok := lintCacheBinary(env)
+	require.True(t, ok)
+	writeFakeExecutable(t, cached, "#!/bin/sh\nexit 0\n")
+
+	got, err := resolveLintCommand(t.Context(), env)
+	require.NoError(t, err)
+	require.Equal(t, cached, got.path)
+	require.Empty(t, got.prefix)
+}
+
+func TestResolveLintCommandInstallsOnDemandIntoCache(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script stubs require POSIX")
+	}
+	root := t.TempDir()
+	binDir := filepath.Join(root, "bin")
+	fakeGo := filepath.Join(binDir, "go")
+	writeFakeExecutable(t, fakeGo, "#!/bin/sh\nif [ \"$1\" = \"install\" ] && [ -n \"$GOBIN\" ]; then\n  printf '#!/bin/sh\\nexit 0\\n' > \"$GOBIN/golangci-lint\"\n  /bin/chmod 0700 \"$GOBIN/golangci-lint\"\n  exit 0\nfi\nexit 1\n")
+
+	env := testCacheEnv(root, binDir)
+	want, ok := lintCacheBinary(env)
+	require.True(t, ok)
+
+	got, err := resolveLintCommand(t.Context(), env)
+	require.NoError(t, err)
+	require.Equal(t, want, got.path)
+	require.Empty(t, got.prefix)
+	require.FileExists(t, want)
+}
+
+func TestResolveLintCommandFallsBackToGoRunWhenCacheUnavailable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script stubs require POSIX")
+	}
+	root := t.TempDir()
+	binDir := filepath.Join(root, "bin")
+	fakeGo := filepath.Join(binDir, "go")
+	writeFakeExecutable(t, fakeGo, "#!/bin/sh\nexit 0\n")
+
+	env := []string{"PATH=" + binDir}
+	got, err := resolveLintCommand(t.Context(), env)
+	require.NoError(t, err)
+	require.Equal(t, fakeGo, got.path)
+	require.Equal(t, []string{"run", golangciLintTarget}, got.prefix)
+}
+
+func TestResolveLintCommandErrorsWhenNeitherLintNorGoFound(t *testing.T) {
+	root := t.TempDir()
+	_, err := resolveLintCommand(t.Context(), testCacheEnv(root))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), golangciLintBinary)
+	require.Contains(t, err.Error(), golangciLintTarget)
 }
