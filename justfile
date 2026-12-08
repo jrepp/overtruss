@@ -200,14 +200,6 @@ contract-test: site-test
     set -euo pipefail
     work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
     go run ./cmd/overtruss map --out "$work/map.html" --data "$work/go.json" >/dev/null || [[ $? -eq 1 ]]
-    cargo -V
-    rustup show active-toolchain || true
-    env | grep -i cargo || true
-    cat "${CARGO_HOME:-$HOME/.cargo}/config.toml" 2>/dev/null || cat ~/.cargo/config.toml 2>/dev/null || echo NO_CARGO_CONFIG
-    cargo metadata --format-version 1 >/dev/null 2>/tmp/meta.err; echo META_EXIT: $?
-    head -6 /tmp/meta.err
-    git diff -- Cargo.lock | head -40 || true
-    git checkout -- Cargo.lock 2>/dev/null || true
     cargo run --quiet --locked -p overtruss-rust -- map --data "$work/rust.json" >/dev/null || [[ $? -eq 1 ]]
     node site/test/contract.mjs "$work/go.json" "$work/rust.json"
 

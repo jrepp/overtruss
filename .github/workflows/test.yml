@@ -55,10 +55,6 @@ jobs:
       - uses: extractions/setup-just@v4
       # Program-evidence trusses resolve calls into the standard library's sources.
       - run: rustup component add rustfmt clippy rust-src
-      - name: Debug cargo resolution
-        run: |
-          cargo -V; rustup -V; rustup show; cat rust-toolchain.toml
-          cargo metadata --locked --format-version 1 > /dev/null && echo METADATA_OK || cargo metadata --locked 2>&1 | head -20
       - run: just rust-test
 
   site:
