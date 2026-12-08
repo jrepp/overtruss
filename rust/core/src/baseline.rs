@@ -7,12 +7,21 @@
 //! with JSON escapes, which Go's string unquoting also reads. Reading and
 //! writing the file is the caller's; everything here is pure.
 
-use crate::catalog::{Finding, Truss};
+use crate::catalog::Finding;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
 /// Findings counted by key.
-pub(crate) type Counts = BTreeMap<String, usize>;
+pub type Counts = BTreeMap<String, usize>;
+
+/// The truss's public words: the code a finding names, the title the
+/// inventory prints and the rule it holds the tree to. One bundle, so
+/// every caller hands the catalog's row exactly once.
+pub struct Words<'a> {
+    pub code: &'a str,
+    pub title: &'a str,
+    pub rule: &'a str,
+}
 
 /// Starts the header line that records a decision to let a baseline grow.
 /// The lines are kept when the baseline is recorded again.
@@ -25,13 +34,15 @@ const ALLOWLIST_PRAGMA: &str = " # pragma: allowlist secret";
 /// How many grown keys a note or refusal names before counting the rest.
 const SHOWN: usize = 5;
 
-/// The baseline's path relative to the workspace root.
-pub(crate) fn path(truss: Truss) -> String {
-    format!("truss/baselines/{}.txt", truss.code())
+/// A baseline's path relative to the workspace root. Every producer stores
+/// its baselines at the same relative path, so the repository's allowance
+/// tooling reads them all.
+pub fn path(code: &str) -> String {
+    format!("truss/baselines/{code}.txt")
 }
 
 /// Counts the findings that carry a key.
-pub(crate) fn counts(findings: &[Finding]) -> Counts {
+pub fn counts(findings: &[Finding]) -> Counts {
     let mut counts = Counts::new();
     for key in findings.iter().filter_map(|finding| finding.key.as_ref()) {
         *counts.entry(key.clone()).or_default() += 1;
@@ -41,20 +52,20 @@ pub(crate) fn counts(findings: &[Finding]) -> Counts {
 
 /// A recorded baseline: the allowance of each key and the grow notes of its header.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Baseline {
+pub struct Baseline {
     allowed: Counts,
     notes: Vec<String>,
 }
 
 /// A truss's baseline as a run found it: where it is and what it holds.
-pub(crate) struct Allowance {
-    pub(crate) path: String,
+pub struct Allowance {
+    pub path: String,
     /// Why the file could not be read or parsed, when it could not.
-    pub(crate) baseline: Result<Baseline, String>,
+    pub baseline: Result<Baseline, String>,
 }
 
 impl Baseline {
-    pub(crate) fn parse(text: &str) -> Result<Self, String> {
+    pub fn parse(text: &str) -> Result<Self, String> {
         let mut baseline = Self::default();
         for (index, line) in text.lines().enumerate() {
             let number = index + 1;
@@ -98,12 +109,12 @@ impl Baseline {
     }
 
     /// The recorded debt.
-    pub(crate) fn total(&self) -> usize {
+    pub fn total(&self) -> usize {
         self.allowed.values().sum()
     }
 
     /// How many keys carry an allowance.
-    pub(crate) fn entries(&self) -> usize {
+    pub fn entries(&self) -> usize {
         self.allowed.len()
     }
 
@@ -112,7 +123,7 @@ impl Baseline {
     }
 
     /// The keys holding more than their allowance, as `key: N, allowed M`.
-    pub(crate) fn grown(&self, counts: &Counts) -> Vec<String> {
+    pub fn grown(&self, counts: &Counts) -> Vec<String> {
         counts
             .iter()
             .filter(|(key, count)| **count > self.allowed(key))
@@ -123,7 +134,7 @@ impl Baseline {
     /// The keys holding fewer than their allowance, as
     /// `key: now N, baseline says M`. Lowering them stops the slack being
     /// spent again.
-    pub(crate) fn stale(&self, counts: &Counts) -> Vec<String> {
+    pub fn stale(&self, counts: &Counts) -> Vec<String> {
         self.allowed
             .iter()
             .filter(|(key, allowed)| counts.get(*key).copied().unwrap_or(0) < **allowed)
@@ -137,7 +148,7 @@ impl Baseline {
     /// What `check` reports against this baseline: the findings of each key
     /// over its allowance followed by one line per such key, and the stale
     /// rows. A finding without a key has no allowance and is always reported.
-    pub(crate) fn judge(&self, findings: &[Finding], path: &str) -> Verdict {
+    pub fn judge(&self, findings: &[Finding], path: &str) -> Verdict {
         let counts = counts(findings);
         let over: BTreeMap<&str, usize> = counts
             .iter()
@@ -168,25 +179,27 @@ impl Baseline {
 }
 
 /// What a check concludes against a baseline.
-pub(crate) struct Verdict {
+pub struct Verdict {
     /// The lines to print; any line fails the check.
-    pub(crate) rows: Vec<String>,
+    pub rows: Vec<String>,
     /// Keys whose allowance is above what was measured.
-    pub(crate) stale: Vec<String>,
+    pub stale: Vec<String>,
 }
 
-/// Renders the baseline that records `counts`. Against a previous baseline a
-/// key may only shrink: a rise is refused unless `grow_reason` explains it,
-/// and the explanation is kept in the header with the time `at`. A first
-/// baseline grows nothing. Keys measured at zero are left out.
-pub(crate) fn record(
-    truss: Truss,
+/// Renders the baseline that records `counts` for the truss named by `code`,
+/// `title` and `rule`. Against a previous baseline a key may only shrink: a
+/// rise is refused unless `grow_reason` explains it, and the explanation is
+/// kept in the header with the time `at`. A first baseline grows nothing.
+/// Keys measured at zero are left out.
+pub fn record(
+    producer: &str,
+    words: &Words,
     counts: &Counts,
     previous: Option<&Baseline>,
     grow_reason: Option<&str>,
     at: &str,
 ) -> Result<String, String> {
-    let code = truss.code();
+    let Words { code, title, rule } = *words;
     let mut notes = previous
         .map(|baseline| baseline.notes.clone())
         .unwrap_or_default();
@@ -211,9 +224,12 @@ pub(crate) fn record(
     }
     let mut text = String::new();
     let mut header = vec![
-        format!("{code}: {}", truss.title()),
-        truss.rule().to_owned(),
-        format!("Recorded by `overtruss-rust baseline {code}`. This list may only shrink."),
+        format!("{code}: {title}"),
+        rule.to_owned(),
+        format!(
+            "Recorded by `{producer} baseline {}`. This list may only shrink.",
+            words.code
+        ),
         "Format: <count> <key> or quoted <count> <JSON double-quoted key>".to_owned(),
     ];
     header.extend(notes);
@@ -247,6 +263,12 @@ fn summarize(keys: &[String]) -> String {
 mod tests {
     use super::*;
 
+    const WORDS: Words = Words {
+        code: CODE,
+        title: TITLE,
+        rule: RULE,
+    };
+
     fn finding(key: &str, line: u32) -> Finding {
         Finding {
             file: Some("lib.rs".to_owned()),
@@ -262,6 +284,9 @@ mod tests {
     }
 
     const PATH: &str = "truss/baselines/rust.security.unsafe-budget.txt";
+    const CODE: &str = "rust.security.unsafe-budget";
+    const TITLE: &str = "Unsafe code stays within each crate's recorded budget";
+    const RULE: &str = "Production code writes no unsafe beyond the budget.";
 
     #[test]
     fn a_count_at_its_allowance_passes() {
@@ -324,7 +349,7 @@ mod tests {
             ("empty".to_owned(), 0),
             (" padded".to_owned(), 1),
         ]);
-        let text = record(Truss::UnsafeBudget, &counts, None, None, "now").unwrap();
+        let text = record("overtruss-rust", &WORDS, &counts, None, None, "now").unwrap();
         let rows: Vec<_> = text.lines().filter(|line| !line.starts_with('#')).collect();
         assert_eq!(rows, ["quoted 1 \" padded\"", "1 cart", "2 shop"]);
         assert!(text.starts_with("# rust.security.unsafe-budget: "));
@@ -337,13 +362,21 @@ mod tests {
     fn recording_refuses_growth_without_a_reason() {
         let previous = baseline("1 shop\n");
         let counts = Counts::from([("shop".to_owned(), 2)]);
-        let refused = record(Truss::UnsafeBudget, &counts, Some(&previous), None, "now");
+        let refused = record(
+            "overtruss-rust",
+            &WORDS,
+            &counts,
+            Some(&previous),
+            None,
+            "now",
+        );
         let error = refused.unwrap_err();
         assert!(error.contains("nothing was written"), "{error}");
         assert!(error.contains("shop: 2, allowed 1"), "{error}");
         assert!(
             record(
-                Truss::UnsafeBudget,
+                "overtruss-rust",
+                &WORDS,
                 &counts,
                 Some(&previous),
                 Some("  "),
@@ -358,7 +391,8 @@ mod tests {
         let previous = baseline("1 shop\n");
         let counts = Counts::from([("shop".to_owned(), 2), ("cart".to_owned(), 1)]);
         let text = record(
-            Truss::UnsafeBudget,
+            "overtruss-rust",
+            &WORDS,
             &counts,
             Some(&previous),
             Some("FFI to the\n allocator; owner decided"),
@@ -369,7 +403,15 @@ mod tests {
         assert!(text.lines().any(|line| line == note), "{text}");
         let shrunk = Counts::from([("shop".to_owned(), 1)]);
         let again = Baseline::parse(&text).unwrap();
-        let text = record(Truss::UnsafeBudget, &shrunk, Some(&again), None, "later").unwrap();
+        let text = record(
+            "overtruss-rust",
+            &WORDS,
+            &shrunk,
+            Some(&again),
+            None,
+            "later",
+        )
+        .unwrap();
         assert!(text.lines().any(|line| line == note), "{text}");
         assert!(text.ends_with("\n1 shop\n"), "{text}");
     }
@@ -377,6 +419,6 @@ mod tests {
     #[test]
     fn a_first_baseline_records_any_count() {
         let counts = Counts::from([("shop".to_owned(), 9)]);
-        assert!(record(Truss::UnsafeBudget, &counts, None, None, "now").is_ok());
+        assert!(record("overtruss-rust", &WORDS, &counts, None, None, "now").is_ok());
     }
 }

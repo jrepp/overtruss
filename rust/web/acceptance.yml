@@ -1,0 +1,36 @@
+# Truss acceptance matrix: one case per truss `overtruss-web list` prints.
+# Each case names a negative root (code the truss must report) and a
+# positive one (code it must accept) under `fixtures`, replayed through the
+# released executable. `just web-acceptance` executes the matrix and fails
+# when an implemented truss has no case here.
+#
+# Kinds:
+#   ratchet     the truss keys its findings and reads the shrink-only
+#               baseline at truss/baselines/CODE.txt; the negative root
+#               records its exact stdout in findings.txt.
+#   structural  the truss counts every finding and takes no baseline; a
+#               recorded baseline is invalid input.
+#
+# measurement is the exact number of findings the negative root reports;
+# the positive root reports none.
+
+schema: truss-acceptance/v1
+language: css
+fixtures: rust/web/tests/fixtures
+
+cases:
+  - truss: css.design.type-scale
+    kind: ratchet
+    negative: css.design.type-scale/bad
+    positive: css.design.type-scale/clean
+    measurement: 5
+  - truss: css.design.type-weight-set
+    kind: ratchet
+    negative: css.design.type-weight-set/bad
+    positive: css.design.type-weight-set/clean
+    measurement: 5
+  - truss: css.design.tokens-defined
+    kind: structural
+    negative: css.design.tokens-defined/bad
+    positive: css.design.tokens-defined/clean
+    measurement: 5

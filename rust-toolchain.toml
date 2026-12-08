@@ -1,0 +1,5 @@
+# The lock file and the checker behavior are verified against this
+# toolchain; move the pin deliberately, together with Cargo.lock, in the
+# same change.
+[toolchain]
+channel = "1.99.1"

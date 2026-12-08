@@ -65,6 +65,9 @@ type acceptanceCase struct {
 	Positive    string      `yaml:"positive,omitempty"`
 	Generate    string      `yaml:"generate,omitempty"`
 	Reason      string      `yaml:"reason,omitempty"`
+	// Measurement records the web index's exact negative count; the other
+	// indexes derive it from the negative fixture's findings.txt.
+	Measurement int `yaml:"measurement,omitempty"`
 }
 
 func loadAcceptanceIndex(t *testing.T) acceptanceIndex {

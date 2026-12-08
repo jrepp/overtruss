@@ -1,0 +1,109 @@
+{
+  "schema": "overtruss/map/v1",
+  "language": "rust",
+  "project": "shop",
+  "registry": "built-in catalog",
+  "vocabulary": {
+    "language": "Rust",
+    "unit": {
+      "singular": "module",
+      "plural": "modules"
+    },
+    "group": {
+      "singular": "crate",
+      "plural": "crates"
+    },
+    "edge": {
+      "singular": "use",
+      "plural": "uses",
+      "outgoing": "Uses",
+      "incoming": "Used by"
+    }
+  },
+  "totals": {
+    "files": 2,
+    "lines": 10
+  },
+  "catalog": [
+    {
+      "code": "rust.security.unsafe-budget",
+      "family": "security",
+      "title": "Unsafe code stays within each crate's recorded budget",
+      "rule": "Production code of a workspace member writes no `unsafe` block, function, implementation or trait beyond what its crate's baseline allows.",
+      "fix": "Replace the `unsafe` code with a safe abstraction. If the owner accepts it, record the count with `overtruss-rust baseline rust.security.unsafe-budget --grow-reason \"<why, and who decided>\"`.",
+      "mode": "ratchet",
+      "points": [],
+      "control": "program-facts",
+      "allowance": {
+        "path": "truss/baselines/rust.security.unsafe-budget.txt",
+        "allowed": 2,
+        "stale": [
+          "shop: now 1, baseline says 2"
+        ]
+      }
+    }
+  ],
+  "result": {
+    "schema": "truss-result/v1",
+    "point": "nightly",
+    "kind": "audit",
+    "scope": {
+      "whole": true
+    },
+    "producer": {
+      "tool": "overtruss-rust",
+      "version": "0.1.0-rc.2"
+    },
+    "outcomes": [
+      {
+        "truss_code": "rust.security.unsafe-budget",
+        "status": "violation",
+        "existing_count": 1,
+        "sites": [
+          {
+            "label": "shop",
+            "count": 1,
+            "files": [
+              "lib.rs"
+            ]
+          }
+        ],
+        "ratchet_baseline": {
+          "entries": 2
+        }
+      }
+    ],
+    "metrics": {
+      "started_at": "2026-12-03T19:51:35Z",
+      "total_ms": 9,
+      "workers": [
+        {
+          "kind": "program-facts",
+          "ms": 9,
+          "trusses": 1
+        }
+      ]
+    }
+  },
+  "occurrences": [
+    {
+      "truss_code": "rust.security.unsafe-budget",
+      "path": "lib.rs",
+      "text": "lib.rs:1 unsafe block in shop::f (unsafe code in crate shop)"
+    }
+  ],
+  "units": [
+    {
+      "id": "shop",
+      "group": "shop",
+      "depends_on": [],
+      "files": [
+        {
+          "path": "lib.rs",
+          "lines": 10
+        }
+      ]
+    }
+  ],
+  "coverage_note": "overtruss-rust does not read a coverage profile yet"
+}

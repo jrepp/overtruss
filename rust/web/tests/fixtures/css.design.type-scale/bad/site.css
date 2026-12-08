@@ -1,0 +1,25 @@
+:root {
+  --scale-label: 16px;
+}
+
+.title {
+  font-size: 19px;
+}
+
+.card {
+  font: 600 var(--scale-label)/1.5 system-ui;
+}
+
+.fallback {
+  font-size: var(--scale-missing, 21px);
+}
+
+.legacy {
+  font-size: 1.2em;
+}
+
+@media (min-width: 40em) {
+  .title {
+    font-size: 18px;
+  }
+}

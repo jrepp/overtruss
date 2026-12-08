@@ -1,0 +1,5 @@
+css.design.tokens-defined site.css var(--space-base) resolves to no definition
+css.design.tokens-defined site.css var(--color-accent) resolves to no definition
+css.design.tokens-defined src/Banner.tsx var(--color-canvas-dark) resolves to no definition
+css.design.tokens-defined src/Card.astro var(--color-canvas-dark) resolves to no definition
+css.design.tokens-defined src/Card.astro var(--color-ghost) resolves to no definition

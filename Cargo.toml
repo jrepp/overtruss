@@ -1,5 +1,5 @@
 [workspace]
-members = ["rust"]
+members = ["rust", "rust/core", "rust/web"]
 resolver = "3"
 
 # The version of the next or current release. `X.Y.Z-rc.N` on main publishes a
@@ -15,7 +15,7 @@ opt-level = 2
 # `overtruss-rust check rust.architecture.layered-imports` holds the code to it.
 [[workspace.metadata.overtruss.architecture.layers]]
 name = "cli"
-units = ["overtruss_rust"]
+units = ["overtruss_rust", "overtruss_web"]
 
 [[workspace.metadata.overtruss.architecture.layers]]
 name = "rules"
@@ -28,5 +28,5 @@ units = ["overtruss_rust::cargo", "overtruss_rust::facts"]
 
 [[workspace.metadata.overtruss.architecture.layers]]
 name = "model"
-units = ["overtruss_rust::arch", "overtruss_rust::baseline", "overtruss_rust::catalog", "overtruss_rust::result"]
+units = ["overtruss_rust::arch", "overtruss_core"]
 forbid-effects = ["clock", "env", "fs", "net", "process", "terminal"]

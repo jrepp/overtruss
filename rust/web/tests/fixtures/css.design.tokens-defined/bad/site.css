@@ -1,0 +1,13 @@
+:root {
+  --color-canvas: white;
+  --space-3: var(--space-base);
+}
+
+.card {
+  color: var(--color-canvas);
+  margin: var(--space-3);
+}
+
+.footer {
+  color: var(--color-accent, blue);
+}

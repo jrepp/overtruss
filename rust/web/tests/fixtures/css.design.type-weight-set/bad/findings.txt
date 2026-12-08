@@ -1,0 +1,5 @@
+css.design.type-weight-set font-weight 550 is not in the declared weight set
+css.design.type-weight-set font-weight 900 is not in the declared weight set
+css.design.type-weight-set font-weight 650 is not in the declared weight set
+css.design.type-weight-set font-weight bolder is not in the declared weight set
+css.design.type-weight-set font-weight 300 is not in the declared weight set

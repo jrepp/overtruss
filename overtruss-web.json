@@ -1,0 +1,25 @@
+{
+  "font-sizes": [
+    ".78rem",
+    ".8rem",
+    ".88rem",
+    ".9rem",
+    ".92rem",
+    ".95rem",
+    "1rem",
+    "1.4rem",
+    "11px",
+    "12px",
+    "13px"
+  ],
+  "font-weights": [
+    400,
+    600,
+    700,
+    900
+  ],
+  "exclude": [
+    "site/dist",
+    "rust/web/tests/fixtures"
+  ]
+}

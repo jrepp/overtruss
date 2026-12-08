@@ -23,6 +23,26 @@ JVM, TypeScript, Go or Rust audits. See
 [language import checks](https://github.com/jrepp/overtruss/blob/main/docs/java-and-typescript.md)
 for policy syntax and audit scope.
 
+The native web frontend `overtruss-web` holds a web project's styles to the
+design system it declares, in standalone files and in the style and script
+blocks embedded in `.astro` components and `.html` documents. Run
+`overtruss-web check CODE ROOT` from the audit root: css.design.type-scale
+reports a font size outside the sizes `overtruss-web.json` declares in
+`font-sizes`, css.design.type-weight-set reports a font weight outside its
+`font-weights`, and css.design.tokens-defined reports a `var()` reference
+that names no token the audited tree defines. `token-prefixes` narrows the
+token check to the names carrying a declared prefix, and `exclude` lists
+root-relative paths the audit does not read. Exit 0 is clean, 1 is findings,
+and 2 is invalid input: a missing or invalid config, a source file that does
+not parse, or a malformed baseline. The two font checks are ratchets: run
+`overtruss-web baseline CODE ROOT` to record their counts at
+truss/baselines/CODE.txt, and `check` then fails only a count above its row,
+so recorded debt shrinks but never grows. Run `overtruss-web audit [--json]
+ROOT` for the inventory of all three checks; it emits the `truss-result/v1`
+artifact the other producers emit, and `overtruss report` combines it with
+them. See [the web and CSS checks](https://github.com/jrepp/overtruss/blob/main/docs/web-and-css.md)
+for the config keys, the embedded shapes and the baseline contract.
+
 ## Read the evidence
 
 A code has the form language.family.rule-name. Retain the complete code when referring to a finding. Inspect the named file, package or dependency and its acceptance example before proposing a fix. A structural signal can be intentional. For example, a widely imported package can be an appropriate owner of a shared contract.

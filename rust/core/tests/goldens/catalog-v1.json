@@ -1,0 +1,98 @@
+[
+  {
+    "code": "rust.workspace.path-dependencies-are-members",
+    "title": "Local path dependencies belong to the Cargo workspace",
+    "rule": "A local path dependency of a workspace member is itself a workspace member.",
+    "fix": "Add the package to the workspace members, or depend on a released version."
+  },
+  {
+    "code": "rust.workspace.registry-dependencies-have-version-constraints",
+    "title": "Registry dependencies declare a version constraint",
+    "rule": "A registry dependency of a workspace member states a version requirement other than `*`.",
+    "fix": "State the version the code was written against, such as `1.4`."
+  },
+  {
+    "code": "rust.workspace.git-dependencies-pin-commits",
+    "title": "Git dependencies pin a full commit revision",
+    "rule": "A Git dependency of a workspace member names a full 40-digit commit in `rev`.",
+    "fix": "Replace the branch, tag or short revision with the full commit in `rev`."
+  },
+  {
+    "code": "rust.architecture.declared-layers",
+    "title": "Every production module belongs to a declared layer",
+    "rule": "Every production module is owned by a unit of a declared layer.",
+    "fix": "Add the module, or an ancestor, to the `units` of the layer it belongs to."
+  },
+  {
+    "code": "rust.architecture.layered-imports",
+    "title": "Inner layers do not depend on outer layers",
+    "rule": "A module names no item of a layer outside its own.",
+    "fix": "Move the item inward, or declare a trait in the inner layer that the outer layer implements."
+  },
+  {
+    "code": "rust.architecture.acyclic-modules",
+    "title": "Modules of a crate do not depend on each other in a cycle",
+    "rule": "Modules of one crate do not depend on each other in a cycle; a module naming its own descendants is containment.",
+    "fix": "Move the items both modules need into a module that neither depends back on."
+  },
+  {
+    "code": "rust.architecture.effect-free-layers",
+    "title": "A layer reaches none of the effects it forbids",
+    "rule": "A function in a layer that forbids an effect neither performs it nor calls a function that reaches it. A call to a trait method stops the search.",
+    "fix": "Pass the value in, or declare a trait in this layer and implement it in an outer one."
+  },
+  {
+    "code": "rust.architecture.owned-api-types",
+    "title": "A library API exposes no type another package owns",
+    "rule": "A public signature or field of a library names only types the workspace or the standard library owns.",
+    "fix": "Wrap the type in one this workspace defines, or convert at the boundary."
+  },
+  {
+    "code": "rust.reachability.unreachable-code",
+    "title": "Every function is reached from a binary or published API",
+    "rule": "A function is reached from a binary entry point or the public API of a publishable library.",
+    "fix": "Delete the function. Keep a test helper in a module compiled only for tests."
+  },
+  {
+    "code": "rust.errors.typed-api-errors",
+    "title": "A library's public functions return errors callers can match",
+    "rule": "A public function of a publishable library does not return `Result` with an erased error: `Box<dyn Error>`, `anyhow::Error`, `eyre::Report`, `String` or `&str`.",
+    "fix": "Return an error type the library defines, an enum that implements `std::error::Error`, so a caller can match its variants."
+  },
+  {
+    "code": "rust.reachability.public-items-have-outside-users",
+    "title": "A public function of an unpublished library has a caller in another crate",
+    "rule": "A public function of a library that cannot have outside callers is named by another crate of the workspace, or it is not public.",
+    "fix": "Make the function `pub(crate)`, so the compiler can see when nothing uses it."
+  },
+  {
+    "code": "rust.security.unsafe-budget",
+    "title": "Unsafe code stays within each crate's recorded budget",
+    "rule": "Production code of a workspace member writes no `unsafe` block, function, implementation or trait beyond what its crate's baseline allows.",
+    "fix": "Replace the `unsafe` code with a safe abstraction. If the owner accepts it, record the count with `overtruss-rust baseline rust.security.unsafe-budget --grow-reason \"<why, and who decided>\"`."
+  },
+  {
+    "code": "rust.architecture.unsafe-in-declared-layers",
+    "title": "Unsafe code lives only in layers that allow it",
+    "rule": "When a layer declares `allow-unsafe`, `unsafe` code appears only in modules of layers that declare it.",
+    "fix": "Move the `unsafe` code behind a safe API in a layer that declares `allow-unsafe = true`."
+  },
+  {
+    "code": "rust.concurrency.no-blocking-in-async",
+    "title": "Async code offloads the blocking calls it reaches",
+    "rule": "No blocking call is reachable from async code through synchronous calls, unless a closure handed to `spawn_blocking`, `block_in_place` or a thread makes it.",
+    "fix": "Use the async equivalent, or run the blocking work in `tokio::task::spawn_blocking` and await its handle."
+  },
+  {
+    "code": "rust.concurrency.owned-tasks",
+    "title": "Whoever spawns a task or thread keeps its handle",
+    "rule": "The handle a spawned task or thread returns is awaited, joined, stored or passed on, not discarded.",
+    "fix": "Keep the handle and await, join or abort it, or collect it in a `JoinSet` that the owner drains."
+  },
+  {
+    "code": "rust.concurrency.consistent-lock-order",
+    "title": "Two locks held together are always taken in one order",
+    "rule": "No two locks, identified by the field or static that declares them, are taken in both orders: one while holding the other on one path, and the other way round on another.",
+    "fix": "Take the two locks in one documented order everywhere, or drop the first guard before taking the second."
+  }
+]

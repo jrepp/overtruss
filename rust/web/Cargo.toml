@@ -1,0 +1,27 @@
+[package]
+name = "overtruss-web"
+version.workspace = true
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Native structural checks for web frontends: CSS, TypeScript and JavaScript"
+repository = "https://github.com/jrepp/overtruss"
+
+[dependencies]
+overtruss-core = { path = "../core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The CSS parse path only: no bundler, no Node, no source maps. The exact
+# versions the engine probe resolved, pinned so the token shapes stay stable.
+lightningcss = { version = "=1.0.0-alpha.72", default-features = false }
+cssparser = "=0.37.0"
+# The TypeScript and JavaScript parse path, pinned to the engine probe's
+# resolution for the same reason. Every oxc type stays inside src/js.rs.
+oxc_allocator = "=0.152.0"
+oxc_ast = "=0.152.0"
+oxc_ast_visit = "=0.152.0"
+oxc_parser = "=0.152.0"
+oxc_span = "=0.152.0"
+
+[lints]
+rust.unsafe_code = "forbid"
