@@ -279,9 +279,12 @@ func scopeTargets(scope engine.Scope) []string {
 // the registry and package patterns are validated under root. The JSON
 // decoder accepts the first result because golangci-lint may print afterward.
 func lintIssues(ctx context.Context, root string, environ, linters, targets []string, configArgs ...string) ([]lintIssue, error) {
+	tool, err := resolveLintCommand(ctx, environ)
+	if err != nil {
+		return nil, err
+	}
 	targets = append(configArgs, targets...)
-	// #nosec G204 -- linter names come from the checked-in registry; targets are validated.
-	cmd := exec.CommandContext(ctx, "golangci-lint", lintArgs(linters, targets)...)
+	cmd := tool.command(ctx, lintArgs(linters, targets)...)
 	cmd.Dir = root
 	cmd.Env = append(slices.Clone(environ), "GOFLAGS=-buildvcs=false")
 	var stdout, stderr bytes.Buffer

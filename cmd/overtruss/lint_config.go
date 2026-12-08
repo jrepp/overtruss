@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sync"
 
@@ -68,7 +67,11 @@ func depguardNotRun(claims []string, load func() (map[string]any, error)) string
 }
 
 func (b bindings) lintConfigPath(ctx context.Context) (string, error) {
-	cmd := exec.CommandContext(ctx, "golangci-lint", "config", "path", "--json")
+	tool, err := resolveLintCommand(ctx, b.environ)
+	if err != nil {
+		return "", fmt.Errorf("resolve golangci-lint configuration: %w", err)
+	}
+	cmd := tool.command(ctx, "config", "path", "--json")
 	cmd.Dir, cmd.Env = b.root, b.environ
 	data, err := cmd.Output()
 	if err != nil {
