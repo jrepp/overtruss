@@ -1,9 +1,11 @@
 //! The custom-property vocabulary shared by the scanners and the token
-//! check: the per-file facts a scan yields and the name rules both the CSS
-//! and the TypeScript/JavaScript readers apply. One definition, so a
-//! reference written in either language resolves by the same name rules.
+//! check: the per-file facts a scan yields — a stylesheet also records each
+//! definition's value, which the font checks resolve `var()` slots through
+//! — and the name rules both the CSS and the TypeScript/JavaScript readers
+//! apply. One definition, so a reference written in either language
+//! resolves by the same name rules.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The custom-property facts of one audited file: the names it defines and
 /// the references it writes. Facts stay per file until `resolve`, where a
@@ -16,6 +18,12 @@ pub struct TokenFacts {
     pub definitions: BTreeSet<String>,
     /// Every `var(--name)` occurrence the file writes, in source order.
     pub references: Vec<Reference>,
+    /// The values the file's `--name:` declarations write, keyed by name as
+    /// written with its `--` prefix, as the canonical text the CSS parser
+    /// prints. A stylesheet fills this; a script leaves it empty — a value
+    /// set from TypeScript or JavaScript is not readable, so script
+    /// definitions stay name-only and never resolve a `var()` slot's value.
+    pub values: BTreeMap<String, String>,
 }
 
 impl TokenFacts {

@@ -1,11 +1,14 @@
 //! The CSS structural checks. Each stylesheet is parsed into typed
 //! declarations; the raw font sizes and weights they write — as longhands or
 //! inside the `font` shorthand — are held to the scale and weight set the
-//! project declares in its config. A `var()` reference is read structurally
-//! from the token list, never resolved: its fallback is checked when one is
-//! written, and an unverifiable slot passes silently. The same parse also
-//! yields the custom-property facts `css.design.tokens-defined` reads: the
-//! names the sheet defines and the `var()` references it writes.
+//! project declares in its config. A `var()` slot is read structurally from
+//! the token list: what its name resolves to in the tree's definitions
+//! judges first and the reference's fallback is dead code; when the name
+//! carries no value, a single-value fallback is judged as always; when the
+//! value never becomes one readable size or weight, the slot passes
+//! silently. The same parse also yields the custom-property facts
+//! `css.design.tokens-defined` reads: the names and values the sheet
+//! defines and the `var()` references it writes.
 
 use crate::catalog::Truss;
 use crate::config::{CLAMP_PREFIX, Config, SizeUnit, normalize_clamp, number};
@@ -13,16 +16,17 @@ use crate::names::{Reference, TokenFacts};
 use lightningcss::declaration::DeclarationBlock;
 use lightningcss::printer::PrinterOptions;
 use lightningcss::properties::custom::{
-    CustomPropertyName, Function, Token, TokenOrValue, Variable,
+    CustomPropertyName, Function, Token, TokenList, TokenOrValue, Variable,
 };
 use lightningcss::properties::font::{AbsoluteFontWeight, FontSize, FontWeight};
 use lightningcss::properties::{Property, PropertyId};
 use lightningcss::rules::{CssRule, Location};
 use lightningcss::stylesheet::{ParserOptions, StyleSheet};
-use lightningcss::traits::ToCss;
+use lightningcss::traits::{ParseWithOptions, ToCss};
 use lightningcss::values::length::LengthValue;
 use lightningcss::values::percentage::{DimensionPercentage, Percentage};
 use overtruss_core::catalog::Finding;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// One finding and the truss that owns its slot. One scan reads both
 /// design checks; `check` reports the code that was asked for and the audit
@@ -33,16 +37,36 @@ pub struct SlotFinding {
     pub finding: Finding,
 }
 
-/// Scans one stylesheet held in memory. `file` is the audit-root-relative
-/// path, forward-slash separated, and names both the finding's file and the
-/// first half of its baseline key. The sheet must parse; an invalid sheet is
-/// an input error, not a finding.
-pub fn scan(source: &str, file: &str, config: &Config) -> Result<Vec<SlotFinding>, String> {
+/// Scans a tree of stylesheets against the config. One pre-pass collects
+/// the custom-property definitions every sheet declares, then each sheet is
+/// scanned against the whole: a `var()` slot resolves through a definition
+/// in its own sheet or another, and a sheet scanned alone resolves nothing.
+/// `file` is each sheet's audit-root-relative path, forward-slash separated,
+/// naming the finding's file and the first half of its baseline key. A
+/// sheet must parse; an invalid sheet is an input error, not a finding.
+pub fn scan_tree(sheets: &[(String, String)], config: &Config) -> Result<Vec<SlotFinding>, String> {
+    let mut definitions = Definitions::default();
+    for (file, source) in sheets {
+        definitions.merge(&token_facts(source, file)?);
+    }
+    let mut findings = Vec::new();
+    for (file, source) in sheets {
+        findings.extend(scan_with(source, file, config, &definitions)?);
+    }
+    Ok(findings)
+}
+
+fn scan_with(
+    source: &str,
+    file: &str,
+    config: &Config,
+    definitions: &Definitions,
+) -> Result<Vec<SlotFinding>, String> {
     let sheet = StyleSheet::parse(source, ParserOptions::default())
         .map_err(|error| format!("{file}: {error}"))?;
     let mut findings = Vec::new();
     let mut visit = |block: &DeclarationBlock, loc: Location| {
-        visit_block(block, loc, file, config, &mut findings);
+        visit_block(block, loc, file, config, definitions, &mut findings);
     };
     for_each_block(&sheet.rules.0, &mut visit);
     findings
@@ -73,6 +97,15 @@ pub fn token_facts(source: &str, file: &str) -> Result<TokenFacts, String> {
                     // (`-x:`) is outside the token vocabulary.
                     if let CustomPropertyName::Custom(name) = &custom.name {
                         facts.definitions.insert(name.as_ref().to_owned());
+                        // The value as the sheet writes it, canonicalized
+                        // by the printer that renders findings. A `var()`
+                        // in it stays symbolic and resolves later, through
+                        // the tree's definitions. A value that cannot
+                        // render records the name only, the way a script's
+                        // definition does.
+                        if let Ok(value) = property.value_to_css_string(PrinterOptions::default()) {
+                            facts.values.insert(name.as_ref().to_owned(), value);
+                        }
                     }
                     var_references(&custom.value.0, line, &mut facts.references);
                 }
@@ -111,11 +144,150 @@ fn var_references<'i>(tokens: &[TokenOrValue<'i>], line: u32, references: &mut V
     }
 }
 
-/// The raw value a slot wrote, before the declared scale judges it.
+/// The custom-property values the audited tree's stylesheets define:
+/// `--name` → the value text as the sheets write it. A script defines names
+/// only — a value set from TypeScript or JavaScript is not readable here —
+/// so its definitions never enter this map, and a name two sheets define
+/// with different values has no single value at all.
+#[derive(Debug, Default)]
+struct Definitions {
+    values: BTreeMap<String, String>,
+    conflicted: BTreeSet<String>,
+}
+
+impl Definitions {
+    /// Adds one file's definition values. A name the tree already gave a
+    /// different value is conflicted: it resolves to no single value.
+    fn merge(&mut self, facts: &TokenFacts) {
+        for (name, value) in &facts.values {
+            match self.values.get(name) {
+                Some(existing) if existing != value => {
+                    self.conflicted.insert(name.clone());
+                }
+                Some(_) => {}
+                None => {
+                    self.values.insert(name.clone(), value.clone());
+                }
+            }
+        }
+    }
+
+    /// Whether the tree's stylesheets define the name at all.
+    fn defined(&self, name: &str) -> bool {
+        self.values.contains_key(name)
+    }
+
+    /// The one value a name resolves to: its definition's value with every
+    /// `var()` inside it substituted the same way, so a `--a: var(--b)`
+    /// chain follows to the plain tokens it ends in. A cycle, a chain
+    /// deeper than `MAX_RESOLVE_DEPTH`, and a conflicted name end the walk;
+    /// the fallback a passing reference writes is dead code and drops out.
+    fn resolve(&self, name: &str) -> Option<String> {
+        self.walk(name, &mut BTreeSet::new(), 0)
+    }
+
+    fn walk(&self, name: &str, active: &mut BTreeSet<String>, depth: u32) -> Option<String> {
+        // Re-entering a name on the walk is a cycle; the depth bounds a
+        // chain that substitution cannot finish.
+        if depth > MAX_RESOLVE_DEPTH || !active.insert(name.to_owned()) {
+            return None;
+        }
+        if self.conflicted.contains(name) {
+            return None;
+        }
+        let text = self.values.get(name)?;
+        // The definition's value re-parses into the same typed tokens the
+        // sheet parse holds, so substitution reads `var()` structurally and
+        // a string can never hide one.
+        let list = TokenList::parse_string_with_options(text, ParserOptions::default()).ok()?;
+        let substituted = substitute(&list.0, self, active, depth + 1);
+        active.remove(name);
+        substituted
+    }
+}
+
+/// A definition chain nests at most this deep before its value counts as
+/// unreadable: real token systems chain a link or two.
+const MAX_RESOLVE_DEPTH: u32 = 8;
+
+/// The text one definition value renders to with its `var()` references
+/// replaced by the values their names resolve to. None when the value can
+/// never become one readable value: a reference that resolves to nothing,
+/// or a token the check does not render — a string, a color, an `env()` —
+/// none of which is one judgeable size or weight.
+fn substitute(
+    tokens: &[TokenOrValue],
+    definitions: &Definitions,
+    active: &mut BTreeSet<String>,
+    depth: u32,
+) -> Option<String> {
+    let mut out = String::new();
+    for token in tokens {
+        match token {
+            TokenOrValue::Var(variable) => {
+                // The reference's fallback is dead code: the name has a
+                // value or the walk ends here either way.
+                out.push_str(&definitions.walk(variable.name.ident.as_ref(), active, depth)?);
+            }
+            TokenOrValue::Function(function) => {
+                out.push_str(&function.name);
+                out.push('(');
+                out.push_str(&substitute(
+                    &function.arguments.0,
+                    definitions,
+                    active,
+                    depth,
+                )?);
+                out.push(')');
+            }
+            TokenOrValue::Length(unit) => out.push_str(&css(unit)),
+            TokenOrValue::Token(Token::WhiteSpace(_)) => out.push(' '),
+            TokenOrValue::Token(Token::Comment(_)) => {}
+            TokenOrValue::Token(Token::Delim(ch)) => out.push(*ch),
+            TokenOrValue::Token(Token::Comma) => out.push_str(", "),
+            TokenOrValue::Token(Token::Ident(word)) => out.push_str(word),
+            TokenOrValue::Token(Token::Number {
+                value, int_value, ..
+            }) => {
+                push_number(&mut out, *value, *int_value);
+            }
+            TokenOrValue::Token(Token::Percentage {
+                unit_value,
+                int_value,
+                ..
+            }) => {
+                push_number(&mut out, *unit_value * 100.0, *int_value);
+                out.push('%');
+            }
+            TokenOrValue::Token(Token::Dimension {
+                value,
+                int_value,
+                unit,
+                ..
+            }) => {
+                push_number(&mut out, *value, *int_value);
+                out.push_str(unit);
+            }
+            // Every other kind — strings, colors, other dimensions, `env()`
+            // — makes the value one no size or weight slot can take.
+            _ => return None,
+        }
+    }
+    Some(out)
+}
+
+/// The raw value a slot wrote or resolved to, before the declared scale
+/// judges it.
 struct Candidate {
     property: &'static str,
-    /// The value as the sheet wrote it, canonicalized the way CSS writes it.
+    /// The value as judged, canonicalized the way CSS writes it.
     value: String,
+    /// What the baseline key carries in place of the value: the value
+    /// itself, or the `var(--name)` reference a resolved value came
+    /// through — the key stays site-stable while the definition changes.
+    key: String,
+    /// The reference's name when the value was resolved, not written.
+    via: Option<String>,
     /// The slot's numeric meaning, when it has one: a px, rem or em size,
     /// a weight, or a clamp() literal's normalized text.
     numeric: Option<Numeric>,
@@ -128,16 +300,24 @@ enum Numeric {
     Clamp(String),
 }
 
+/// A slot value the sheet itself wrote: the key carries the value, and
+/// nothing was resolved.
+fn judged(property: &'static str, value: String, numeric: Option<Numeric>) -> Candidate {
+    Candidate {
+        property,
+        key: value.clone(),
+        via: None,
+        value,
+        numeric,
+    }
+}
+
 /// Where a slot holds no numeric value — a keyword size, a percentage, a
 /// non-clamp() function such as a `calc()` over a variable, or the relative
 /// `bolder` and `lighter` weights — it can only be outside a declared scale
 /// or weight set.
 fn off(property: &'static str, value: String) -> Candidate {
-    Candidate {
-        property,
-        value,
-        numeric: None,
-    }
+    judged(property, value, None)
 }
 
 /// Walks every style declaration block in the sheet — including blocks
@@ -183,6 +363,7 @@ fn visit_block(
     loc: Location,
     file: &str,
     config: &Config,
+    definitions: &Definitions,
     findings: &mut Vec<SlotFinding>,
 ) {
     let line = loc.line + 1;
@@ -203,13 +384,18 @@ fn visit_block(
             // still names the slots. The `font` shorthand is read with the
             // positional grammar, the longhands take the single slot.
             Property::Unparsed(unparsed) => match &unparsed.property_id {
-                PropertyId::Font => font_slot_candidates(&unparsed.value.0, &mut candidates),
+                PropertyId::Font => {
+                    font_slot_candidates(&unparsed.value.0, definitions, &mut candidates)
+                }
                 PropertyId::FontSize => {
-                    slot_candidates(&unparsed.value.0, "font-size", &mut candidates)
+                    slot_candidates(&unparsed.value.0, "font-size", definitions, &mut candidates)
                 }
-                PropertyId::FontWeight => {
-                    slot_candidates(&unparsed.value.0, "font-weight", &mut candidates)
-                }
+                PropertyId::FontWeight => slot_candidates(
+                    &unparsed.value.0,
+                    "font-weight",
+                    definitions,
+                    &mut candidates,
+                ),
                 _ => {}
             },
             _ => {}
@@ -237,30 +423,37 @@ fn slot_finding(candidate: Candidate, file: &str, line: u32) -> SlotFinding {
         "font-size" => Truss::TypeScale,
         _ => Truss::TypeWeightSet,
     };
+    // A resolved value names the reference it came through, so the row
+    // reads at the site that must change; a written value names itself.
+    let text = match &candidate.via {
+        Some(name) => format!(
+            "{} var({name}) resolves to {}, which is not in {allowed}",
+            candidate.property, candidate.value
+        ),
+        None => format!(
+            "{} {} is not in {allowed}",
+            candidate.property, candidate.value
+        ),
+    };
     SlotFinding {
         truss,
         finding: Finding {
             file: Some(file.to_owned()),
             line,
-            text: format!(
-                "{} {} is not in {allowed}",
-                candidate.property, candidate.value
-            ),
+            text,
             module: None,
-            key: Some(format!(
-                "{} {}:{}",
-                file, candidate.property, candidate.value
-            )),
+            key: Some(format!("{} {}:{}", file, candidate.property, candidate.key)),
         },
     }
 }
 
-/// One finding per distinct slot value, however often a declaration wrote it.
+/// One finding per distinct slot, however often a declaration wrote it: a
+/// written value is one slot, and a resolved value is one per reference.
 fn dedupe(candidates: Vec<Candidate>) -> Vec<Candidate> {
     let mut seen = std::collections::BTreeSet::new();
     let mut kept = Vec::new();
     for candidate in candidates {
-        let id = (candidate.property, candidate.value.clone());
+        let id = (candidate.property, candidate.key.clone());
         if seen.insert(id) {
             kept.push(candidate);
         }
@@ -282,11 +475,11 @@ fn size_candidates(size: &FontSize, candidates: &mut Vec<Candidate>) {
                 LengthValue::Em(value) => Some((value, SizeUnit::Em)),
                 _ => None,
             };
-            candidates.push(Candidate {
+            candidates.push(judged(
                 property,
-                value: css(unit),
-                numeric: value.map(|(value, unit)| Numeric::Size(*value, unit)),
-            });
+                css(unit),
+                value.map(|(value, unit)| Numeric::Size(*value, unit)),
+            ));
         }
         FontSize::Length(DimensionPercentage::Percentage(Percentage(value))) => {
             candidates.push(off(property, format!("{}%", number(*value * 100.0))));
@@ -305,21 +498,15 @@ fn size_candidates(size: &FontSize, candidates: &mut Vec<Candidate>) {
 fn weight_candidates(weight: &FontWeight, candidates: &mut Vec<Candidate>) {
     let property = "font-weight";
     let candidate = match weight {
-        FontWeight::Absolute(AbsoluteFontWeight::Weight(value)) => Candidate {
-            property,
-            value: number(*value),
-            numeric: Some(Numeric::Weight(*value)),
-        },
-        FontWeight::Absolute(AbsoluteFontWeight::Normal) => Candidate {
-            property,
-            value: "400".to_owned(),
-            numeric: Some(Numeric::Weight(400.0)),
-        },
-        FontWeight::Absolute(AbsoluteFontWeight::Bold) => Candidate {
-            property,
-            value: "700".to_owned(),
-            numeric: Some(Numeric::Weight(700.0)),
-        },
+        FontWeight::Absolute(AbsoluteFontWeight::Weight(value)) => {
+            judged(property, number(*value), Some(Numeric::Weight(*value)))
+        }
+        FontWeight::Absolute(AbsoluteFontWeight::Normal) => {
+            judged(property, "400".to_owned(), Some(Numeric::Weight(400.0)))
+        }
+        FontWeight::Absolute(AbsoluteFontWeight::Bold) => {
+            judged(property, "700".to_owned(), Some(Numeric::Weight(700.0)))
+        }
         FontWeight::Bolder => off(property, "bolder".to_owned()),
         FontWeight::Lighter => off(property, "lighter".to_owned()),
     };
@@ -328,10 +515,16 @@ fn weight_candidates(weight: &FontWeight, candidates: &mut Vec<Candidate>) {
 
 /// The positional `font` shorthand grammar over a `var()`-bearing token
 /// list: optional style, variant, stretch and weight prefixes, then the size
-/// slot, then an optional `/` line height, then the family. A `var()` whose
-/// fallback names one value is read as that value; one without a usable
-/// fallback leaves its slot unverifiable and passes silently.
-fn font_slot_candidates<'i>(tokens: &[TokenOrValue<'i>], candidates: &mut Vec<Candidate>) {
+/// slot, then an optional `/` line height, then the family. A slot's
+/// `var()` resolves through the tree's definitions first — its fallback is
+/// dead code then — and a name no stylesheet values reads its written
+/// single-value fallback; a slot neither answers leaves unverifiable and
+/// passes silently.
+fn font_slot_candidates<'i>(
+    tokens: &[TokenOrValue<'i>],
+    definitions: &Definitions,
+    candidates: &mut Vec<Candidate>,
+) {
     let slots = meaningful(tokens);
     let mut index = 0;
     while index < slots.len() {
@@ -371,19 +564,43 @@ fn font_slot_candidates<'i>(tokens: &[TokenOrValue<'i>], candidates: &mut Vec<Ca
                 break;
             }
             TokenOrValue::Var(variable) => {
+                // A `/` after the variable marks the size slot; before one,
+                // the grammar only allows style, variant, stretch or weight
+                // prefixes, which is what the slot is judged as.
                 let size_slot = matches!(
                     slots.get(index),
                     Some(TokenOrValue::Token(Token::Delim('/')))
                 );
-                match slot_value(variable, size_slot) {
-                    // The `/` after the variable starts the line height; the
-                    // family follows it, so the scan stops either way.
+                let property = if size_slot {
+                    "font-size"
+                } else {
+                    "font-weight"
+                };
+                let judged = match resolve_slot(definitions, variable.name.ident.as_ref()) {
+                    // The value the name resolves to judges first; the
+                    // reference's fallback is dead code.
+                    SlotResolution::Value(text) => {
+                        resolved_candidate(&text, variable.name.ident.as_ref(), property)
+                    }
+                    // A defined value that never becomes one readable value
+                    // leaves the slot unverifiable, fallback dead.
+                    SlotResolution::Opaque => None,
+                    // No stylesheet values the name: a written fallback
+                    // stands for the slot, as it always has.
+                    SlotResolution::Missing => slot_value(variable, size_slot),
+                };
+                match judged {
                     Some(candidate) => candidates.push(candidate),
                     // The slot could be a prefix (style, stretch, variant)
                     // or an unverifiable size or weight; read on.
                     None => continue,
                 }
-                break;
+                if size_slot {
+                    // The `/` starts the line height and the family follows
+                    // it; the scan stops either way.
+                    break;
+                }
+                // A judged weight prefix leaves the size slot ahead.
             }
             _ => break,
         }
@@ -395,6 +612,7 @@ fn font_slot_candidates<'i>(tokens: &[TokenOrValue<'i>], candidates: &mut Vec<Ca
 fn slot_candidates<'i>(
     tokens: &[TokenOrValue<'i>],
     property: &'static str,
+    definitions: &Definitions,
     candidates: &mut Vec<Candidate>,
 ) {
     for item in meaningful(tokens) {
@@ -411,7 +629,7 @@ fn slot_candidates<'i>(
             TokenOrValue::Function(function) => {
                 Some(size_text_candidate(property, render_function(function)))
             }
-            TokenOrValue::Var(variable) => slot_value(variable, property == "font-size"),
+            TokenOrValue::Var(variable) => var_slot(definitions, variable, property),
             TokenOrValue::Token(Token::Number { value, .. }) if property == "font-weight" => {
                 Some(weight_of(*value))
             }
@@ -429,6 +647,78 @@ fn slot_candidates<'i>(
             None => break,
         }
     }
+}
+
+/// What one `var()` slot's name yields from the tree's definitions.
+enum SlotResolution {
+    /// The name resolves to one fully substituted value; the reference's
+    /// own fallback is dead code.
+    Value(String),
+    /// The name is defined tree-wide, but its value never becomes one
+    /// readable value: a chain that breaks, a cycle, a conflict, or a
+    /// value of several tokens. The slot passes silently and its
+    /// fallback is dead.
+    Opaque,
+    /// No stylesheet defines the name's value anywhere in the tree, so a
+    /// single-value fallback on the reference stands for the slot, as it
+    /// always has.
+    Missing,
+}
+
+fn resolve_slot(definitions: &Definitions, name: &str) -> SlotResolution {
+    match definitions.resolve(name) {
+        Some(text) => SlotResolution::Value(text),
+        None if definitions.defined(name) => SlotResolution::Opaque,
+        None => SlotResolution::Missing,
+    }
+}
+
+/// Reads one `var()` slot of a longhand: what the name resolves to judges
+/// first, a defined-but-unreadable value leaves the slot silent, and a name
+/// no stylesheet values judges the written fallback, as it always has.
+fn var_slot<'i>(
+    definitions: &Definitions,
+    variable: &Variable<'i>,
+    property: &'static str,
+) -> Option<Candidate> {
+    match resolve_slot(definitions, variable.name.ident.as_ref()) {
+        SlotResolution::Value(text) => {
+            resolved_candidate(&text, variable.name.ident.as_ref(), property)
+        }
+        SlotResolution::Opaque => None,
+        SlotResolution::Missing => slot_value(variable, property == "font-size"),
+    }
+}
+
+/// Judges one resolved value for a slot exactly as a static value is
+/// judged: the value text is parsed as the slot's property, and the typed
+/// result decides scale or set membership. A value the parser rejects —
+/// several tokens, a keyword the slot cannot take — leaves the slot
+/// unverifiable.
+fn resolved_candidate(text: &str, name: &str, property: &'static str) -> Option<Candidate> {
+    let mut candidate = judged_value(text, property)?;
+    // The key names the reference the slot wrote, so it stays stable while
+    // the definition's value changes; the finding site is this slot.
+    candidate.key = format!("var({name})");
+    candidate.via = Some(name.to_owned());
+    Some(candidate)
+}
+
+fn judged_value(text: &str, property: &'static str) -> Option<Candidate> {
+    let property_id = match property {
+        "font-size" => PropertyId::FontSize,
+        _ => PropertyId::FontWeight,
+    };
+    let typed = Property::parse_string(property_id, text, ParserOptions::default()).ok()?;
+    let mut slots = Vec::new();
+    match typed {
+        Property::FontSize(size) if property == "font-size" => size_candidates(&size, &mut slots),
+        Property::FontWeight(weight) if property == "font-weight" => {
+            weight_candidates(&weight, &mut slots)
+        }
+        _ => return None,
+    }
+    slots.into_iter().next()
 }
 
 /// Reads one slot's value from a `var()` node: the fallback, when written as
@@ -469,22 +759,22 @@ fn prefix_word(word: &str) -> Option<Candidate> {
         "italic" | "oblique" | "small-caps" => None,
         "condensed" | "expanded" | "extra-condensed" | "extra-expanded" | "semi-condensed"
         | "semi-expanded" | "ultra-condensed" | "ultra-expanded" => None,
-        "normal" => Some(Candidate {
-            property: "font-weight",
-            value: "400".to_owned(),
-            numeric: Some(Numeric::Weight(400.0)),
-        }),
+        "normal" => Some(judged(
+            "font-weight",
+            "400".to_owned(),
+            Some(Numeric::Weight(400.0)),
+        )),
         _ => weight_word(word),
     }
 }
 
 fn weight_word(word: &str) -> Option<Candidate> {
     match word.to_ascii_lowercase().as_str() {
-        "bold" => Some(Candidate {
-            property: "font-weight",
-            value: "700".to_owned(),
-            numeric: Some(Numeric::Weight(700.0)),
-        }),
+        "bold" => Some(judged(
+            "font-weight",
+            "700".to_owned(),
+            Some(Numeric::Weight(700.0)),
+        )),
         "bolder" | "lighter" => Some(off("font-weight", word.to_ascii_lowercase())),
         _ => None,
     }
@@ -499,11 +789,7 @@ fn size_word(word: &str) -> Option<Candidate> {
 }
 
 fn weight_of(value: f32) -> Candidate {
-    Candidate {
-        property: "font-weight",
-        value: number(value),
-        numeric: Some(Numeric::Weight(value)),
-    }
+    judged("font-weight", number(value), Some(Numeric::Weight(value)))
 }
 
 fn size_length(unit: &LengthValue) -> Candidate {
@@ -513,11 +799,11 @@ fn size_length(unit: &LengthValue) -> Candidate {
         LengthValue::Em(value) => Some((*value, SizeUnit::Em)),
         _ => None,
     };
-    Candidate {
-        property: "font-size",
-        value: css(unit),
-        numeric: value.map(|(value, unit)| Numeric::Size(value, unit)),
-    }
+    judged(
+        "font-size",
+        css(unit),
+        value.map(|(value, unit)| Numeric::Size(value, unit)),
+    )
 }
 
 fn size_dimension(value: f32, unit: &str) -> Candidate {
@@ -528,11 +814,7 @@ fn size_dimension(value: f32, unit: &str) -> Candidate {
         "em" => Some(Numeric::Size(value, SizeUnit::Em)),
         _ => None,
     };
-    Candidate {
-        property: "font-size",
-        value: format!("{}{unit}", number(value)),
-        numeric,
-    }
+    judged("font-size", format!("{}{unit}", number(value)), numeric)
 }
 
 fn size_percent(unit_value: f32, int_value: Option<i32>) -> Candidate {
@@ -553,6 +835,8 @@ fn size_text_candidate(property: &'static str, text: String) -> Candidate {
     if property == "font-size" && normalized.starts_with(CLAMP_PREFIX) {
         Candidate {
             property,
+            key: text.clone(),
+            via: None,
             value: text,
             numeric: Some(Numeric::Clamp(normalized)),
         }
@@ -653,12 +937,22 @@ mod tests {
         Config::parse(text).unwrap()
     }
 
-    fn scanned(source: &str, config: &Config) -> Vec<Finding> {
-        scan(source, "site.css", config)
+    /// Scans a tree of sheets, the way the checks run over an audit root:
+    /// definitions from every sheet are in scope for every slot.
+    fn sheets_scanned(sources: &[(&str, &str)], config: &Config) -> Vec<Finding> {
+        let sheets: Vec<(String, String)> = sources
+            .iter()
+            .map(|(file, source)| ((*file).to_owned(), (*source).to_owned()))
+            .collect();
+        scan_tree(&sheets, config)
             .unwrap()
             .into_iter()
             .map(|slot| slot.finding)
             .collect()
+    }
+
+    fn scanned(source: &str, config: &Config) -> Vec<Finding> {
+        sheets_scanned(&[("site.css", source)], config)
     }
 
     fn rows(findings: &[Finding]) -> Vec<String> {
@@ -896,6 +1190,310 @@ mod tests {
     }
 
     #[test]
+    fn a_var_slot_resolves_to_its_own_sheet_s_definition() {
+        let findings = scanned(
+            ":root {
+  --scale-display: 21px;
+}
+
+.title {
+  font-size: var(--scale-display);
+}
+",
+            &config(SCALE),
+        );
+        // The row names the value that judged, at the referencing rule's
+        // line; the key names the reference, not the value.
+        assert_eq!(
+            rows(&findings),
+            [
+                "font-size var(--scale-display) resolves to 21px, which is not in the declared type scale"
+            ]
+        );
+        assert_eq!(findings[0].line, 5);
+        assert_eq!(findings[0].file.as_deref(), Some("site.css"));
+        assert_eq!(keys(&findings), ["site.css font-size:var(--scale-display)"]);
+        // An on-scale definition passes at every site that names it.
+        let findings = scanned(
+            ":root {
+  --scale-body: 1rem;
+}
+
+.title {
+  font-size: var(--scale-body);
+}
+",
+            &config(SCALE),
+        );
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn a_var_slot_resolves_to_a_definition_in_another_file() {
+        let findings = sheets_scanned(
+            &[
+                (
+                    "styles/tokens.css",
+                    ":root {\n  --scale-display: 21px;\n}\n",
+                ),
+                (
+                    "src/card.astro",
+                    ".display {\n  font-size: var(--scale-display);\n}\n",
+                ),
+            ],
+            &config(SCALE),
+        );
+        assert_eq!(
+            rows(&findings),
+            [
+                "font-size var(--scale-display) resolves to 21px, which is not in the declared type scale"
+            ]
+        );
+        // The finding stands at the referencing rule, in the file that
+        // references the token, not where the token is defined.
+        assert_eq!(findings[0].file.as_deref(), Some("src/card.astro"));
+        assert_eq!(findings[0].line, 1);
+        assert_eq!(
+            keys(&findings),
+            ["src/card.astro font-size:var(--scale-display)"]
+        );
+    }
+
+    #[test]
+    fn resolved_shorthand_slots_are_judged_through_the_positional_grammar() {
+        let findings = scanned(
+            ":root {
+  --scale-label: 21px;
+  --mono: monospace;
+}
+
+.card {
+  font: 550 var(--scale-label)/1.5 var(--mono);
+}
+",
+            &config(SCALE),
+        );
+        assert_eq!(
+            rows(&findings),
+            [
+                "font-size var(--scale-label) resolves to 21px, which is not in the declared type scale",
+                "font-weight 550 is not in the declared weight set",
+            ]
+        );
+        // The size slot's key names its reference; the written weight
+        // still keys by its value.
+        assert_eq!(
+            keys(&findings),
+            [
+                "site.css font-size:var(--scale-label)",
+                "site.css font-weight:550"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_chain_of_definitions_resolves_to_the_tokens_it_ends_in() {
+        let findings = scanned(
+            ":root {
+  --scale-display: var(--scale-base);
+  --scale-base: 23px;
+}
+
+.title {
+  font-size: var(--scale-display);
+}
+",
+            &config(SCALE),
+        );
+        assert_eq!(
+            rows(&findings),
+            [
+                "font-size var(--scale-display) resolves to 23px, which is not in the declared type scale"
+            ]
+        );
+        // The key names the reference the slot wrote, not the chain's end.
+        assert_eq!(keys(&findings), ["site.css font-size:var(--scale-display)"]);
+    }
+
+    #[test]
+    fn a_cycle_passes_silently_and_returns() {
+        let findings = scanned(
+            ":root {
+  --a: var(--b);
+  --b: var(--a);
+  --c: var(--c);
+}
+
+.title {
+  font-size: var(--a);
+}
+
+.body {
+  font-weight: var(--c);
+}
+",
+            &config(SCALE),
+        );
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn a_chain_resolves_to_the_depth_cap_and_no_further() {
+        let chained = |links: usize| -> String {
+            let mut source = String::from(":root {\n");
+            for step in 1..links {
+                source.push_str(&format!("  --d{step}: var(--d{});\n", step + 1));
+            }
+            source.push_str(&format!(
+                "  --d{links}: 21px;\n}}\n\n.title {{\n  font-size: var(--d1);\n}}\n"
+            ));
+            source
+        };
+        // Eight substitutions are the cap: nine links still resolve.
+        let findings = sheets_scanned(&[("site.css", &chained(9))], &config(SCALE));
+        assert_eq!(findings.len(), 1);
+        let findings = sheets_scanned(&[("site.css", &chained(10))], &config(SCALE));
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn a_fallback_is_dead_once_the_name_resolves() {
+        // The fallback names an off-scale size the resolved value never uses.
+        let findings = scanned(
+            ":root {
+  --scale-body: 16px;
+}
+
+.title {
+  font-size: var(--scale-body, 21px);
+}
+",
+            &config(SCALE),
+        );
+        assert!(findings.is_empty());
+        // The same slot with a resolved off-scale value reports that value.
+        let findings = scanned(
+            ":root {
+  --scale-body: 21px;
+}
+
+.title {
+  font-size: var(--scale-body, 16px);
+}
+",
+            &config(SCALE),
+        );
+        assert_eq!(
+            rows(&findings),
+            [
+                "font-size var(--scale-body) resolves to 21px, which is not in the declared type scale"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_defined_value_that_never_becomes_one_size_stays_silent() {
+        // A chain that breaks, a value of several tokens, and a value the
+        // size slot cannot parse all leave the slot unverifiable — the
+        // written fallbacks included: only an undefined name reads one.
+        let findings = scanned(
+            ":root {
+  --broken: var(--missing);
+  --two: 21px 19px;
+  --word: red;
+}
+
+.a { font-size: var(--broken, 21px); }
+.b { font-size: var(--two, 21px); }
+.c { font-size: var(--word, 21px); }
+",
+            &config(SCALE),
+        );
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn a_name_two_sheets_define_differently_has_no_single_value() {
+        let findings = sheets_scanned(
+            &[
+                ("styles/a.css", ":root {\n  --scale-display: 21px;\n}\n"),
+                ("styles/b.css", ":root {\n  --scale-display: 23px;\n}\n"),
+                (
+                    "site.css",
+                    ".title {\n  font-size: var(--scale-display, 19px);\n}\n",
+                ),
+            ],
+            &config(SCALE),
+        );
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn a_script_definition_carries_no_value_and_a_template_never_resolves() {
+        // TypeScript and JavaScript definitions are name-only: the value
+        // they carry is not readable, so a slot stays on its fallback, and
+        // a name built from parts is never in the map at all.
+        let script = crate::js::token_facts(
+            "export const theme = { '--scale-display': '21px' };\nexport const built = `--fs-${n}`;\n",
+            "src/theme.ts",
+        )
+        .unwrap();
+        assert!(script.values.is_empty());
+        assert!(script.definitions.contains("--scale-display"));
+        let findings = scanned(
+            ".a { font-size: var(--scale-display, 21px); }\n.b { font-size: var(--fs-1, 21px); }\n",
+            &config(SCALE),
+        );
+        assert_eq!(
+            rows(&findings),
+            [
+                "font-size 21px is not in the declared type scale",
+                "font-size 21px is not in the declared type scale",
+            ]
+        );
+        // The rows' keys prove the values came from the written fallbacks,
+        // not from the script's unreadable one; the template-built name
+        // judges its fallback like any undefined one.
+        assert_eq!(keys(&findings), ["site.css font-size:21px"; 2]);
+    }
+
+    #[test]
+    fn the_resolved_key_is_stable_while_the_definition_changes() {
+        let key = |definition: &str| {
+            let source = format!(
+                ":root {{\n  --scale-display: {definition};\n}}\n\n.title {{\n  font-size: var(--scale-display);\n}}\n"
+            );
+            let findings = sheets_scanned(&[("site.css", &source)], &config(SCALE));
+            assert_eq!(findings.len(), 1, "{definition}");
+            findings[0].key.clone().unwrap()
+        };
+        // The definition moving 23px to 25px keeps the violation's key;
+        // fixing it would shrink the row away entirely.
+        assert_eq!(key("23px"), key("25px"));
+    }
+
+    #[test]
+    fn a_resolved_constant_calc_is_judged_by_its_value() {
+        let findings = scanned(
+            ":root {
+  --scale-display: calc(12px + 5px);
+}
+
+.title {
+  font-size: var(--scale-display);
+}
+",
+            &config(SCALE),
+        );
+        assert_eq!(
+            rows(&findings),
+            [
+                "font-size var(--scale-display) resolves to 17px, which is not in the declared type scale"
+            ]
+        );
+    }
+
+    #[test]
     fn a_declared_shorthand_size_with_a_var_family_is_one_finding() {
         let findings = scanned(".a { font: 400 21px/1.5 var(--mono); }", &config(SCALE));
         assert_eq!(
@@ -978,7 +1576,11 @@ mod tests {
 
     #[test]
     fn an_invalid_sheet_is_an_input_error() {
-        let error = scan(".a { font-size", "site.css", &config(SCALE)).unwrap_err();
+        let error = scan_tree(
+            &[("site.css".to_owned(), ".a { font-size".to_owned())],
+            &config(SCALE),
+        )
+        .unwrap_err();
         assert!(error.starts_with("site.css:"), "{error}");
     }
 
@@ -1036,6 +1638,27 @@ mod tests {
         assert_eq!(
             names(&facts),
             ["--font-size", "--scale-body", "--scale-small"]
+        );
+    }
+
+    #[test]
+    fn a_definition_collects_its_value_for_resolution() {
+        let facts = sheet_facts(
+            ":root {
+  --scale-body: 1rem;
+  --scale-label: var(--scale-body);
+}
+",
+        );
+        // The value as the sheet writes it, and a var-carrying value stays
+        // symbolic: the chain resolves later, through the tree's map.
+        assert_eq!(
+            facts.values.get("--scale-body").map(String::as_str),
+            Some("1rem")
+        );
+        assert_eq!(
+            facts.values.get("--scale-label").map(String::as_str),
+            Some("var(--scale-body)")
         );
     }
 

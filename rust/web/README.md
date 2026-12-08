@@ -29,12 +29,13 @@ a locked design system can be enforced rather than suggested.
 
 - `css.design.type-scale` reports a font size that is not one of the sizes
   the project declares. It reads `font-size` longhands and the size slot of
-  the `font` shorthand, including a shorthand whose size is a `var()`.
+  the `font` shorthand, whether the size is written, carried by a `var()`
+  fallback, or resolved through the token the `var()` names.
 - `css.design.type-weight-set` reports a font weight that is not one of the
   weights the project declares. It reads `font-weight` longhands and the
   weight slot of the `font` shorthand, where `bold` and `normal` carry
-  their numeric weights (700 and 400) and `bolder` and `lighter` are
-  outside any numeric set.
+  their numeric weights (700 and 400), `bolder` and `lighter` are outside
+  any numeric set, and a `var()` weight slot judges the same way.
 - `css.design.tokens-defined` reports a custom-property reference that
   names no token the audited tree defines: a `var()` in CSS, or a
   `var(--name)` written inside a TypeScript, JavaScript or JSX string or a
@@ -103,17 +104,42 @@ root is read, including rules inside `@media`, `@supports`, `@layer`,
 declaration the parser types fully — such as `font: 600 16px/1.5 system-ui`
 — is read through its typed slots. A declaration that carries a `var()` —
 such as `font: 600 var(--scale-label)/1.5 var(--mono)` — arrives as a token
-list, and the `font` shorthand's positional grammar locates the weight and
-size slots in it without resolving anything: a `var(--name, fallback)`
-whose fallback is a single value is read as that value, and a `var()` with
-no usable fallback leaves its slot unverifiable and passes silently.
-Resolving definitions across files, or reporting unresolved references
-themselves, is future work.
+list, and each `var()` slot — a longhand's single slot, or a positional slot
+the `font` shorthand's grammar locates — resolves through the
+custom-property definitions the tree's stylesheets declare, in one
+pre-pass, and then judges exactly like a written value. The precedence is:
+
+1. If the referenced name resolves to one value — defined in its own sheet
+   or another — that value is judged, and a fallback written on the
+   reference is dead code.
+2. If no stylesheet values the name, a single-value fallback on the
+   reference stands for the slot, as it always has.
+3. Otherwise the slot stays unverifiable and passes silently.
+
+Resolution follows `--a: var(--b)` chains to the plain tokens they end in,
+with a cycle guard and a depth cap of eight links. A definition whose value
+never becomes one readable value leaves every slot naming it unverifiable,
+its written fallback included — only an undefined name reads a fallback:
+a chain that breaks, a cycle, a value of several tokens, a value carrying
+a token the check cannot render (a string, a color, an `env()`), and a
+name two sheets define with different values.
 
 A constant `calc()` is simplified by the parser, so `calc(12px + 4px)` is
-judged as `16px`; a `calc()` over a variable is judged as written.
-Custom property definitions (`--x: 21px`) are not font values and are not
-read.
+judged as `16px`; a `calc()` over a variable is judged as written. The
+same holds for a definition: a constant `calc()` in a token resolves to
+its value, and a `calc()` over an unresolvable `var()` resolves to
+nothing.
+
+Custom property definitions are read for resolution, never judged in
+place: `--x: 21px` is no finding; every `var(--x)` slot that resolves
+through it is.
+
+Definitions are collected from stylesheets only. A token defined in
+TypeScript or JavaScript — a quoted `'--name'` literal — is name-only: the
+value it carries is not readable, so it never resolves a `var()` slot, and
+the slot judges its written fallback or passes silently. A name built from
+parts (`\`--fs-${n}\``) is likewise never in the map. Unresolved references
+themselves are the token check's finding, not the font checks'.
 
 ## Embedded blocks
 
@@ -174,6 +200,15 @@ A finding is a core `Finding`: the file relative to the audit root, a line,
 the text, and the key a baseline counts by. The key is
 `<relative-file> <property>:<value>`, with the value written the way CSS
 writes it, and it is line-free: moving a rule does not churn a baseline.
+
+A slot whose value was resolved, not written, keys by its reference
+instead: `<relative-file> <property>:var(--name)`. The key stays
+site-stable while the definition changes — a token moving from 13px to
+15px keeps every violating site's row, and fixing the token shrinks the
+rows away. The text names both ends:
+`font-size var(--label) resolves to 21px, which is not in the declared
+type scale`, reported at the referencing rule's line, in the file that
+writes the reference.
 
 The line is the rule's first line, not the declaration's: the parser keeps
 positions per rule only. The finding text names the property and value, so
