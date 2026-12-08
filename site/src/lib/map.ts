@@ -58,8 +58,8 @@ export const stats = [
 export const steps = [
   { verb: "Declare", text: "Snapshot the import graph and seed a target you edit.", cmd: "overtruss architecture init" },
   { verb: "Plan", text: "Validate the target and get an ordered list of moves.", cmd: "overtruss architecture plan" },
-  { verb: "Move", text: "Relocate files and rewrite imports from the plan.", cmd: "gomove" },
-  { verb: "Check", text: "Confirm the code now matches what you declared.", cmd: "overtruss check" },
+  { verb: "Move", text: "Automate package moves, same-name merges and import rewrites.", cmd: "gomove PLAN.json" },
+  { verb: "Check", text: "Run tests, rescan dependencies and check the declared boundaries.", cmd: "overtruss check" },
 ];
 export const languages = [
   { name: "Go", note: `${snap.checks.catalog} rules`, href: base + "/manual.html#integrate" },

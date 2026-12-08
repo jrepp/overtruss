@@ -5,7 +5,7 @@
   </picture>
 </a>
 
-OverTruss shows how packages depend on each other and where code breaks a structural rule. Each rule has a stable code, such as `go.architecture.declared-import-edges`, that connects a finding to its explanation and a worked example.
+OverTruss validates code structure and automates Go package refactoring. It maps dependencies, checks structural rules, and turns a declared Go architecture into a plan for automated package moves and merges. Each rule has a stable code, such as `go.architecture.declared-import-edges`, that connects a finding to its explanation and a worked example.
 
 ## Try it in your Go module
 
@@ -20,6 +20,32 @@ Open `.overtruss/map.html` to explore the Truss Map. Use dependency layers to dr
 Each run is also kept under `.overtruss/maps/`, named after its commit, so mapping again later draws the previous run on the family radar and lists each truss whose count moved. Add `--compare ../other-repo` to lay another repository's latest run over yours, and `--family architecture` to map one family. Go downloads the tool on the first run. The command leaves your module's dependencies alone. If your project has no OverTruss registry, it uses the built-in catalog of 67 Go rules.
 
 Use Go 1.27.3 or newer. Lint checks also need `golangci-lint` 2.14.0 on your `PATH`. The report identifies checks that need more configuration or evidence. To include test coverage, pass `map --coverage cover.out` with a profile from your module.
+
+## Automate Go package refactoring
+
+Use the package graph as input to a refactoring pipeline. Declare where packages
+should live and which imports they may use; OverTruss generates an ordered plan.
+The companion `gomove` tool relocates packages, merges packages with the same
+Go package name, and rewrites affected import paths across the module.
+
+From your Go module:
+
+```sh
+overtruss architecture init
+# Edit truss/architecture.yml: target packages, imports and explicit moves.
+overtruss architecture plan
+# Review .overtruss/architecture-plan.json before applying it.
+go run github.com/jrepp/overtruss/cmd/gomove@latest .overtruss/architecture-plan.json
+go test ./...
+overtruss graph
+overtruss check --strict --point ci .
+```
+
+A move marked for review stops `gomove` unless explicitly allowed. Verification
+is a separate step: `gomove` does not run tests or structural checks itself.
+Package splitting and arbitrary import-edge changes are not automated; edge
+changes in the plan record intent for follow-up edits. Work on a branch and
+review the resulting diff. [Target format, moves and verification](docs/architecture.md)
 
 ## Install locally
 

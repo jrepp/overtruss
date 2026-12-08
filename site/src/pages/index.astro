@@ -10,8 +10,8 @@ import { base, repo, snap, languages } from "../lib/map";
 <Base>
   <section class="wrap strip">
     <div>
-      <h1>Validate the load-bearing parts of your code.</h1>
-      <p class="lead">OverTruss automates lint, type checks and structural validation across projects.</p>
+      <h1>Validate and refactor your code.</h1>
+      <p class="lead">OverTruss validates code structure and automates Go package refactoring.</p>
     </div>
     <div>
       <code class="cmd">go run github.com/jrepp/overtruss/cmd/overtruss@latest map</code>
@@ -55,7 +55,7 @@ import { base, repo, snap, languages } from "../lib/map";
     <div class="wrap">
       <div class="head">
         <h2><span>3</span>Refactor</h2>
-        <p>Declare the packages, layers and allowed imports a Go module should have. OverTruss works out the moves and checks the result.</p>
+        <p>Turn a Go package graph and a declared target into an executable refactoring plan. gomove relocates packages, merges packages with the same name, and rewrites imports. Run tests and structural checks on the result.</p>
         <a href={repo + "/blob/main/docs/architecture.md"}>How the pipeline works</a>
       </div>
       <Pipeline as="cards" />

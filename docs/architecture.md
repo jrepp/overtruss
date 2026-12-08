@@ -12,8 +12,8 @@ graph, and a move tool applies the resulting plan.
 2. **Target.** The file names the packages, their layers and owners, and the
    allowed dependency edges.
 3. **Execute.** Diff the current graph against the target into an ordered move
-   list. A move tool consumes the list, relocates files, rewrites imports, and
-   verifies the result.
+   list. `gomove` consumes supported moves, relocates files and rewrites imports.
+   Run project tests and rescan the graph to verify the result.
 4. **Check.** `overtruss check` converges findings toward the declared surface,
    so the allowlist does not have to be maintained by hand.
 
@@ -148,12 +148,53 @@ committing it makes structural drift visible in a normal diff.
 
 ## Plan and move artifacts
 
-The plan emitted by the diff uses the `overtruss/architecture-plan/v1` schema: an
-ordered list of `create-package`, `move-package`, `merge-package`,
-`split-package`, `add-edge`, and `remove-edge` moves. A `review` flag marks a
-move that changes the declared surface and therefore needs review. A move tool
-consumes the plan idempotently and confirms convergence with `overtruss graph`
-and `overtruss check`.
+The `overtruss/architecture-plan/v1` format represents an ordered move list.
+Its defined kinds are `create-package`, `move-package`, `merge-package`,
+`split-package`, `add-edge`, and `remove-edge`; the current planner does not
+emit package splits. A `review` flag marks a
+move that changes the declared surface and therefore needs review. The `gomove` tool applies supported moves idempotently. Confirm convergence separately with `overtruss graph` and `overtruss check`; the schema also names operations that are not yet automated (see below).
 
-The commands that seed, validate, and plan are follow-on work; the file formats
-and the `go/arch` codec are the contract they build on.
+## Automated package moves
+
+The seed, validation and planning commands are implemented:
+
+```sh
+overtruss architecture init
+# Edit truss/architecture.yml to describe the desired structure.
+overtruss architecture validate
+overtruss architecture plan
+# Review .overtruss/architecture-plan.json, then apply supported moves.
+go run github.com/jrepp/overtruss/cmd/gomove@latest .overtruss/architecture-plan.json
+go test ./...
+overtruss graph
+overtruss check --strict --point ci .
+```
+
+Declare a relocation explicitly; the planner does not guess its destination:
+
+```yaml
+moves:
+  - from: internal/oldstore
+    to: internal/store
+```
+
+Update the target's `packages` and `imports` to use the destination as well.
+Use `into` instead of `to` for a merge. `gomove` supports package creation,
+whole-package relocation and merges of packages with the same Go package name.
+Relocations rewrite affected import paths, including subpackages. They preserve
+the Go package clause. Merges refuse name collisions and source subdirectories.
+
+The planner validates the target and diffs it against the live graph. It writes
+an ordered JSON artifact; review that artifact before applying it. `gomove`
+stops at a `review: true` move unless `--force` is supplied, and supports replay
+after a partial run. Applying a plan is not a transaction.
+
+Package splitting is not implemented. `add-edge` and `remove-edge` entries
+record intent; they do not independently rewrite imports or usages. Those edits
+remain a separate refactoring step. `gomove --analyze FILE[,FILE...]` reports
+boundary crossings for a file family but does not move that family.
+
+Verification is separate from applying moves: run project tests, rescan the
+graph, and run the configured structural checks. The move CLI prints this next
+step rather than running it. `cmd/gomove/loop_test.go` exercises plan, move,
+rescan and replay; the move-engine acceptance tests compile and test fixtures.

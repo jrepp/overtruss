@@ -92,8 +92,8 @@ Headings are mixed case, heavy and tight. Small labels may be capitals at a smal
 ## Words
 
 - Say what the tool does in plain terms. No slogans, no superlatives, no exclamation marks.
-- The line under the name is: "OverTruss automates lint, type checks and structural validation across projects."
-- The headline is: "Validate the load-bearing parts of your code."
+- The line under the name is: "OverTruss validates code structure and automates Go package refactoring."
+- The headline is: "Validate and refactor your code."
 - The three things OverTruss does, in order: Validate, Map, Refactor.
 - A rule is a "truss" and has a "truss code". Go has "rules"; Rust has "checks" and is labelled experimental until it is not.
 - Numbers shown on the site come from the CLI run on this repository. Refresh them with `just site-snapshot`; do not type them in.
