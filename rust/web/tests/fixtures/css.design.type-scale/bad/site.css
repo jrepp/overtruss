@@ -23,3 +23,13 @@
     font-size: 18px;
   }
 }
+
+/* The display token holds an off-scale size; the slot that names it is
+   the finding, and the key stays the reference. */
+:root {
+  --scale-display: 23px;
+}
+
+.display {
+  font-size: var(--scale-display);
+}

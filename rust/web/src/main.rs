@@ -365,13 +365,11 @@ fn project_name(root: &Path) -> String {
         .unwrap_or_else(|| root.to_string_lossy().into_owned())
 }
 
-/// Scans every sheet once, against the config.
+/// Scans every sheet once against the config. One pre-pass first collects
+/// the tree's custom-property definitions, so a `var()` slot resolves
+/// through a definition in any sheet, not only its own.
 fn scan(sheets: &[(String, String)], config: &Config) -> Result<Vec<css::SlotFinding>, String> {
-    let mut findings = Vec::new();
-    for (file, source) in sheets {
-        findings.extend(css::scan(source, file, config)?);
-    }
-    Ok(findings)
+    css::scan_tree(sheets, config)
 }
 
 /// Records the counted findings of one ratchet as the root's allowance:

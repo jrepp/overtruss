@@ -454,7 +454,8 @@ mod tests {
         let [block] = extracted.blocks.as_slice() else {
             panic!("one style block");
         };
-        let findings = css::scan(&block.padded(), "src/Card.astro", &config()).unwrap();
+        let findings =
+            css::scan_tree(&[("src/Card.astro".to_owned(), block.padded())], &config()).unwrap();
         let [finding] = findings.as_slice() else {
             panic!("one finding");
         };

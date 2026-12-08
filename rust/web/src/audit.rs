@@ -222,7 +222,11 @@ mod tests {
     }
 
     fn scanned(source: &str) -> Vec<css::SlotFinding> {
-        css::scan(source, "styles/site.css", &Config::parse(SCALE).unwrap()).unwrap()
+        css::scan_tree(
+            &[("styles/site.css".to_owned(), source.to_owned())],
+            &Config::parse(SCALE).unwrap(),
+        )
+        .unwrap()
     }
 
     /// The findings of one scan split by the truss that owns each slot.
