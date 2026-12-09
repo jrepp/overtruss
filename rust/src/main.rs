@@ -189,8 +189,7 @@ impl Gathered {
 }
 
 /// Reads a truss's baseline under the workspace root. An absent file is no
-/// baseline; an unreadable or malformed one, or a file for a truss that does
-/// not count by key, is an error.
+/// baseline; an unreadable or malformed one is an error.
 fn read_baseline(root: &Path, truss: Truss) -> Result<Option<Baseline>, String> {
     let relative = baseline::path(truss.code());
     let text = match std::fs::read_to_string(root.join(&relative)) {
@@ -198,12 +197,6 @@ fn read_baseline(root: &Path, truss: Truss) -> Result<Option<Baseline>, String> 
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(format!("baseline {relative}: {error}")),
     };
-    if !truss.keyed() {
-        return Err(format!(
-            "baseline {relative}: {} does not count findings by key, so it takes no baseline",
-            truss.code()
-        ));
-    }
     Baseline::parse(&text)
         .map(Some)
         .map_err(|error| format!("baseline {relative}: {error}"))
@@ -238,12 +231,6 @@ fn record_baseline(
 ) -> Result<ExitCode, String> {
     let truss =
         Truss::parse(code).ok_or_else(|| format!("unknown truss: {}", code.to_string_lossy()))?;
-    if !truss.keyed() {
-        return Err(format!(
-            "{} does not count findings by key, so it takes no baseline",
-            truss.code()
-        ));
-    }
     let program = truss.evidence() == Evidence::Program;
     let gathered = gather(manifest, program, jobs, |metadata| {
         checks::validate(&[truss], &metadata.workspace_metadata)
