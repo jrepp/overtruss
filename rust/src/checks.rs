@@ -1,6 +1,6 @@
 //! Architecture and reachability rules over the facts of a whole workspace.
 
-use crate::arch::{Acquire, Architecture, Concurrency, Effect, OwnedApi};
+use crate::arch::{Acquire, Architecture, Concurrency, Effect, OwnedApi, Reachability};
 use crate::catalog::{Finding, Truss};
 use crate::facts::{
     Acquisition, Call, Callee, Dispatch, Facts, FunctionId, Holding, ItemKind, ModuleId, Shape,
@@ -31,9 +31,13 @@ pub(crate) fn findings(
         Truss::EffectFreeLayers => effect_free_layers(facts, &declared()?),
         Truss::AcyclicModules => acyclic_modules(facts),
         Truss::OwnedApiTypes => owned_api_types(facts, &OwnedApi::parse(workspace_metadata)?),
-        Truss::UnreachableCode => unreachable_code(facts),
+        Truss::UnreachableCode => {
+            unreachable_code(facts, &Reachability::parse(workspace_metadata)?)
+        }
         Truss::TypedApiErrors => typed_api_errors(facts),
-        Truss::PublicItemsHaveOutsideUsers => public_items_have_outside_users(facts),
+        Truss::PublicItemsHaveOutsideUsers => {
+            public_items_have_outside_users(facts, &Reachability::parse(workspace_metadata)?)
+        }
         Truss::UnsafeBudget => unsafe_budget(facts),
         Truss::UnsafeInDeclaredLayers => unsafe_in_declared_layers(facts, &declared()?),
         Truss::BlockingInAsync => {
@@ -74,6 +78,9 @@ pub(crate) fn validate(
         match truss {
             Truss::OwnedApiTypes => {
                 OwnedApi::parse(workspace_metadata)?;
+            }
+            Truss::UnreachableCode | Truss::PublicItemsHaveOutsideUsers => {
+                Reachability::parse(workspace_metadata)?;
             }
             Truss::BlockingInAsync | Truss::OwnedTasks | Truss::ConsistentLockOrder => {
                 Concurrency::parse(workspace_metadata)?;
@@ -491,8 +498,9 @@ fn named_by_attributes(facts: &Facts) -> Vec<FunctionId> {
 
 /// The functions product code reaches. Roots are binary entry points, the
 /// public API of a publishable library or procedural macro, anything named
-/// outside a function body, and functions attributes name.
-fn product_live(facts: &Facts) -> HashSet<FunctionId> {
+/// outside a function body, functions attributes name, and the functions a
+/// project declares live.
+fn product_live(facts: &Facts, allowed: &Reachability) -> HashSet<FunctionId> {
     let ids = (0..facts.functions.len()).map(FunctionId);
     let named_by_items = facts
         .calls
@@ -512,13 +520,26 @@ fn product_live(facts: &Facts) -> HashSet<FunctionId> {
     });
     let roots = product
         .chain(named_by_items)
-        .chain(named_by_attributes(facts));
+        .chain(named_by_attributes(facts))
+        .chain(declared_live(facts, allowed));
     reached(facts, roots, false)
 }
 
-fn unreachable_code(facts: &Facts) -> Vec<Finding> {
+/// The functions a project declares live under
+/// `[workspace.metadata.overtruss.reachability]`, as functions attributes
+/// name: the calls a procedural macro generates are absent, so a declaration
+/// is what keeps a dispatched function and what it reaches from being
+/// reported.
+fn declared_live(facts: &Facts, allowed: &Reachability) -> Vec<FunctionId> {
+    (0..facts.functions.len())
+        .map(FunctionId)
+        .filter(|id| allowed.allows(&facts.function(*id).path))
+        .collect()
+}
+
+fn unreachable_code(facts: &Facts, allowed: &Reachability) -> Vec<Finding> {
     let ids = || (0..facts.functions.len()).map(FunctionId);
-    let live = product_live(facts);
+    let live = product_live(facts, allowed);
     let tested = reached(facts, ids().filter(|id| facts.function(*id).test), true);
     let mut findings = Vec::new();
     for id in ids() {
@@ -637,8 +658,8 @@ fn typed_api_errors(facts: &Facts) -> Vec<Finding> {
 /// A public function of a library that cannot have outside callers, which
 /// product code reaches, but which no other crate of the workspace names.
 /// A function nothing reaches is `unreachable-code`'s to report.
-fn public_items_have_outside_users(facts: &Facts) -> Vec<Finding> {
-    let live = product_live(facts);
+fn public_items_have_outside_users(facts: &Facts, allowed: &Reachability) -> Vec<Finding> {
+    let live = product_live(facts, allowed);
     let mut outside: HashSet<FunctionId> = HashSet::new();
     for call in &facts.calls {
         let Callee::Local(callee) = call.to else {
@@ -1447,6 +1468,67 @@ pub mod domain {
                 "lib.rs:10 shop::domain::only_tested (only tests reach it)",
             ]
         );
+    }
+
+    #[test]
+    fn a_declared_function_and_what_it_reaches_are_live() {
+        let program = r#"
+//- /lib.rs crate:shop deps:std
+pub mod tools {
+    pub struct Toolkit;
+    impl Toolkit {
+        fn discover(&self) -> u32 { helper() }
+    }
+    fn helper() -> u32 { 1 }
+}
+"#;
+        // Without a declaration both read as unreachable: the call a
+        // procedural macro would make is absent from the facts.
+        assert_eq!(
+            report(Truss::UnreachableCode, program),
+            [
+                "lib.rs:4 shop::tools::Toolkit::discover (no binary or published API reaches it)",
+                "lib.rs:6 shop::tools::helper (no binary or published API reaches it)",
+            ]
+        );
+        // A declaration keeps the function live, and what it reaches with it.
+        assert_eq!(
+            report_with(
+                Truss::UnreachableCode,
+                program,
+                &serde_json::json!({"reachability": {"allow": ["shop::tools::Toolkit::discover"]}})
+            ),
+            Vec::<String>::new()
+        );
+        // A module entry owns every function beneath it.
+        assert_eq!(
+            report_with(
+                Truss::UnreachableCode,
+                program,
+                &serde_json::json!({"reachability": {"allow": ["shop::tools"]}})
+            ),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_reachability_declaration_is_validated() {
+        let facts = crate::facts::fixture(
+            &format!("//- /lib.rs crate:shop deps:std\npub fn kept() {{}}\n{STD}"),
+            true,
+        )
+        .unwrap();
+        for bad in [
+            serde_json::json!({"overtruss": {"reachability": {"allow": [""]}}}),
+            serde_json::json!({"overtruss": {"reachability": {"allow": ["a", "a"]}}}),
+            serde_json::json!({"overtruss": {"reachability": {"allowlist": ["a"]}}}),
+        ] {
+            let error = findings(Truss::UnreachableCode, &facts, &bad).unwrap_err();
+            assert!(
+                error.contains("allow entry") || error.contains("unknown field"),
+                "{error}"
+            );
+        }
     }
 
     #[test]

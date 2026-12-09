@@ -481,6 +481,42 @@ impl OwnedApi {
     }
 }
 
+/// Functions a project declares live for reachability, in the root manifest
+/// under `[workspace.metadata.overtruss.reachability]`: a procedural macro
+/// dispatches to them and the analysis cannot see the call, so a recorded
+/// case stays recorded instead of being reported again, as an rmcp
+/// `#[tool_router]` tool is dispatched.
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Reachability {
+    /// Function paths, or the module or type paths that own them.
+    allow: Vec<String>,
+}
+
+impl Reachability {
+    /// Reads the optional declaration; an absent table allows nothing.
+    pub(crate) fn parse(workspace_metadata: &serde_json::Value) -> Result<Self, String> {
+        const KEY: &str = "[workspace.metadata.overtruss.reachability]";
+        let Some(declared) = workspace_metadata.pointer("/overtruss/reachability") else {
+            return Ok(Self::default());
+        };
+        let reachability: Self =
+            serde_json::from_value(declared.clone()).map_err(|error| format!("{KEY}: {error}"))?;
+        let mut seen = HashSet::new();
+        for entry in &reachability.allow {
+            if entry.is_empty() || !seen.insert(entry) {
+                return Err(format!("{KEY}: allow entry `{entry}` is empty or repeated"));
+            }
+        }
+        Ok(reachability)
+    }
+
+    /// Whether an allow entry is `function` or a module or type that owns it.
+    pub(crate) fn allows(&self, function: &str) -> bool {
+        self.allow.iter().any(|entry| owns(entry, function))
+    }
+}
+
 /// Whether `unit` is `module` or one of its ancestors.
 pub(crate) fn owns(unit: &str, module: &str) -> bool {
     module
