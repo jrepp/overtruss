@@ -79,6 +79,8 @@ go tool overtruss check --strict --point ci .
 
 When you're ready to enforce rules, select them in your own `truss/registry.yml` and configure their lint rules and allowances. Then use `go tool overtruss check --strict --point ci .` in CI to check the whole module. [Adoption guide](docs/dev/trusses.md#using-the-cli)
 
+In a multi-module or legacy repository, pilot one active pure-Go module first (chosen by recent commit frequency, before tackling build-tagged or CGo modules). Use `overtruss audit` to promote already-clean checks straight to `block` mode and freeze existing debt in `ratchet` mode with `overtruss baseline CODE` so regressions are blocked without a big-bang rewrite. Commit `truss/` (registry, architecture, baselines) and ignore `.overtruss/` (local run artifacts). Before wiring a pre-commit hook, check `git config --get core.hooksPath` — if a managed global hook dispatcher is configured, install into `.git/hooks/pre-commit` rather than overriding `core.hooksPath`, and scope checks to touched modules.
+
 ## Agent quickstart
 
 For a repository with OverTruss pinned, add this paragraph to its agent instructions.
