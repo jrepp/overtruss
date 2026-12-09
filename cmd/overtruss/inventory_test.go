@@ -433,3 +433,27 @@ func writeMapPageForTest(file string, bundle trussmap.Bundle) error {
 	}
 	return trussmap.WritePage(file, page)
 }
+
+func TestAuditOnANonGoRootLeavesTheGoTrussesOut(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, cargoManifestFile), []byte("[workspace]\nresolver = \"2\"\n"), privateFileMode))
+	var stdout, stderr bytes.Buffer
+	status := auditCmd(t.Context(), &stdout, &stderr, []string{flagRoot, root})
+	require.Equal(t, 0, status, "stderr: %s", stderr.String())
+	require.NotContains(t, stderr.String(), "worker", "a non-Go root must not run the Go workers")
+	out := stdout.String()
+	require.Contains(t, out, "0 audited")
+	require.Contains(t, out, noGoModuleReason)
+	require.Contains(t, out, "overtruss-rust audit")
+	require.NotContains(t, out, "NOT RUN", "an inapplicable truss is not a failed worker")
+}
+
+func TestAuditOnANonGoRootWithoutCargoHasNoRustHint(t *testing.T) {
+	root := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	status := auditCmd(t.Context(), &stdout, &stderr, []string{flagRoot, root})
+	require.Equal(t, 0, status, "stderr: %s", stderr.String())
+	out := stdout.String()
+	require.Contains(t, out, noGoModuleReason)
+	require.NotContains(t, out, "overtruss-rust")
+}

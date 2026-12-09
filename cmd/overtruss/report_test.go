@@ -345,6 +345,9 @@ trusses:
 	if err := os.WriteFile(regPath, []byte(registry), privateFileMode); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(root, moduleManifestFile), []byte("module example.test/audit\n\ngo 1.24\n"), privateFileMode); err != nil {
+		t.Fatal(err)
+	}
 	readOnly, err := os.Open(regPath)
 	if err != nil {
 		t.Fatal(err)
