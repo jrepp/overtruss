@@ -91,7 +91,7 @@ The guide is also available as [llms.txt](truss/llms.txt). For custom checks, `g
 
 ## Rust workspaces
 
-From a Cargo workspace, install the experimental Rust checker, list its checks and run one.
+From a Cargo workspace, install the experimental Rust checker, list its checks and run one. A Cargo workspace needs no registry: `overtruss init` and `overtruss architecture init` govern a Go module, and they point a root that holds a `Cargo.toml` but no `go.mod` at this checker.
 
 ```sh
 cargo install --git https://github.com/jrepp/overtruss --locked overtruss-rust

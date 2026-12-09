@@ -29,3 +29,7 @@ const (
 
 // moduleManifestFile is the conventional name of a Go module manifest.
 const moduleManifestFile = "go.mod"
+
+// cargoManifestFile is the conventional name of a Rust workspace or package
+// manifest.
+const cargoManifestFile = "Cargo.toml"

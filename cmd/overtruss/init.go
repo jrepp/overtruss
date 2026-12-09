@@ -33,7 +33,7 @@ func initCmd(stdout, stderr io.Writer, args []string) int {
 		return initFail(stderr, fmt.Errorf("init root: %w", err))
 	}
 	if _, err := os.Stat(filepath.Join(abs, moduleManifestFile)); err != nil {
-		return initFail(stderr, fmt.Errorf("init requires a Go module at %s: %w", abs, err))
+		return initFail(stderr, fmt.Errorf("init requires a Go module at %s: %w%s", abs, err, cargoRootNotice(abs)))
 	}
 	destination := filepath.Join(abs, filepath.FromSlash(registryDefault))
 	data, err := generatedRegistry()
@@ -66,6 +66,23 @@ func initCmd(stdout, stderr io.Writer, args []string) int {
 		return exitCommandError
 	}
 	return 0
+}
+
+// cargoRootNotice is the adoption guidance for a root that holds a Cargo
+// manifest but no Go module. The Go CLI seeds a Go project; a Cargo workspace
+// is gated by the native checker, which needs no registry, so init and
+// architecture init have nothing to seed there and say so.
+func cargoRootNotice(root string) string {
+	if _, err := os.Stat(filepath.Join(root, cargoManifestFile)); err != nil {
+		return ""
+	}
+	return "\n" +
+		"  this root has a Cargo.toml but no go.mod: the Go CLI governs a Go module\n" +
+		"  a Cargo workspace needs no registry: it is gated by the native checker, installed with\n" +
+		"    cargo install --git https://github.com/jrepp/overtruss --locked overtruss-rust\n" +
+		"  then run `overtruss-rust check --all` or `overtruss-rust audit`; to run the layer checks,\n" +
+		"  declare layers in the root Cargo.toml under [workspace.metadata.overtruss.architecture]\n" +
+		"  see the Rust guide, rust/README.md, or run `overtruss-rust llms`"
 }
 
 func initFail(stderr io.Writer, err error) int {

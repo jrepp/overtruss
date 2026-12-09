@@ -59,3 +59,25 @@ func TestInitWritesOnceAndLeavesProjectRegistryUntouched(t *testing.T) {
 	require.Equal(t, data, unchanged)
 	require.Contains(t, stderr.String(), "never overwrites project policy")
 }
+
+func TestInitOnACargoWorkspacePointsAtTheNativeChecker(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, cargoManifestFile), []byte("[workspace]\nresolver = \"2\"\n"), 0o644))
+	var stdout, stderr bytes.Buffer
+	require.Equal(t, exitCommandError, initCmd(&stdout, &stderr, []string{"--root", root}))
+	require.Empty(t, stdout.String())
+	require.Contains(t, stderr.String(), "init requires a Go module")
+	require.Contains(t, stderr.String(), "this root has a Cargo.toml but no go.mod")
+	require.Contains(t, stderr.String(), "overtruss-rust")
+	require.Contains(t, stderr.String(), "[workspace.metadata.overtruss.architecture]")
+	_, err := os.Stat(filepath.Join(root, filepath.FromSlash(registryDefault)))
+	require.True(t, os.IsNotExist(err), "init must not create a registry for a Cargo workspace")
+}
+
+func TestInitWithoutAGoModuleOrCargoManifestStaysPlain(t *testing.T) {
+	root := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	require.Equal(t, exitCommandError, initCmd(&stdout, &stderr, []string{"--root", root}))
+	require.Contains(t, stderr.String(), "init requires a Go module")
+	require.NotContains(t, stderr.String(), "overtruss-rust")
+}
