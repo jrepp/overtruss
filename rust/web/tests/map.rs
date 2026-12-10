@@ -14,9 +14,13 @@ const GOLDEN: &str = include_str!("goldens/map-v1.json");
 /// A two-file site: a stylesheet holding the one finding, a script with
 /// none. Recording the ratchet's count holds the type-scale check to its
 /// baseline, so the bundle carries one finding and one ratchet.
-fn scratch_site() -> PathBuf {
+fn scratch_site(name: &str) -> PathBuf {
+    // One directory per test: cargo runs the tests of one binary in parallel
+    // threads of one process, and a shared scratch lets one test's map run
+    // write into another's assertions.
     let dir = std::env::temp_dir()
         .join(format!("overtruss-web-map-{}", std::process::id()))
+        .join(name)
         .join("site");
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(dir.join("src")).unwrap();
@@ -59,7 +63,7 @@ fn run_map(root: &Path, args: &[&str]) -> (Option<i32>, String, String) {
 /// not fail the map.
 #[test]
 fn map_writes_the_shared_bundle() {
-    let root = scratch_site();
+    let root = scratch_site("map_writes_the_shared_bundle");
     let record = Command::new(BIN)
         .args(["baseline", "css.design.type-scale"])
         .arg(&root)
@@ -101,7 +105,7 @@ fn map_writes_the_shared_bundle() {
 /// root, as given.
 #[test]
 fn map_data_names_the_destination() {
-    let root = scratch_site();
+    let root = scratch_site("map_data_names_the_destination");
     let out = root.parent().unwrap().join("bundle.json");
     let (status, stdout, stderr) = run_map(&root, &["--data", out.to_str().unwrap()]);
     assert_eq!(status, Some(0), "{stderr}");
