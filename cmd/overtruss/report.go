@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,6 +21,23 @@ import (
 // went ("" when none was written).
 type auditContext struct {
 	root, registry, artifact string
+	// rustHint points a non-Go root at the native checker; "" says nothing.
+	rustHint string
+}
+
+// rustCheckerHint points a root that has a Cargo manifest but no Go module
+// at the native checker, when the audit left its Go trusses out for want of
+// a Go module.
+func rustCheckerHint(res *engine.Result, root string) string {
+	if _, err := os.Stat(filepath.Join(root, cargoManifestFile)); err != nil {
+		return ""
+	}
+	for _, e := range res.Excluded {
+		if e.Reason == noGoModuleReason {
+			return "the root has a Cargo.toml and no Go module, so the Go trusses do not apply here; for a Cargo workspace, run `overtruss-rust audit` (see rust/README.md)"
+		}
+	}
+	return ""
 }
 
 // reportSites is how many packages a finding line names before it counts
@@ -146,6 +164,9 @@ func writeAuditReport(w io.Writer, reg *engine.Registry, res *engine.Result, ctx
 	say(w, "\n")
 	if ctx.artifact != "" {
 		say(w, "artifact: %s\n", reportField(ctx.artifact))
+	}
+	if ctx.rustHint != "" {
+		say(w, "%s\n", ctx.rustHint)
 	}
 	say(w, "next: --json prints every package count as a %s artifact\n", engine.ResultSchema)
 }

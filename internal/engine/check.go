@@ -82,7 +82,9 @@ var ErrNothingLive = errors.New("no truss is live at this point")
 
 // BuildCheckPlan selects the trusses a run covers and assigns each to its
 // worker. An enforce run covers the trusses enforced at point; an audit run
-// covers every mechanical truss. Planned trusses never run. The result is
+// covers every mechanical truss. Planned trusses never run. An audit may end
+// with no truss at all — an exclusion or an inapplicable truss leaves it an
+// empty inventory; an enforce run with nothing live is an error. The result is
 // deterministic: workers in WorkerKind order, trusses in registry order.
 func BuildCheckPlan(reg *Registry, point Point, kind RunKind, excluded ...Exclusion) ([]WorkerSpec, error) {
 	if err := reg.ValidateErr(); err != nil {
@@ -114,7 +116,7 @@ func BuildCheckPlan(reg *Registry, point Point, kind RunKind, excluded ...Exclus
 		}
 		byKind[worker] = append(byKind[worker], p.ID)
 	}
-	if len(byKind) == 0 {
+	if len(byKind) == 0 && kind != KindAudit {
 		return nil, fmt.Errorf("overtruss: point %s: %w", point, ErrNothingLive)
 	}
 	kinds := make([]WorkerKind, 0, len(byKind))

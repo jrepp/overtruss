@@ -94,7 +94,7 @@ func auditCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args []st
 			root = rf.root
 		}
 		report := bufio.NewWriter(stdout)
-		writeAuditReport(report, reg, res, auditContext{root: root, registry: src.label, artifact: rf.out})
+		writeAuditReport(report, reg, res, auditContext{root: root, registry: src.label, artifact: rf.out, rustHint: rustCheckerHint(res, root)})
 		if err := report.Flush(); err != nil {
 			say(stderr, "overtruss: write audit report: %v\n", err)
 			return exitCommandError

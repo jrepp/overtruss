@@ -248,6 +248,31 @@ func TestBuildCheckPlan(t *testing.T) {
 	require.Error(t, err)
 }
 
+// An audit that leaves every truss out is an empty inventory, not a failure:
+// a root with no Go module excludes its Go trusses and still reports what
+// does not apply, with the reasons.
+func TestBuildCheckPlanAuditMayEmptyOut(t *testing.T) {
+	reg := sampleRegistry()
+	reg.Digest = "d1"
+	excluded := []Exclusion{
+		{TrussCode: blockCode, Reason: "not applicable here"},
+		{TrussCode: ratchetCode, Reason: "not applicable here"},
+		{TrussCode: observeCode, Reason: "not applicable here"},
+	}
+	specs, err := BuildCheckPlan(reg, PointNightly, KindAudit, excluded...)
+	require.NoError(t, err)
+	require.Empty(t, specs)
+
+	byID := map[Code]string{}
+	for _, e := range excluded {
+		byID[e.TrussCode] = e.Reason
+	}
+	res, err := RunChecks(t.Context(), reg, RunSpec{Point: PointNightly, Kind: KindAudit, Limit: 1, Exclude: byID}, passAll)
+	require.NoError(t, err)
+	require.Empty(t, res.Outcomes)
+	require.Len(t, res.Excluded, 3)
+}
+
 func TestRunChecksForkJoin(t *testing.T) {
 	reg := sampleRegistry()
 	reg.Digest = "d1"
