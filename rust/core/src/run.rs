@@ -36,7 +36,9 @@ impl Run {
 }
 
 /// How a truss is enforced. An audit reports and never blocks; `check`
-/// holds a ratchet to its baseline.
+/// holds a truss with a recorded baseline to its ratchet, where only the
+/// keys above their rows fail, and reports every finding of a truss
+/// without one, failing on them.
 #[derive(Copy, Clone, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Mode {
