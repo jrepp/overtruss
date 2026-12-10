@@ -1,0 +1,1 @@
+rust.reachability.unreachable-code main.rs:8 tally::discover (no binary or published API reaches it)

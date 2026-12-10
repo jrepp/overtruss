@@ -93,6 +93,8 @@ cases:
         count: 1
       - name: type-received-through-signature
         count: 1
+      - name: macro-dispatch-allow-list
+        count: 1
   - truss: rust.errors.typed-api-errors
     kind: program
     negative: rust.errors.typed-api-errors/bad
