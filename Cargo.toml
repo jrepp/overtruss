@@ -5,7 +5,7 @@ resolver = "3"
 # The version of the next or current release. `X.Y.Z-rc.N` on main publishes a
 # candidate and `X.Y.Z` its release; any other suffix publishes nothing.
 [workspace.package]
-version = "0.1.0-rc.4"
+version = "0.1.0-rc.5"
 
 # The analysis libraries are slow unoptimized; tests run the debug executable.
 [profile.dev.package."*"]
