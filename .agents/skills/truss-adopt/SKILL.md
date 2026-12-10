@@ -11,4 +11,4 @@ For Go, use the tool dependency and vendoring commands in README.md. Verify the 
 
 A result produced against a different registry has a different digest.
 
-For Cargo, install the native tool from the checkout with `cargo install --locked --path rust` and use `overtruss-rust list` to discover supported checks. Run the check from the consumer workspace or pass its Cargo.toml explicitly. `overtruss audit` on a root with no Go module leaves the Go trusses out as not applicable, and a root with a Cargo.toml is pointed at `overtruss-rust audit`.
+For Cargo, install the native tool from the checkout with `cargo install --locked --path rust` and use `overtruss-rust list` to discover supported checks. Run the check from the consumer workspace or pass its Cargo.toml explicitly. A Cargo workspace needs no registry: `go tool overtruss init` and `overtruss architecture init` govern a Go module, and a root that holds a Cargo.toml and no go.mod is pointed at the native tool instead. `overtruss audit` on a root with no Go module leaves the Go trusses out as not applicable, and a root with a Cargo.toml is pointed at `overtruss-rust audit`.

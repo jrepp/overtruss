@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -258,4 +259,39 @@ func TestLayerEdgesDoNotRunOnAnUnsoundLayerRule(t *testing.T) {
 	require.Equal(t, 1, code)
 	require.Equal(t, engine.StatusNotRun, out.Status)
 	require.Contains(t, out.Detail, "unsound layer rule")
+}
+
+func TestArchitectureInitOnACargoWorkspacePointsAtTheNativeChecker(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, cargoManifestFile), []byte("[workspace]\nresolver = \"2\"\n"), 0o644))
+	var stdout, params bytes.Buffer
+	stderr := captureStderr(t, func() {
+		require.Equal(t, exitCommandError, architectureInit(&stdout, &params, []string{flagRoot, root}))
+	})
+	require.Empty(t, stdout.String())
+	require.Empty(t, params.String())
+	require.Contains(t, stderr, "architecture init requires a Go module")
+	require.Contains(t, stderr, "this root has a Cargo.toml but no go.mod")
+	require.Contains(t, stderr, "overtruss-rust")
+	require.Contains(t, stderr, "[workspace.metadata.overtruss.architecture]")
+	_, err := os.Stat(filepath.Join(root, filepath.FromSlash(architectureDir)))
+	require.True(t, os.IsNotExist(err), "architecture init must not seed a Cargo workspace")
+}
+
+// captureStderr runs fn with os.Stderr redirected to a pipe and returns what
+// it wrote, for commands that report through fail.
+func captureStderr(t *testing.T, fn func()) string {
+	t.Helper()
+	reader, writer, err := os.Pipe()
+	require.NoError(t, err)
+	saved := os.Stderr
+	os.Stderr = writer
+	fn()
+	os.Stderr = saved
+	require.NoError(t, writer.Close())
+	var buf bytes.Buffer
+	_, err = io.Copy(&buf, reader)
+	require.NoError(t, err)
+	require.NoError(t, reader.Close())
+	return buf.String()
 }
