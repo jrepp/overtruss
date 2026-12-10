@@ -607,17 +607,93 @@ fn a_baseline_ratchets_the_unsafe_budget() {
     fs::remove_dir_all(&work).unwrap();
 }
 
+/// Every truss takes a baseline: a truss that does not count by crate keys
+/// its findings by the member or module that owns them, so existing debt can
+/// be recorded and new debt fails the gate.
 #[test]
-fn a_truss_without_keys_takes_no_baseline() {
-    let output = Command::new(BIN)
-        .args([
-            "baseline",
-            "rust.concurrency.owned-tasks",
-            "--manifest-path",
-            "absent.toml",
-        ])
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("does not count findings by key"));
+fn a_baseline_ratchets_a_member_keyed_truss() {
+    const CODE: &str = "rust.workspace.path-dependencies-are-members";
+    let work =
+        std::env::temp_dir().join(format!("overtruss-baseline-member-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&work);
+    copy_workspace(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/rust.workspace.path-dependencies-are-members/bad"),
+        &work,
+    );
+    let run = |args: &[&str]| {
+        let output = Command::new(BIN)
+            .args(args)
+            .arg("--manifest-path")
+            .arg(work.join("Cargo.toml"))
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            String::from_utf8(output.stdout).unwrap(),
+            String::from_utf8(output.stderr).unwrap(),
+        )
+    };
+    let file = work.join(format!("truss/baselines/{CODE}.txt"));
+
+    // The finding fails the check until the debt is recorded.
+    let (status, stdout, _) = run(&["check", CODE]);
+    assert_eq!(status, Some(1));
+    assert!(stdout.contains("app -> library"), "{stdout}");
+
+    // The baseline records the count under the member that declares it.
+    let (status, stdout, _) = run(&["baseline", CODE]);
+    assert_eq!(status, Some(0));
+    assert!(
+        stdout.contains(&format!("truss/baselines/{CODE}.txt")),
+        "{stdout}"
+    );
+    let rows: Vec<_> = fs::read_to_string(&file)
+        .unwrap()
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(rows, ["1 app"]);
+
+    // The recorded debt passes the check.
+    assert_eq!(
+        run(&["check", CODE]),
+        (Some(0), String::new(), String::new())
+    );
+
+    // A new finding above the row fails, and names both findings and the row.
+    // Cargo makes a path dependency inside the workspace root a member unless
+    // the root excludes it, so the root must exclude the new crate for the
+    // finding to exist.
+    fs::create_dir_all(work.join("outside")).unwrap();
+    fs::write(
+        work.join("outside/Cargo.toml"),
+        "[package]\nname = \"outside\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[lib]\npath = \"lib.rs\"\n",
+    )
+    .unwrap();
+    fs::write(work.join("outside/lib.rs"), "").unwrap();
+    fs::write(
+        work.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"app\"]\nexclude = [\"library\", \"outside\"]\nresolver = \"3\"\n",
+    )
+    .unwrap();
+    let manifest = fs::read_to_string(work.join("app/Cargo.toml")).unwrap();
+    fs::write(
+        work.join("app/Cargo.toml"),
+        format!("{manifest}outside = {{ path = \"../outside\" }}\n"),
+    )
+    .unwrap();
+    let (status, stdout, stderr) = run(&["check", CODE]);
+    assert_eq!(status, Some(1), "stderr: {stderr}");
+    let lines: Vec<_> = stdout.lines().collect();
+    assert_eq!(lines.len(), 3, "{stdout}");
+    assert!(lines[0].contains("app -> library"), "{stdout}");
+    assert!(lines[1].contains("app -> outside"), "{stdout}");
+    assert_eq!(
+        lines[2],
+        format!("{CODE} app: 2 measured, 1 allowed by truss/baselines/{CODE}.txt")
+    );
+
+    fs::remove_dir_all(&work).unwrap();
 }

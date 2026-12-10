@@ -48,6 +48,9 @@ func architectureInit(stdout, stderr io.Writer, args []string) int {
 		say(stderr, "usage: overtruss architecture init [--root DIR]\n")
 		return exitCommandError
 	}
+	if _, err := os.Stat(filepath.Join(*root, moduleManifestFile)); err != nil {
+		return fail(fmt.Errorf("architecture init requires a Go module at %s: %w%s", *root, err, cargoRootNotice(*root)))
+	}
 	tree, err := scan.Scan(*root, scanCachePath(*root))
 	if err != nil {
 		return fail(fmt.Errorf("architecture init: %w", err))

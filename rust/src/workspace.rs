@@ -34,12 +34,14 @@ pub(crate) fn findings(truss: Truss, metadata: &Metadata) -> Result<Vec<Finding>
             let file = manifest
                 .strip_prefix(&metadata.workspace_root)
                 .unwrap_or(manifest);
+            // The baseline counts the finding under the member that declares
+            // it, so the truss takes a baseline like any other.
             findings.push(Finding {
                 text: format!("{} -> {} ({reason})", member.name, dependency.name),
                 file: Some(file.to_string_lossy().replace('\\', "/")),
                 line: 0,
                 module: None,
-                key: None,
+                key: Some(member.name.clone()),
             });
         }
     }
@@ -83,6 +85,15 @@ mod tests {
                 .all(|finding| finding.file.as_deref() == Some("app/Cargo.toml"))
         );
         found.into_iter().map(|finding| finding.text).collect()
+    }
+
+    #[test]
+    fn findings_carry_the_member_as_the_baseline_key() {
+        let dependencies = r#"
+            {"name": "other", "path": "/w/other", "source": null, "req": "*"}"#;
+        let found = findings(Truss::WorkspacePathDependencies, &workspace(dependencies)).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].key.as_deref(), Some("app"));
     }
 
     #[test]

@@ -119,7 +119,7 @@ locks = ["shop::sync::TrackedMutex"]
 
 ## Baselines
 
-A baseline records how many findings of a truss each key may keep, and only shrinks. It lives at `truss/baselines/CODE.txt` under the workspace root, in the Go CLI's format, so the repository's allowance tooling reads both: header lines start with `#`, then one `<count> <key>` row per key, sorted by key. A key with surrounding spaces or a line break is written `quoted <count> "<key>"` with JSON escapes. Only `rust.security.unsafe-budget` counts by key now; its key is the crate name.
+A baseline records how many findings of a truss each key may keep, and only shrinks. It lives at `truss/baselines/CODE.txt` under the workspace root, in the Go CLI's format, so the repository's allowance tooling reads both: header lines start with `#`, then one `<count> <key>` row per key, sorted by key. A key with surrounding spaces or a line break is written `quoted <count> "<key>"` with JSON escapes. Every truss takes a baseline: each finding is counted under a stable key — the module it belongs to, the crate for `rust.security.unsafe-budget`, or the workspace member for the manifest checks.
 
 ```text
 # rust.security.unsafe-budget: Unsafe code stays within each crate's recorded budget
@@ -128,9 +128,9 @@ A baseline records how many findings of a truss each key may keep, and only shri
 4 shop
 ```
 
-`overtruss-rust baseline CODE` measures the whole workspace and writes the file, leaving out keys at zero. A first baseline records any count. Afterwards a key may only fall: when a key would rise above its row, or a new key appear, the command exits 2 and writes nothing, unless `--grow-reason TEXT` says why and who decided. The reason is kept in a `# Grown at TIME: REASON (KEY: N, allowed M)` header line that later recordings preserve. The Go CLI writes the commit in that line and in the `Recorded at` line; this tool runs no Git, so it writes the UTC time in the grow note and omits the commit. A truss that does not count by key exits 2.
+`overtruss-rust baseline CODE` measures the whole workspace and writes the file, leaving out keys at zero. A first baseline records any count. Afterwards a key may only fall: when a key would rise above its row, or a new key appear, the command exits 2 and writes nothing, unless `--grow-reason TEXT` says why and who decided. The reason is kept in a `# Grown at TIME: REASON (KEY: N, allowed M)` header line that later recordings preserve. The Go CLI writes the commit in that line and in the `Recorded at` line; this tool runs no Git, so it writes the UTC time in the grow note and omits the commit.
 
-`check CODE` holds a truss with a baseline to it. It exits 0 when every key is at or below its row. Otherwise it exits 1 and prints only the findings of the keys over their rows, followed by one line per such key, such as `shop: 4 measured, 3 allowed by truss/baselines/rust.security.unsafe-budget.txt`. A key measured below its row is stale: `check` notes it on stderr, asking you to rerun `baseline` to lower it, and still exits 0. A malformed row, a repeated key, or a baseline file for a truss that does not count by key exits 2 before anything prints.
+`check CODE` holds a truss with a baseline to it. It exits 0 when every key is at or below its row. Otherwise it exits 1 and prints only the findings of the keys over their rows, followed by one line per such key, such as `shop: 4 measured, 3 allowed by truss/baselines/rust.security.unsafe-budget.txt`. A key measured below its row is stale: `check` notes it on stderr, asking you to rerun `baseline` to lower it, and still exits 0. A malformed row or a repeated key exits 2 before anything prints. A truss without a baseline reports every finding and exits 1 on them; record the debt with `baseline` to hold a ratchet.
 
 `audit` and `map` count all of a ratchet's findings as existing debt, as the Go audit does. In the bundle the truss's catalog `mode` becomes `ratchet` and its `allowance` records the path, the allowed total and the grown and stale keys, or the error that made the file unreadable; the result outcome records `ratchet_baseline` with the number of rows.
 

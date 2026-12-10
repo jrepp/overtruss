@@ -14,7 +14,9 @@ pub struct Finding {
     pub text: String,
     /// The path of the module it belongs to, when it has one.
     pub module: Option<String>,
-    /// What a baseline counts it by, for a truss that counts by key.
+    /// What a baseline counts it by: the module a finding belongs to, the
+    /// crate for `rust.security.unsafe-budget`, or the workspace member for
+    /// a manifest check. A finding without a key has no allowance.
     pub key: Option<String>,
 }
 
@@ -141,11 +143,6 @@ impl Truss {
             Self::OwnedTasks => "Whoever spawns a task or thread keeps its handle",
             Self::ConsistentLockOrder => "Two locks held together are always taken in one order",
         }
-    }
-
-    /// Whether findings carry a key, so a baseline can allow a count per key.
-    pub fn keyed(self) -> bool {
-        matches!(self, Self::UnsafeBudget)
     }
 
     /// The truss reads the layers a workspace declares under

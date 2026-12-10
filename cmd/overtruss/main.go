@@ -605,8 +605,41 @@ func runAudit(ctx context.Context, stderr io.Writer, rf runFlags, src registrySo
 		return nil, err
 	}
 	run.Exclude = withoutLayerRule(rf.root, reg, run.Exclude)
+	run.Exclude = withoutGoModule(rf.root, reg, run.Exclude)
 	b.scope = scope
 	return engine.RunChecks(ctx, reg, run, workerRunner(b))
+}
+
+// withoutGoModule excludes every Go truss when the root holds no Go module:
+// the trusses do not apply there, and their workers would only fail. The
+// reason is an exclusion, not a worker failure, so the audit stays an
+// inventory of what applies instead of a list of broken workers.
+func withoutGoModule(root string, reg *engine.Registry, exclude map[engine.Code]string) map[engine.Code]string {
+	if !noGoModuleAt(root) {
+		return exclude
+	}
+	for i := range reg.Trusses {
+		id := reg.Trusses[i].ID
+		if !strings.HasPrefix(string(id), "go.") {
+			continue
+		}
+		if exclude == nil {
+			exclude = map[engine.Code]string{}
+		}
+		exclude[id] = noGoModuleReason
+	}
+	return exclude
+}
+
+// noGoModuleAt reports whether the root holds no Go module the go tool could
+// resolve: neither a go.mod nor a go.work at the root.
+func noGoModuleAt(root string) bool {
+	for _, name := range []string{moduleManifestFile, goWorkFile} {
+		if _, err := os.Stat(filepath.Join(root, name)); err == nil {
+			return false
+		}
+	}
+	return true
 }
 
 // repositoryBound maps each truss the built-in registry cannot run in a

@@ -29,3 +29,14 @@ const (
 
 // moduleManifestFile is the conventional name of a Go module manifest.
 const moduleManifestFile = "go.mod"
+
+// goWorkFile is the conventional name of a Go workspace file.
+const goWorkFile = "go.work"
+
+// cargoManifestFile is the conventional name of a Rust workspace or package
+// manifest.
+const cargoManifestFile = "Cargo.toml"
+
+// noGoModuleReason leaves the Go trusses out of an audit whose root holds no
+// Go module: they do not apply there, and their workers would only fail.
+const noGoModuleReason = "not applicable: no Go module here"

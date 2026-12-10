@@ -91,14 +91,15 @@ pub(crate) fn validate(
     Ok(())
 }
 
-/// A finding at a source position inside `module`.
+/// A finding at a source position inside `module`. The baseline counts it
+/// under the module, so a truss takes a baseline like any other.
 fn found_at(site: &Site, module: &str, what: String) -> Finding {
     Finding {
         text: format!("{site} {what}"),
         file: Some(site.file.clone()),
         line: site.line,
         module: Some(module.to_owned()),
-        key: None,
+        key: Some(module.to_owned()),
     }
 }
 
@@ -113,7 +114,7 @@ fn declared_layers(facts: &Facts, architecture: &Architecture) -> Vec<Finding> {
             file: None,
             line: 0,
             module: Some(module.path.clone()),
-            key: None,
+            key: Some(module.path.clone()),
         })
         .collect()
 }
@@ -1467,6 +1468,27 @@ pub mod domain {
                 "lib.rs:9 shop::domain::crate_unused (no binary or published API reaches it)",
                 "lib.rs:10 shop::domain::only_tested (only tests reach it)",
             ]
+        );
+    }
+
+    #[test]
+    fn program_findings_carry_their_module_as_the_baseline_key() {
+        let program = r#"
+//- /lib.rs crate:shop deps:std
+pub mod domain {
+    pub fn kept() {}
+    fn unused() {}
+}
+pub fn entry() { domain::kept(); }
+"#;
+        let facts = crate::facts::fixture(&format!("{program}{STD}"), true).unwrap();
+        let findings = findings(Truss::UnreachableCode, &facts, &serde_json::json!({})).unwrap();
+        assert_eq!(
+            findings
+                .iter()
+                .map(|finding| (finding.module.as_deref(), finding.key.as_deref()))
+                .collect::<Vec<_>>(),
+            [(Some("shop::domain"), Some("shop::domain"))]
         );
     }
 
