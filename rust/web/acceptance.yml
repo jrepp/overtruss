@@ -23,7 +23,7 @@ cases:
     kind: ratchet
     negative: css.design.type-scale/bad
     positive: css.design.type-scale/clean
-    measurement: 5
+    measurement: 6
   - truss: css.design.type-weight-set
     kind: ratchet
     negative: css.design.type-weight-set/bad
