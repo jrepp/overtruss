@@ -1,0 +1,9 @@
+:root {
+  --space-bad: 10px;
+}
+
+.card {
+  padding: 12px 14px;
+  margin-bottom: var(--space-bad);
+  gap: 6px;
+}

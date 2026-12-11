@@ -1,0 +1,6 @@
+{
+  "font-sizes": ["16px"],
+  "font-weights": [400],
+  "spacing-unit": "0.25rem",
+  "spacing-allow": ["2px"]
+}

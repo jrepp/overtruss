@@ -11,7 +11,9 @@
 //! defines and the `var()` references it writes.
 
 use crate::catalog::Truss;
-use crate::config::{CLAMP_PREFIX, Config, SizeUnit, normalize_clamp, number};
+use crate::config::{
+    CLAMP_PREFIX, Config, RadiusUnit, SizeUnit, normalize_clamp, normalize_color, number,
+};
 use crate::names::{Reference, TokenFacts};
 use lightningcss::declaration::DeclarationBlock;
 use lightningcss::printer::PrinterOptions;
@@ -410,6 +412,493 @@ fn visit_block(
         };
         if outside {
             findings.push(slot_finding(candidate, file, line));
+        }
+    }
+    visit_design_extensions(block, line, file, config, definitions, findings);
+}
+
+/// Checks the four opt-in design-system rules (`spacing-scale`, `color-palette`,
+/// `border-radius`, and `grid-ratio`) over one declaration block. Each check is
+/// a no-op when its config section is omitted from `overtruss-web.json`.
+fn visit_design_extensions(
+    block: &DeclarationBlock,
+    line: u32,
+    file: &str,
+    config: &Config,
+    definitions: &Definitions,
+    findings: &mut Vec<SlotFinding>,
+) {
+    let check_spacing = config.spacing_unit.is_some();
+    let check_colors = config.color_palette.is_some();
+    let check_radii = config.border_radii.is_some();
+    let check_grid = config.grid_ratios.is_some();
+    if !check_spacing && !check_colors && !check_radii && !check_grid {
+        return;
+    }
+
+    let mut seen: BTreeSet<(&'static str, String)> = BTreeSet::new();
+    for property in block
+        .important_declarations
+        .iter()
+        .chain(&block.declarations)
+    {
+        if matches!(property, Property::Custom(_)) {
+            continue;
+        }
+        let prop_id = property.property_id();
+
+        if check_spacing && let Some(prop_name) = spacing_property_name(&prop_id) {
+            for (raw_val, value, unit, via) in extract_lengths(property, definitions, true) {
+                if !config.allows_spacing(value, unit) {
+                    let key_val = via
+                        .as_ref()
+                        .map(|n| format!("var({n})"))
+                        .unwrap_or_else(|| raw_val.clone());
+                    if seen.insert((prop_name, key_val.clone())) {
+                        let text = match via {
+                            Some(name) => format!(
+                                "{prop_name} var({name}) resolves to {raw_val}, which is off the declared spacing-unit grid"
+                            ),
+                            None => format!(
+                                "{prop_name} {raw_val} is off the declared spacing-unit grid"
+                            ),
+                        };
+                        findings.push(SlotFinding {
+                            truss: Truss::SpacingScale,
+                            finding: Finding {
+                                file: Some(file.to_owned()),
+                                line,
+                                text,
+                                module: None,
+                                key: Some(format!("{file} {prop_name}:{key_val}")),
+                            },
+                        });
+                    }
+                }
+            }
+        }
+
+        if check_colors && let Some(prop_name) = color_property_name(&prop_id) {
+            let strict_named = is_color_only_property(&prop_id);
+            for raw_color in extract_raw_colors(property, strict_named) {
+                let norm = normalize_color(&raw_color);
+                if !config.allows_color(&norm) && seen.insert((prop_name, norm.clone())) {
+                    findings.push(SlotFinding {
+                        truss: Truss::ColorPalette,
+                        finding: Finding {
+                            file: Some(file.to_owned()),
+                            line,
+                            text: format!(
+                                "{prop_name} {norm} is not in the declared color-palette"
+                            ),
+                            module: None,
+                            key: Some(format!("{file} {prop_name}:{norm}")),
+                        },
+                    });
+                }
+            }
+        }
+
+        if check_radii && let Some(prop_name) = radius_property_name(&prop_id) {
+            for (raw_val, value, unit, via) in extract_radii(property, definitions) {
+                if !config.allows_radius(value, unit) {
+                    let key_val = via
+                        .as_ref()
+                        .map(|n| format!("var({n})"))
+                        .unwrap_or_else(|| raw_val.clone());
+                    if seen.insert((prop_name, key_val.clone())) {
+                        let text = match via {
+                            Some(name) => format!(
+                                "{prop_name} var({name}) resolves to {raw_val}, which is not in the declared border-radii"
+                            ),
+                            None => {
+                                format!("{prop_name} {raw_val} is not in the declared border-radii")
+                            }
+                        };
+                        findings.push(SlotFinding {
+                            truss: Truss::BorderRadius,
+                            finding: Finding {
+                                file: Some(file.to_owned()),
+                                line,
+                                text,
+                                module: None,
+                                key: Some(format!("{file} {prop_name}:{key_val}")),
+                            },
+                        });
+                    }
+                }
+            }
+        }
+
+        if check_grid && let Some(prop_name) = grid_property_name(&prop_id) {
+            for ratio in extract_grid_fr_ratios(property, definitions) {
+                if !config.allows_grid_ratio(ratio) {
+                    let rendered = format!("{}fr", number(ratio));
+                    if seen.insert((prop_name, rendered.clone())) {
+                        findings.push(SlotFinding {
+                            truss: Truss::GridRatio,
+                            finding: Finding {
+                                file: Some(file.to_owned()),
+                                line,
+                                text: format!(
+                                    "{prop_name} {rendered} is not in the declared grid-ratios"
+                                ),
+                                module: None,
+                                key: Some(format!("{file} {prop_name}:{rendered}")),
+                            },
+                        });
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn spacing_property_name(id: &PropertyId) -> Option<&'static str> {
+    match id {
+        PropertyId::Padding => Some("padding"),
+        PropertyId::PaddingTop => Some("padding-top"),
+        PropertyId::PaddingRight => Some("padding-right"),
+        PropertyId::PaddingBottom => Some("padding-bottom"),
+        PropertyId::PaddingLeft => Some("padding-left"),
+        PropertyId::Margin => Some("margin"),
+        PropertyId::MarginTop => Some("margin-top"),
+        PropertyId::MarginRight => Some("margin-right"),
+        PropertyId::MarginBottom => Some("margin-bottom"),
+        PropertyId::MarginLeft => Some("margin-left"),
+        PropertyId::Gap => Some("gap"),
+        PropertyId::RowGap => Some("row-gap"),
+        PropertyId::ColumnGap => Some("column-gap"),
+        _ => None,
+    }
+}
+
+fn color_property_name(id: &PropertyId) -> Option<&'static str> {
+    match id {
+        PropertyId::Color => Some("color"),
+        PropertyId::BackgroundColor => Some("background-color"),
+        PropertyId::Background => Some("background"),
+        PropertyId::BorderColor => Some("border-color"),
+        PropertyId::Border => Some("border"),
+        PropertyId::BorderTop => Some("border-top"),
+        PropertyId::BorderRight => Some("border-right"),
+        PropertyId::BorderBottom => Some("border-bottom"),
+        PropertyId::BorderLeft => Some("border-left"),
+        PropertyId::BorderTopColor => Some("border-top-color"),
+        PropertyId::BorderRightColor => Some("border-right-color"),
+        PropertyId::BorderBottomColor => Some("border-bottom-color"),
+        PropertyId::BorderLeftColor => Some("border-left-color"),
+        PropertyId::OutlineColor => Some("outline-color"),
+        PropertyId::Outline => Some("outline"),
+        PropertyId::Fill => Some("fill"),
+        PropertyId::Stroke => Some("stroke"),
+        _ => None,
+    }
+}
+
+fn is_color_only_property(id: &PropertyId) -> bool {
+    matches!(
+        id,
+        PropertyId::Color
+            | PropertyId::BackgroundColor
+            | PropertyId::BorderColor
+            | PropertyId::BorderTopColor
+            | PropertyId::BorderRightColor
+            | PropertyId::BorderBottomColor
+            | PropertyId::BorderLeftColor
+            | PropertyId::OutlineColor
+            | PropertyId::Fill
+            | PropertyId::Stroke
+    )
+}
+
+fn radius_property_name(id: &PropertyId) -> Option<&'static str> {
+    match id {
+        PropertyId::BorderRadius(_) => Some("border-radius"),
+        PropertyId::BorderTopLeftRadius(_) => Some("border-top-left-radius"),
+        PropertyId::BorderTopRightRadius(_) => Some("border-top-right-radius"),
+        PropertyId::BorderBottomLeftRadius(_) => Some("border-bottom-left-radius"),
+        PropertyId::BorderBottomRightRadius(_) => Some("border-bottom-right-radius"),
+        _ => None,
+    }
+}
+
+fn grid_property_name(id: &PropertyId) -> Option<&'static str> {
+    match id {
+        PropertyId::GridTemplateColumns => Some("grid-template-columns"),
+        PropertyId::GridTemplateRows => Some("grid-template-rows"),
+        _ => None,
+    }
+}
+
+fn with_property_tokens(property: &Property, f: impl FnOnce(&[TokenOrValue])) {
+    if let Ok(text) = property.value_to_css_string(PrinterOptions::default())
+        && let Ok(list) = TokenList::parse_string_with_options(&text, ParserOptions::default())
+    {
+        f(&list.0);
+    }
+}
+
+fn with_parsed_tokens(text: &str, f: impl FnOnce(&[TokenOrValue])) {
+    if let Ok(list) = TokenList::parse_string_with_options(text, ParserOptions::default()) {
+        f(&list.0);
+    }
+}
+
+fn extract_lengths(
+    property: &Property,
+    definitions: &Definitions,
+    resolve_vars: bool,
+) -> Vec<(String, f32, SizeUnit, Option<String>)> {
+    let mut out = Vec::new();
+    if let Property::Unparsed(unparsed) = property {
+        collect_lengths_from_tokens(&unparsed.value.0, definitions, resolve_vars, None, &mut out);
+        return out;
+    }
+    with_property_tokens(property, |tokens| {
+        collect_lengths_from_tokens(tokens, definitions, resolve_vars, None, &mut out);
+    });
+    out
+}
+
+fn collect_lengths_from_tokens(
+    tokens: &[TokenOrValue],
+    definitions: &Definitions,
+    resolve_vars: bool,
+    via: Option<&str>,
+    out: &mut Vec<(String, f32, SizeUnit, Option<String>)>,
+) {
+    for token in tokens {
+        match token {
+            TokenOrValue::Length(unit) => {
+                if let Some((v, u)) = length_value_unit(unit) {
+                    out.push((css(unit), v, u, via.map(str::to_owned)));
+                }
+            }
+            TokenOrValue::Token(Token::Dimension { value, unit, .. }) => {
+                let u = match unit.to_ascii_lowercase().as_str() {
+                    "px" => Some(SizeUnit::Px),
+                    "rem" => Some(SizeUnit::Rem),
+                    "em" => Some(SizeUnit::Em),
+                    _ => None,
+                };
+                if let Some(u) = u {
+                    out.push((
+                        format!("{}{}", number(*value), unit.to_ascii_lowercase()),
+                        *value,
+                        u,
+                        via.map(str::to_owned),
+                    ));
+                }
+            }
+            TokenOrValue::Var(variable) if resolve_vars => {
+                let name = variable.name.ident.as_ref();
+                if let SlotResolution::Value(resolved) = resolve_slot(definitions, name) {
+                    if let Ok(Property::PaddingTop(lp)) = Property::parse_string(
+                        PropertyId::PaddingTop,
+                        &resolved,
+                        ParserOptions::default(),
+                    ) && let Ok(rendered) =
+                        Property::PaddingTop(lp).value_to_css_string(PrinterOptions::default())
+                    {
+                        with_parsed_tokens(&rendered, |toks| {
+                            collect_lengths_from_tokens(toks, definitions, false, Some(name), out);
+                        });
+                        continue;
+                    }
+                    with_parsed_tokens(&resolved, |toks| {
+                        collect_lengths_from_tokens(toks, definitions, false, Some(name), out);
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn length_value_unit(unit: &LengthValue) -> Option<(f32, SizeUnit)> {
+    match unit {
+        LengthValue::Px(v) => Some((*v, SizeUnit::Px)),
+        LengthValue::Rem(v) => Some((*v, SizeUnit::Rem)),
+        LengthValue::Em(v) => Some((*v, SizeUnit::Em)),
+        _ => None,
+    }
+}
+
+fn extract_raw_colors(property: &Property, strict_named: bool) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Property::Unparsed(unparsed) = property {
+        collect_colors_from_tokens(&unparsed.value.0, strict_named, &mut out);
+        return out;
+    }
+    with_property_tokens(property, |tokens| {
+        collect_colors_from_tokens(tokens, strict_named, &mut out);
+    });
+    out
+}
+
+fn collect_colors_from_tokens(tokens: &[TokenOrValue], strict_named: bool, out: &mut Vec<String>) {
+    for token in tokens {
+        match token {
+            // A `var()` uses a design-system token; skip its arguments.
+            TokenOrValue::Var(_) => {}
+            TokenOrValue::Color(color) => {
+                let rendered = css(color);
+                if !rendered.is_empty() {
+                    out.push(rendered);
+                }
+            }
+            TokenOrValue::Token(Token::Hash(h) | Token::IDHash(h)) => {
+                out.push(format!("#{h}"));
+            }
+            TokenOrValue::Function(function) => {
+                let lower = function.name.to_ascii_lowercase();
+                if matches!(
+                    lower.as_str(),
+                    "rgb" | "rgba" | "hsl" | "hsla" | "hwb" | "lab" | "lch" | "oklab" | "oklch"
+                ) {
+                    out.push(render_function(function));
+                } else {
+                    collect_colors_from_tokens(&function.arguments.0, false, out);
+                }
+            }
+            TokenOrValue::Token(Token::Ident(word)) if strict_named => {
+                let lower = word.to_ascii_lowercase();
+                if !matches!(
+                    lower.as_str(),
+                    "transparent"
+                        | "currentcolor"
+                        | "inherit"
+                        | "initial"
+                        | "unset"
+                        | "revert"
+                        | "none"
+                        | "auto"
+                ) {
+                    out.push(lower);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn extract_radii(
+    property: &Property,
+    definitions: &Definitions,
+) -> Vec<(String, f32, RadiusUnit, Option<String>)> {
+    let mut out = Vec::new();
+    if let Property::Unparsed(unparsed) = property {
+        collect_radii_from_tokens(&unparsed.value.0, definitions, true, None, &mut out);
+        return out;
+    }
+    with_property_tokens(property, |tokens| {
+        collect_radii_from_tokens(tokens, definitions, true, None, &mut out);
+    });
+    out
+}
+
+fn collect_radii_from_tokens(
+    tokens: &[TokenOrValue],
+    definitions: &Definitions,
+    resolve_vars: bool,
+    via: Option<&str>,
+    out: &mut Vec<(String, f32, RadiusUnit, Option<String>)>,
+) {
+    for token in tokens {
+        match token {
+            TokenOrValue::Length(unit) => {
+                let pair = match unit {
+                    LengthValue::Px(v) => Some((*v, RadiusUnit::Px)),
+                    LengthValue::Rem(v) => Some((*v, RadiusUnit::Rem)),
+                    LengthValue::Em(v) => Some((*v, RadiusUnit::Em)),
+                    _ => None,
+                };
+                if let Some((v, u)) = pair {
+                    out.push((css(unit), v, u, via.map(str::to_owned)));
+                }
+            }
+            TokenOrValue::Token(Token::Number { value, .. }) if value.abs() < 1e-4 => {
+                out.push(("0".to_owned(), 0.0, RadiusUnit::Px, via.map(str::to_owned)));
+            }
+            TokenOrValue::Token(Token::Percentage {
+                unit_value,
+                int_value,
+                ..
+            }) => {
+                let pct = unit_value * 100.0;
+                let rendered = match int_value {
+                    Some(exact) => format!("{exact}%"),
+                    None => format!("{}%", number(pct)),
+                };
+                out.push((rendered, pct, RadiusUnit::Percent, via.map(str::to_owned)));
+            }
+            TokenOrValue::Token(Token::Dimension { value, unit, .. }) => {
+                let u = match unit.to_ascii_lowercase().as_str() {
+                    "px" => Some(RadiusUnit::Px),
+                    "rem" => Some(RadiusUnit::Rem),
+                    "em" => Some(RadiusUnit::Em),
+                    _ => None,
+                };
+                if let Some(u) = u {
+                    out.push((
+                        format!("{}{}", number(*value), unit.to_ascii_lowercase()),
+                        *value,
+                        u,
+                        via.map(str::to_owned),
+                    ));
+                }
+            }
+            TokenOrValue::Var(variable) if resolve_vars => {
+                let name = variable.name.ident.as_ref();
+                if let SlotResolution::Value(resolved) = resolve_slot(definitions, name) {
+                    with_parsed_tokens(&resolved, |toks| {
+                        collect_radii_from_tokens(toks, definitions, false, Some(name), out);
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn extract_grid_fr_ratios(property: &Property, definitions: &Definitions) -> Vec<f32> {
+    let mut out = Vec::new();
+    if let Property::Unparsed(unparsed) = property {
+        collect_fr_from_tokens(&unparsed.value.0, definitions, true, &mut out);
+        return out;
+    }
+    with_property_tokens(property, |tokens| {
+        collect_fr_from_tokens(tokens, definitions, true, &mut out);
+    });
+    out
+}
+
+fn collect_fr_from_tokens(
+    tokens: &[TokenOrValue],
+    definitions: &Definitions,
+    resolve_vars: bool,
+    out: &mut Vec<f32>,
+) {
+    for token in tokens {
+        match token {
+            TokenOrValue::Token(Token::Dimension { value, unit, .. })
+                if unit.eq_ignore_ascii_case("fr") =>
+            {
+                out.push(*value);
+            }
+            TokenOrValue::Function(function) => {
+                collect_fr_from_tokens(&function.arguments.0, definitions, resolve_vars, out);
+            }
+            TokenOrValue::Var(variable) if resolve_vars => {
+                let name = variable.name.ident.as_ref();
+                if let SlotResolution::Value(resolved) = resolve_slot(definitions, name) {
+                    with_parsed_tokens(&resolved, |toks| {
+                        collect_fr_from_tokens(toks, definitions, false, out);
+                    });
+                }
+            }
+            _ => {}
         }
     }
 }

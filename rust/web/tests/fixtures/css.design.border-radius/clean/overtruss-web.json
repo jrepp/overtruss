@@ -1,0 +1,5 @@
+{
+  "font-sizes": ["16px"],
+  "font-weights": [400],
+  "border-radii": ["0", "4px", "8px", "50%"]
+}

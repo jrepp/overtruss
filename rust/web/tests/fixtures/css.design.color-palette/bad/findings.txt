@@ -1,0 +1,2 @@
+css.design.color-palette border #d0d5dd is not in the declared color-palette
+css.design.color-palette color #ff00aa is not in the declared color-palette

@@ -78,7 +78,7 @@ fn map_writes_the_shared_bundle() {
 
     let (status, stdout, stderr) = run_map(&root, &[]);
     assert_eq!(status, Some(0), "{stderr}");
-    assert!(stdout.contains("3 trusses, 1 with findings"), "{stdout}");
+    assert!(stdout.contains("7 trusses, 1 with findings"), "{stdout}");
 
     let text = fs::read_to_string(root.join(".overtruss/map.json")).unwrap();
     let mut bundle: serde_json::Value = serde_json::from_str(&text).unwrap();

@@ -58,6 +58,46 @@
       "mode": "observe",
       "points": [],
       "control": "css"
+    },
+    {
+      "code": "css.design.spacing-scale",
+      "family": "design",
+      "title": "Spacing stays on the declared base unit grid",
+      "rule": "Every padding, margin, and gap length is zero, an allowed micro-step, or an integer multiple of spacing-unit declared in overtruss-web.json.",
+      "fix": "Snap the spacing value to a multiple of spacing-unit (or a spacing token), or update spacing-unit / spacing-allow in overtruss-web.json.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "css.design.color-palette",
+      "family": "design",
+      "title": "Colors use declared tokens or palette values",
+      "rule": "Every color value outside custom-property definitions uses a var() token or a color declared in color-palette in overtruss-web.json.",
+      "fix": "Replace the raw color with a design-system var() token, or add the color to color-palette in overtruss-web.json.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "css.design.border-radius",
+      "family": "design",
+      "title": "Border radii stay within the declared radius scale",
+      "rule": "Every border-radius value is one of the radii declared in border-radii in overtruss-web.json.",
+      "fix": "Use a declared radius from border-radii in overtruss-web.json, or add the radius when the design system changes.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "css.design.grid-ratio",
+      "family": "design",
+      "title": "Grid track ratios stay within the declared ratio set",
+      "rule": "Every fr track factor in grid-template-columns and grid-template-rows is one of the ratios declared in grid-ratios in overtruss-web.json.",
+      "fix": "Use a declared fr ratio from grid-ratios in overtruss-web.json (such as 1fr or 1.618fr), or add the ratio when the layout grid changes.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
     }
   ],
   "result": {
@@ -98,6 +138,26 @@
         "truss_code": "css.design.tokens-defined",
         "status": "pass",
         "existing_count": 0
+      },
+      {
+        "truss_code": "css.design.spacing-scale",
+        "status": "pass",
+        "existing_count": 0
+      },
+      {
+        "truss_code": "css.design.color-palette",
+        "status": "pass",
+        "existing_count": 0
+      },
+      {
+        "truss_code": "css.design.border-radius",
+        "status": "pass",
+        "existing_count": 0
+      },
+      {
+        "truss_code": "css.design.grid-ratio",
+        "status": "pass",
+        "existing_count": 0
       }
     ],
     "metrics": {
@@ -107,7 +167,7 @@
         {
           "kind": "css",
           "ms": 0,
-          "trusses": 3
+          "trusses": 7
         }
       ]
     }

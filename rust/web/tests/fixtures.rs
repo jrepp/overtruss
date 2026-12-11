@@ -43,6 +43,10 @@ fn a_bad_root_reports_its_recorded_findings() {
         "css.design.type-scale",
         "css.design.type-weight-set",
         "css.design.tokens-defined",
+        "css.design.spacing-scale",
+        "css.design.color-palette",
+        "css.design.border-radius",
+        "css.design.grid-ratio",
     ] {
         let root = fixture_root(code, "bad");
         let (status, findings, _) = check(code, &root);
@@ -59,6 +63,10 @@ fn a_clean_root_reports_nothing() {
         "css.design.type-scale",
         "css.design.type-weight-set",
         "css.design.tokens-defined",
+        "css.design.spacing-scale",
+        "css.design.color-palette",
+        "css.design.border-radius",
+        "css.design.grid-ratio",
     ] {
         let (status, findings, _) = check(code, &fixture_root(code, "clean"));
         assert_eq!((status, findings.as_str()), (Some(0), ""), "{code}");
@@ -81,7 +89,7 @@ fn an_audit_emits_the_shared_result() {
     assert_eq!(result["producer"]["tool"], "overtruss-web");
     assert_eq!(result["scope"]["whole"], true);
     let outcomes = result["outcomes"].as_array().unwrap();
-    assert_eq!(outcomes.len(), 3);
+    assert_eq!(outcomes.len(), 7);
     assert_eq!(outcomes[0]["truss_code"], "css.design.type-scale");
     assert_eq!(outcomes[0]["status"], "pass");
     assert_eq!(outcomes[0]["existing_count"], 0);
@@ -113,7 +121,7 @@ fn the_audit_text_names_the_findings() {
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.contains("truss audit:"), "{text}");
     assert!(
-        text.contains("3 audited: 2 with findings, 1 clean, 0 not run"),
+        text.contains("7 audited: 2 with findings, 5 clean, 0 not run"),
         "{text}"
     );
     assert!(text.contains("where: . 5"), "{text}");
@@ -251,7 +259,7 @@ fn an_unparsable_file_makes_the_token_outcome_partial() {
     assert_eq!(output.status.code(), Some(1));
     let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     let outcomes = result["outcomes"].as_array().unwrap();
-    assert_eq!(outcomes.len(), 3);
+    assert_eq!(outcomes.len(), 7);
     let tokens = &outcomes[2];
     assert_eq!(tokens["truss_code"], "css.design.tokens-defined");
     assert_eq!(tokens["status"], "not_run");
@@ -337,7 +345,7 @@ fn an_unclosed_block_is_an_input_error() {
     assert_eq!(output.status.code(), Some(1));
     let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     let outcomes = result["outcomes"].as_array().unwrap();
-    assert_eq!(outcomes.len(), 3);
+    assert_eq!(outcomes.len(), 7);
     for outcome in outcomes {
         assert_eq!(outcome["status"], "not_run", "{}", outcome["truss_code"]);
         assert!(

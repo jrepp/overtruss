@@ -62,6 +62,23 @@ impl TypeWeight {
     }
 }
 
+/// One declared radius unit (`px`, `rem`, `em`, `%`, or unitless `0`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RadiusUnit {
+    Px,
+    Rem,
+    Em,
+    Percent,
+}
+
+/// One declared border-radius member.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RadiusValue {
+    pub value: f32,
+    pub unit: RadiusUnit,
+    pub raw: String,
+}
+
 /// The declared values a project locks its web styles to.
 #[derive(Debug, Default, PartialEq)]
 pub struct Config {
@@ -75,6 +92,23 @@ pub struct Config {
     /// dynamically. A path is excluded when it equals a prefix or sits
     /// beneath one.
     pub exclude: Vec<String>,
+    /// Base spacing unit for `css.design.spacing-scale` (e.g. `"4px"` or
+    /// `"0.25rem"`). When omitted, `css.design.spacing-scale` reports no
+    /// findings.
+    pub spacing_unit: Option<TypeSize>,
+    /// Optional micro-step spacing exceptions allowed alongside exact
+    /// multiples of `spacing-unit` (e.g. `["1px", "2px"]`).
+    pub spacing_allow: Vec<TypeSize>,
+    /// Optional normalized color palette for `css.design.color-palette`.
+    /// When `Some`, raw color literals outside this set are findings
+    /// (`var()` references always pass). When `None`, the check reports no
+    /// findings.
+    pub color_palette: Option<Vec<String>>,
+    /// Optional declared border-radius scale for `css.design.border-radius`.
+    pub border_radii: Option<Vec<RadiusValue>>,
+    /// Optional declared `fr` track ratios for `css.design.grid-ratio`
+    /// (e.g. `[1, 1.618]`).
+    pub grid_ratios: Option<Vec<f32>>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -84,6 +118,11 @@ struct RawConfig {
     font_weights: Vec<serde_json::Value>,
     token_prefixes: Option<Vec<String>>,
     exclude: Option<Vec<String>>,
+    spacing_unit: Option<serde_json::Value>,
+    spacing_allow: Option<Vec<serde_json::Value>>,
+    color_palette: Option<Vec<String>>,
+    border_radii: Option<Vec<serde_json::Value>>,
+    grid_ratios: Option<Vec<serde_json::Value>>,
 }
 
 impl Config {
@@ -131,11 +170,78 @@ impl Config {
                 exclude.push(path);
             }
         }
+        let spacing_unit = match raw.spacing_unit {
+            Some(value) => {
+                let parsed = parse_spacing_unit(&value)
+                    .map_err(|error| format!("{CONFIG_NAME}: spacing-unit: {error}"))?;
+                Some(parsed)
+            }
+            None => None,
+        };
+        let mut spacing_allow = Vec::new();
+        if let Some(entries) = raw.spacing_allow {
+            for (index, value) in entries.iter().enumerate() {
+                let text = value.as_str().ok_or_else(|| {
+                    format!(
+                        "{CONFIG_NAME}: spacing-allow[{index}]: expected a size such as \"2px\", got {value}"
+                    )
+                })?;
+                let parsed = parse_dimension(text, text.trim())
+                    .map_err(|error| format!("{CONFIG_NAME}: spacing-allow[{index}]: {error}"))?;
+                spacing_allow.push(parsed);
+            }
+        }
+        let color_palette = match raw.color_palette {
+            Some(entries) => {
+                let mut normalized = Vec::with_capacity(entries.len());
+                for (index, entry) in entries.into_iter().enumerate() {
+                    let norm = normalize_color(&entry);
+                    if norm.is_empty() {
+                        return Err(format!(
+                            "{CONFIG_NAME}: color-palette[{index}]: expected a non-empty color literal"
+                        ));
+                    }
+                    normalized.push(norm);
+                }
+                Some(normalized)
+            }
+            None => None,
+        };
+        let border_radii = match raw.border_radii {
+            Some(entries) => {
+                let mut parsed = Vec::with_capacity(entries.len());
+                for (index, value) in entries.iter().enumerate() {
+                    let radius = parse_radius(value).map_err(|error| {
+                        format!("{CONFIG_NAME}: border-radii[{index}]: {error}")
+                    })?;
+                    parsed.push(radius);
+                }
+                Some(parsed)
+            }
+            None => None,
+        };
+        let grid_ratios = match raw.grid_ratios {
+            Some(entries) => {
+                let mut parsed = Vec::with_capacity(entries.len());
+                for (index, value) in entries.iter().enumerate() {
+                    let ratio = parse_grid_ratio(value)
+                        .map_err(|error| format!("{CONFIG_NAME}: grid-ratios[{index}]: {error}"))?;
+                    parsed.push(ratio);
+                }
+                Some(parsed)
+            }
+            None => None,
+        };
         Ok(Config {
             font_sizes,
             font_weights,
             token_prefixes,
             exclude,
+            spacing_unit,
+            spacing_allow,
+            color_palette,
+            border_radii,
+            grid_ratios,
         })
     }
 
@@ -183,6 +289,210 @@ impl Config {
             DeclaredSize::Dimension(_) => false,
         })
     }
+
+    /// Whether a padding, margin, or gap length satisfies `spacing-unit` and
+    /// `spacing-allow`. Zero always passes; negative margins are judged by
+    /// magnitude. When `spacing-unit` is `None`, every length passes.
+    pub fn allows_spacing(&self, value: f32, unit: SizeUnit) -> bool {
+        let Some(base) = &self.spacing_unit else {
+            return true;
+        };
+        let mag = value.abs();
+        if mag < 1e-4 {
+            return true;
+        }
+        if self
+            .spacing_allow
+            .iter()
+            .any(|allowed| allowed.unit == unit && (allowed.value - mag).abs() < 1e-4)
+        {
+            return true;
+        }
+        let Some((cand_px, base_px)) = to_px_pair(mag, unit, base.value, base.unit) else {
+            return false;
+        };
+        if base_px <= 0.0 {
+            return false;
+        }
+        let ratio = cand_px / base_px;
+        (ratio - ratio.round()).abs() < 1e-3
+    }
+
+    /// Whether a raw color literal is permitted by `color-palette`. When
+    /// `color-palette` is `None`, every color passes.
+    pub fn allows_color(&self, raw: &str) -> bool {
+        let Some(palette) = &self.color_palette else {
+            return true;
+        };
+        let norm = normalize_color(raw);
+        if matches!(
+            norm.as_str(),
+            "transparent"
+                | "#00000000"
+                | "currentcolor"
+                | "inherit"
+                | "initial"
+                | "unset"
+                | "revert"
+                | "none"
+        ) {
+            return true;
+        }
+        palette.iter().any(|entry| entry == &norm)
+    }
+
+    /// Whether a border-radius dimension or percentage is declared in
+    /// `border-radii`. Zero in any unit matches a declared `0` radius.
+    pub fn allows_radius(&self, value: f32, unit: RadiusUnit) -> bool {
+        let Some(radii) = &self.border_radii else {
+            return true;
+        };
+        radii.iter().any(|declared| {
+            if value.abs() < 1e-4 && declared.value.abs() < 1e-4 {
+                true
+            } else {
+                declared.unit == unit && (declared.value - value).abs() < 1e-4
+            }
+        })
+    }
+
+    /// Whether an `fr` track factor is declared in `grid-ratios`.
+    pub fn allows_grid_ratio(&self, ratio: f32) -> bool {
+        let Some(ratios) = &self.grid_ratios else {
+            return true;
+        };
+        ratios
+            .iter()
+            .any(|declared| (declared - ratio).abs() < 1e-3)
+    }
+}
+
+/// Converts two px/rem lengths into comparable pixel magnitudes using the
+/// standard 16px root base; `em` only matches `em` directly.
+fn to_px_pair(a: f32, a_unit: SizeUnit, b: f32, b_unit: SizeUnit) -> Option<(f32, f32)> {
+    match (a_unit, b_unit) {
+        (SizeUnit::Px, SizeUnit::Px) => Some((a, b)),
+        (SizeUnit::Rem, SizeUnit::Rem) => Some((a, b)),
+        (SizeUnit::Em, SizeUnit::Em) => Some((a, b)),
+        (SizeUnit::Px, SizeUnit::Rem) => Some((a, b * 16.0)),
+        (SizeUnit::Rem, SizeUnit::Px) => Some((a * 16.0, b)),
+        _ => None,
+    }
+}
+
+/// Normalizes CSS color literals for palette comparison: lowercases, collapses
+/// whitespace, and expands 3/4-digit hex shorthand (`#fff` → `#ffffff`).
+pub fn normalize_color(raw: &str) -> String {
+    let compact: String = raw
+        .trim()
+        .to_ascii_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if let Some(hex) = compact.strip_prefix('#') {
+        if hex.len() == 3 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
+            let mut out = String::with_capacity(7);
+            out.push('#');
+            for ch in hex.chars() {
+                out.push(ch);
+                out.push(ch);
+            }
+            return out;
+        }
+        if hex.len() == 4 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
+            let mut out = String::with_capacity(9);
+            out.push('#');
+            for ch in hex.chars() {
+                out.push(ch);
+                out.push(ch);
+            }
+            return out;
+        }
+    }
+    compact
+}
+
+fn parse_spacing_unit(value: &serde_json::Value) -> Result<TypeSize, String> {
+    let Some(text) = value.as_str() else {
+        return Err(format!(
+            "expected a positive px or rem unit such as \"4px\" or \"0.25rem\", got {value}"
+        ));
+    };
+    let parsed = parse_dimension(text, text.trim())?;
+    if !matches!(parsed.unit, SizeUnit::Px | SizeUnit::Rem) || parsed.value <= 0.0 {
+        return Err(format!(
+            "expected a positive px or rem spacing unit, got \"{text}\""
+        ));
+    }
+    Ok(parsed)
+}
+
+fn parse_radius(value: &serde_json::Value) -> Result<RadiusValue, String> {
+    let Some(text) = value.as_str() else {
+        return Err(format!(
+            "expected a radius such as \"0\", \"4px\", \"0.5rem\" or \"50%\", got {value}"
+        ));
+    };
+    let trimmed = text.trim();
+    if trimmed == "0" {
+        return Ok(RadiusValue {
+            value: 0.0,
+            unit: RadiusUnit::Px,
+            raw: text.to_owned(),
+        });
+    }
+    let invalid = || {
+        format!("expected a radius such as \"0\", \"4px\", \"0.5rem\" or \"50%\", got \"{text}\"")
+    };
+    let split = trimmed
+        .rfind(|c: char| c.is_ascii_digit() || c == '.')
+        .map(|end| end + 1)
+        .ok_or_else(invalid)?;
+    let (value_part, unit_part) = trimmed.split_at(split);
+    let unit = match unit_part {
+        "px" => RadiusUnit::Px,
+        "rem" => RadiusUnit::Rem,
+        "em" => RadiusUnit::Em,
+        "%" => RadiusUnit::Percent,
+        _ => return Err(invalid()),
+    };
+    let parsed = value_part.parse::<f32>().map_err(|_| invalid())?;
+    if !parsed.is_finite() || parsed < 0.0 {
+        return Err(format!("expected a non-negative radius, got \"{text}\""));
+    }
+    Ok(RadiusValue {
+        value: parsed,
+        unit,
+        raw: text.to_owned(),
+    })
+}
+
+fn parse_grid_ratio(value: &serde_json::Value) -> Result<f32, String> {
+    if let Some(num) = value.as_f64() {
+        let parsed = num as f32;
+        if parsed.is_finite() && parsed > 0.0 {
+            return Ok(parsed);
+        }
+        return Err(format!(
+            "expected a positive ratio such as 1 or 1.618, got {num}"
+        ));
+    }
+    if let Some(text) = value.as_str() {
+        let trimmed = text.trim();
+        let num_str = trimmed.strip_suffix("fr").unwrap_or(trimmed);
+        if let Ok(parsed) = num_str.parse::<f32>()
+            && parsed.is_finite()
+            && parsed > 0.0
+        {
+            return Ok(parsed);
+        }
+        return Err(format!(
+            "expected a positive ratio such as 1, 1.618 or \"1.618fr\", got \"{text}\""
+        ));
+    }
+    Err(format!(
+        "expected a positive ratio such as 1 or 1.618, got {value}"
+    ))
 }
 
 /// The form clamp() matches run on: trimmed, with runs of inner whitespace

@@ -1,0 +1,10 @@
+:root {
+  --accent: #1854a2;
+  --surface: #fafafa;
+}
+
+.banner {
+  color: #ff00aa;
+  background-color: var(--surface);
+  border: 1px solid #d0d5dd;
+}
