@@ -323,7 +323,7 @@ mod tests {
         );
         assert_eq!(artifact.schema, "truss-result/v1");
         assert_eq!(artifact.producer.tool, "overtruss-web");
-        assert_eq!(artifact.outcomes.len(), 3);
+        assert_eq!(artifact.outcomes.len(), 7);
         assert!(artifact.excluded.is_empty());
     }
 
@@ -379,7 +379,7 @@ mod tests {
         let text = inventory("example", &runs, &[]);
         assert!(text.contains("truss audit: example"), "{text}");
         assert!(
-            text.contains("3 audited: 2 with findings, 1 clean, 0 not run"),
+            text.contains("7 audited: 2 with findings, 5 clean, 0 not run"),
             "{text}"
         );
         assert!(text.contains("css.design.type-scale"), "{text}");

@@ -1,0 +1,10 @@
+:root {
+  --space-unit: 0.25rem;
+  --space-6: calc(var(--space-unit) * 6);
+}
+
+.card {
+  padding: 2px 12px;
+  margin: 0 auto 16px;
+  gap: var(--space-6);
+}

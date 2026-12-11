@@ -1,0 +1,10 @@
+:root {
+  --ink: #242424;
+  --surface: #fcfcfd;
+}
+
+.banner {
+  color: var(--ink);
+  background-color: #fff;
+  border: 1px solid transparent;
+}

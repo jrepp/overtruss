@@ -15,6 +15,18 @@ pub enum Truss {
     /// `css.design.tokens-defined`: every custom-property reference names a
     /// token defined somewhere in the audited tree.
     TokensDefined,
+    /// `css.design.spacing-scale`: padding, margin, and gap lengths stay on
+    /// multiples of the declared base spacing unit.
+    SpacingScale,
+    /// `css.design.color-palette`: color declarations use custom-property
+    /// tokens or values in the declared palette.
+    ColorPalette,
+    /// `css.design.border-radius`: border-radius lengths and percentages stay
+    /// within the declared radius scale.
+    BorderRadius,
+    /// `css.design.grid-ratio`: grid track `fr` factors stay within the
+    /// declared ratio set.
+    GridRatio,
 }
 
 impl Truss {
@@ -28,7 +40,15 @@ impl Truss {
         }
     }
 
-    pub const ALL: [Self; 3] = [Self::TypeScale, Self::TypeWeightSet, Self::TokensDefined];
+    pub const ALL: [Self; 7] = [
+        Self::TypeScale,
+        Self::TypeWeightSet,
+        Self::TokensDefined,
+        Self::SpacingScale,
+        Self::ColorPalette,
+        Self::BorderRadius,
+        Self::GridRatio,
+    ];
 
     pub fn parse(input: &OsStr) -> Option<Self> {
         Self::ALL.into_iter().find(|truss| input == truss.code())
@@ -39,6 +59,10 @@ impl Truss {
             Self::TypeScale => "css.design.type-scale",
             Self::TypeWeightSet => "css.design.type-weight-set",
             Self::TokensDefined => "css.design.tokens-defined",
+            Self::SpacingScale => "css.design.spacing-scale",
+            Self::ColorPalette => "css.design.color-palette",
+            Self::BorderRadius => "css.design.border-radius",
+            Self::GridRatio => "css.design.grid-ratio",
         }
     }
 
@@ -47,6 +71,10 @@ impl Truss {
             Self::TypeScale => "Font sizes stay within the declared type scale",
             Self::TypeWeightSet => "Font weights stay within the declared weight set",
             Self::TokensDefined => "Custom-property references resolve to defined tokens",
+            Self::SpacingScale => "Spacing stays on the declared base unit grid",
+            Self::ColorPalette => "Colors use declared tokens or palette values",
+            Self::BorderRadius => "Border radii stay within the declared radius scale",
+            Self::GridRatio => "Grid track ratios stay within the declared ratio set",
         }
     }
 
@@ -61,6 +89,18 @@ impl Truss {
             Self::TokensDefined => {
                 "Every custom-property reference, written as a var() in CSS or inside a TypeScript, JavaScript or JSX string, names a token defined somewhere in the audited tree."
             }
+            Self::SpacingScale => {
+                "Every padding, margin, and gap length is zero, an allowed micro-step, or an integer multiple of spacing-unit declared in overtruss-web.json."
+            }
+            Self::ColorPalette => {
+                "Every color value outside custom-property definitions uses a var() token or a color declared in color-palette in overtruss-web.json."
+            }
+            Self::BorderRadius => {
+                "Every border-radius value is one of the radii declared in border-radii in overtruss-web.json."
+            }
+            Self::GridRatio => {
+                "Every fr track factor in grid-template-columns and grid-template-rows is one of the ratios declared in grid-ratios in overtruss-web.json."
+            }
         }
     }
 
@@ -74,6 +114,18 @@ impl Truss {
             }
             Self::TokensDefined => {
                 "Define the custom property in a stylesheet or script, or correct the reference's name; narrow the check with token-prefixes in overtruss-web.json if part of the tree is outside the system."
+            }
+            Self::SpacingScale => {
+                "Snap the spacing value to a multiple of spacing-unit (or a spacing token), or update spacing-unit / spacing-allow in overtruss-web.json."
+            }
+            Self::ColorPalette => {
+                "Replace the raw color with a design-system var() token, or add the color to color-palette in overtruss-web.json."
+            }
+            Self::BorderRadius => {
+                "Use a declared radius from border-radii in overtruss-web.json, or add the radius when the design system changes."
+            }
+            Self::GridRatio => {
+                "Use a declared fr ratio from grid-ratios in overtruss-web.json (such as 1fr or 1.618fr), or add the ratio when the layout grid changes."
             }
         }
     }
@@ -104,6 +156,10 @@ mod tests {
                 "css.design.type-scale",
                 "css.design.type-weight-set",
                 "css.design.tokens-defined",
+                "css.design.spacing-scale",
+                "css.design.color-palette",
+                "css.design.border-radius",
+                "css.design.grid-ratio",
             ]
         );
         for code in &codes {

@@ -1,0 +1,11 @@
+.card {
+  border-radius: 4px;
+}
+
+.avatar {
+  border-radius: 50%;
+}
+
+.flat {
+  border-radius: 0;
+}

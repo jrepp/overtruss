@@ -1,0 +1,2 @@
+css.design.border-radius border-radius 999px is not in the declared border-radii
+css.design.border-radius border-radius 5px is not in the declared border-radii
