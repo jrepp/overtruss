@@ -553,6 +553,18 @@ trusses:
       linters: [gosec]
     waiver_role: review
 
+  - code: go.resources.bounded-http-reads
+    family: resources
+    title: HTTP bodies are read with a size bound
+    rule: Production code does not pass http.Request.Body or http.Response.Body directly to io.ReadAll or a streaming decoder without wrapping it in io.LimitReader or http.MaxBytesReader.
+    fix: "Wrap the body in `io.LimitReader(resp.Body, maxBytes)` for outbound responses or `http.MaxBytesReader(w, r.Body, maxBytes)` for inbound requests before reading or decoding."
+    mode: observe
+    points: [pre-commit, ci]
+    control:
+      tool: go-analysis
+      check: bounded-http-reads
+    promote_when: the debt is recorded with `overtruss baseline go.resources.bounded-http-reads`; block when the baseline is empty.
+
   - code: go.resources.close-on-all-paths
     aliases: [TR-GO-RES-003, TR-RES-003]
     family: resources
@@ -565,6 +577,18 @@ trusses:
       tool: golangci-lint
       linters: [bodyclose, sqlclosecheck, rowserrcheck]
     promote_when: the audit shows zero findings; then enable the linters in .golangci.yml.
+
+  - code: go.resources.http-client-timeouts
+    family: resources
+    title: HTTP clients declare a timeout
+    rule: Production code does not use http.DefaultClient or construct an http.Client literal without setting Timeout.
+    fix: "Construct `&http.Client{Timeout: 10 * time.Second}` (or inject a configured client) so stalled upstreams cannot hang goroutines indefinitely."
+    mode: observe
+    points: [pre-commit, ci]
+    control:
+      tool: go-analysis
+      check: http-client-timeouts
+    promote_when: the debt is recorded with `overtruss baseline go.resources.http-client-timeouts`; block when the baseline is empty.
 
   - code: go.security.unambiguous-source-text
     aliases: [TR-GO-RES-004, TR-RES-004]
