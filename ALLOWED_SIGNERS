@@ -1,1 +1,2 @@
 jrepp namespaces="overtruss-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDQXmPkxXPCpIBug7xbsXL4YcCeNAFvDugtrSwvT+M58 jrepp@Jacobs-MacBook-Pro-2.local
+jrepp namespaces="overtruss-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOKTbw1M23vQatQ1g2QLYzq2EbP45bWlxpoQKrkKPZde overtruss-release-ci@github
