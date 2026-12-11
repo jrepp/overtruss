@@ -11,6 +11,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 concurrency:
   group: release
@@ -63,7 +65,7 @@ jobs:
           gh release create "$TAG" "${flags[@]}"
 
   go:
-    name: Go binaries
+    name: Go binaries (zero-CGO multi-platform)
     needs: plan
     if: needs.plan.outputs.tag != ''
     runs-on: ubuntu-latest
@@ -79,63 +81,102 @@ jobs:
       - name: Build
         run: |
           mkdir -p dist
-          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+          for target in linux/amd64 linux/arm64 linux/s390x darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
             goos="${target%/*}"
             goarch="${target#*/}"
-            GOOS="$goos" GOARCH="$goarch" \
-              go build -ldflags "-X main.version=$TAG" \
-              -o "dist/overtruss-${goos}-${goarch}" ./cmd/overtruss
+            ext=""
+            if [[ "$goos" == "windows" ]]; then ext=".exe"; fi
+            CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
+              go build -trimpath -ldflags "-s -w -X main.version=$TAG" \
+              -o "dist/overtruss-${goos}-${goarch}${ext}" ./cmd/overtruss
           done
+
+      - name: Attest Go binaries (SLSA Build Provenance)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/overtruss-*
 
       - name: Upload
         run: gh release upload "$TAG" dist/* --clobber
 
-  # One archive per Rust target triple, named for cargo-binstall.
+  # One archive per Rust target triple for both overtruss-rust and overtruss-web.
   rust:
-    name: Rust binary / ${{ matrix.target }}
+    name: Rust binaries / ${{ matrix.target }}
     needs: plan
     if: needs.plan.outputs.tag != ''
     strategy:
       matrix:
         include:
-          - { target: x86_64-unknown-linux-gnu, runner: ubuntu-latest }
-          - { target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm }
-          # Both macOS targets build on the Intel pool: hosted Apple-silicon
-          # runners can go unassigned for a whole release, and the Xcode SDK
-          # cross-compiles aarch64-apple-darwin from Intel.
-          - { target: x86_64-apple-darwin, runner: macos-15-intel }
-          - { target: aarch64-apple-darwin, runner: macos-15-intel }
+          - { target: x86_64-unknown-linux-gnu, runner: ubuntu-latest, ext: "" }
+          - { target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm, ext: "" }
+          - { target: x86_64-apple-darwin, runner: macos-15-intel, ext: "" }
+          - { target: aarch64-apple-darwin, runner: macos-15-intel, ext: "" }
+          - { target: x86_64-pc-windows-msvc, runner: windows-latest, ext: ".exe" }
     runs-on: ${{ matrix.runner }}
     env:
       TAG: ${{ needs.plan.outputs.tag }}
       TARGET: ${{ matrix.target }}
+      EXT: ${{ matrix.ext }}
     steps:
       - uses: actions/checkout@v7
 
       - run: rustup target add "$TARGET"
 
-      - name: Build
-        run: cargo build --release --locked -p overtruss-rust --target "$TARGET"
+      - name: Build overtruss-rust & overtruss-web
+        run: |
+          cargo build --release --locked -p overtruss-rust -p overtruss-web --target "$TARGET"
+
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p dist
+          tar -czf "dist/overtruss-rust-${TARGET}.tar.gz" -C "target/${TARGET}/release" "overtruss-rust${EXT}"
+          tar -czf "dist/overtruss-web-${TARGET}.tar.gz" -C "target/${TARGET}/release" "overtruss-web${EXT}"
+
+      - name: Attest Rust archives (SLSA Build Provenance)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.tar.gz
 
       - name: Upload
-        run: |
-          tar -czf "overtruss-rust-$TARGET.tar.gz" -C "target/$TARGET/release" overtruss-rust
-          gh release upload "$TAG" "overtruss-rust-$TARGET.tar.gz" --clobber
+        shell: bash
+        run: gh release upload "$TAG" dist/*.tar.gz --clobber
 
   publish:
-    name: Publish
+    name: Publish, Sign & Attest
     needs: [plan, go, rust]
     runs-on: ubuntu-latest
     env:
       TAG: ${{ needs.plan.outputs.tag }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Checksums
+      - uses: actions/checkout@v7
+
+      - name: Checksums & Optional SSH Release Signing
+        env:
+          RELEASE_SSH_SIGNING_KEY: ${{ secrets.RELEASE_SSH_SIGNING_KEY }}
         run: |
           gh release download "$TAG" --dir dist
-          rm -f dist/SHA256SUMS
+          rm -f dist/SHA256SUMS dist/SHA256SUMS.sig
           (cd dist && sha256sum -- * > SHA256SUMS)
-          gh release upload "$TAG" dist/SHA256SUMS --clobber
+          cp ALLOWED_SIGNERS dist/ALLOWED_SIGNERS
+          if [[ -n "${RELEASE_SSH_SIGNING_KEY}" ]]; then
+            umask 077
+            printf '%s\n' "${RELEASE_SSH_SIGNING_KEY}" > /tmp/release_signing_key
+            ssh-keygen -Y sign -f /tmp/release_signing_key -n overtruss-release dist/SHA256SUMS
+            rm -f /tmp/release_signing_key
+            ssh-keygen -Y verify -f ALLOWED_SIGNERS -I jrepp -n overtruss-release \
+              -s dist/SHA256SUMS.sig < dist/SHA256SUMS
+          fi
+          gh release upload "$TAG" dist/SHA256SUMS dist/ALLOWED_SIGNERS --clobber
+          if [[ -f dist/SHA256SUMS.sig ]]; then
+            gh release upload "$TAG" dist/SHA256SUMS.sig --clobber
+          fi
+
+      - name: Attest SHA256SUMS
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/SHA256SUMS
 
       - name: Publish and tag
         run: gh release edit "$TAG" --draft=false
