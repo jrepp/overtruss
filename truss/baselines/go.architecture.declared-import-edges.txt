@@ -8,6 +8,7 @@
 # Grown at 7d5e926a55af: cmd/versioncheck reads the scan graph and semver validation; jrepp decided (cmd/versioncheck -> go/scan: 1, allowed 0; cmd/versioncheck -> internal/semver: 1, allowed 0) # pragma: allowlist secret
 # Grown at 59327f7e081b: Codex moved the capability report into scripts at maintainer request. It imports truss to reuse the shared catalog parser. (scripts -> truss: 1, allowed 0) # pragma: allowlist secret
 # Grown at 34dcaab11723: the Truss Map's language-neutral core moves into internal/trussmap behind a language Adapter; requested by jrepp, pending review (cmd/overtruss -> internal/trussmap: 1, allowed 0; internal/trussmap -> internal/engine: 1, allowed 0; internal/trussmap -> truss: 1, allowed 0) # pragma: allowlist secret
+# Grown at 13bfc1ab94ae: cmd/overtruss wires the contract subcommand against internal/apicontract (cmd/overtruss -> internal/apicontract: 1, allowed 0) # pragma: allowlist secret
 1 cmd/gomove -> go/arch
 1 cmd/gomove -> internal/move
 1 cmd/gomove -> internal/moveanalysis
@@ -16,6 +17,7 @@
 1 cmd/overtruss -> go/reach
 1 cmd/overtruss -> go/scan
 1 cmd/overtruss -> go/typed
+1 cmd/overtruss -> internal/apicontract
 1 cmd/overtruss -> internal/engine
 1 cmd/overtruss -> internal/reviewverdict
 1 cmd/overtruss -> internal/trussmap
