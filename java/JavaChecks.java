@@ -12,7 +12,8 @@ final class JavaChecks {
     static final String STATE = "java.state.mutable-static-fields";
     static final String LOCK = "java.concurrency.string-literal-lock";
     static final String BOUNDARY = "java.architecture.forbidden-imports";
-    static final List<String> SYNTAX = List.of(OverTruss.CODE, SIZE, PARAMS, EMPTY, STATE, LOCK, BOUNDARY);
+    static final String REQUEST_BODY = "java.contract.validated-request-body";
+    static final List<String> SYNTAX = List.of(OverTruss.CODE, SIZE, PARAMS, EMPTY, STATE, LOCK, BOUNDARY, REQUEST_BODY);
 
     static List<OverTruss.Scan> scan(Path root, List<Path> files, JavaPolicy policy) throws IOException {
         Map<String, List<OverTruss.Finding>> findings = new LinkedHashMap<>();
@@ -41,6 +42,20 @@ final class JavaChecks {
                     int n = tree.getParameters().size();
                     if (n > policy.parameters()) report(PARAMS, tree,
                             tree.getName() + " has " + n + " parameters (limit " + policy.parameters() + ")");
+                    for (var param : tree.getParameters()) {
+                        boolean hasRequestBody = false;
+                        boolean hasValid = false;
+                        for (var ann : param.getModifiers().getAnnotations()) {
+                            String type = ann.getAnnotationType().toString();
+                            String simple = type.contains(".") ? type.substring(type.lastIndexOf('.') + 1) : type;
+                            if (simple.equals("RequestBody")) hasRequestBody = true;
+                            if (simple.equals("Valid") || simple.equals("Validated")) hasValid = true;
+                        }
+                        if (hasRequestBody && !hasValid) {
+                            report(REQUEST_BODY, param,
+                                    "parameter " + param.getName() + " annotated with @RequestBody is missing @Valid or @Validated");
+                        }
+                    }
                     return super.visitMethod(tree, unused);
                 }
                 @Override public Void visitCatch(CatchTree tree, Void unused) {

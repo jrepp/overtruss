@@ -16,6 +16,7 @@ packages:
       - go/reach
       - go/scan
       - go/typed
+      - internal/apicontract
       - internal/engine
       - internal/reviewverdict
       - internal/trussmap
@@ -37,6 +38,7 @@ packages:
     layer: measurement
     imports:
       - internal/limits
+  internal/apicontract: {}
   internal/engine:
     layer: gate
     imports:

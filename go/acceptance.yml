@@ -335,3 +335,7 @@ cases:
     kind: typed
     negative: go.resources.http-client-timeouts/bad
     positive: go.resources.http-client-timeouts/good
+  - truss: go.contract.validated-boundary-decode
+    kind: typed
+    negative: go.contract.validated-boundary-decode/bad
+    positive: go.contract.validated-boundary-decode/good

@@ -412,6 +412,8 @@ dd {
 <a href="#go.context.requests-carry-context">requests-carry-context</a>
 <a href="#go.context.pass-context-as-argument">pass-context-as-argument</a>
 <a href="#go.context.no-context-growth-in-loops">no-context-growth-in-loops</a>
+<h2>Contract</h2>
+<a href="#go.contract.validated-boundary-decode">validated-boundary-decode</a>
 <h2>Correctness</h2>
 <a href="#go.correctness.vet-diagnostics">vet-diagnostics</a>
 <a href="#go.correctness.staticcheck-diagnostics">staticcheck-diagnostics</a>
@@ -503,7 +505,7 @@ go tool overtruss audit</pre></li>
 </ol>
 <p>To read one rule’s findings in your module, run <code>overtruss findings TRUSS_CODE</code>.</p>
 </section>
-<h2 class="rules">70 Go rules</h2>
+<h2 class="rules">71 Go rules</h2>
 <p>Each example uses the OverTruss repository’s policy. The default configuration shows the settings that <code>overtruss init</code> writes for that rule in a new project’s <code>truss/registry.yml</code>.</p>
 <h2 class="family">Architecture</h2>
 <section id="go.architecture.layered-imports">
@@ -2626,6 +2628,84 @@ control:
 </span><span class="add"><i> 11 &#43;</i>        visit(context.WithValue(ctx, key{}, i))
 </span><span><i> 12  </i>    }
 </span><span><i> 13  </i>}
+</span></code></pre></figure>
+</div>
+</div>
+
+</section>
+<h2 class="family">Contract</h2>
+<section id="go.contract.validated-boundary-decode">
+<h3 class="check-heading"><a href="#go.contract.validated-boundary-decode">HTTP handlers validate decoded request payloads</a></h3>
+<p class="id"><code>go.contract.validated-boundary-decode</code> <span class="mode observe">observe</span></p>
+<p>An HTTP handler does not decode a request body into a struct without validating the decoded value before passing it inward.</p>
+<dl><dt>How to fix</dt><dd>Call <code>req.Validate()</code> or a boundary validator (such as <code>validate.Struct(req)</code>) immediately after decoding the HTTP request body.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.contract.validated-boundary-decode</code> records the current allowance and stops it growing.</dd></dl>
+<h4>Default configuration</h4>
+<pre class="report"><code>mode: observe
+points: [ci, pre-commit]
+control:
+    tool: go-analysis
+    check: validated-boundary-decode</code></pre>
+
+<h4>The gate reports</h4>
+<pre class="report">handler.go:18 HTTP handler decodes json.Decoder.Decode into req without validating it; call req.Validate() or a boundary validator</pre>
+<div class="sides">
+<div><h4>Before</h4>
+<figure class="file"><figcaption>handler.go</figcaption><pre><code><span class="del"><i>  1 -</i>// Package bad decodes an HTTP request body without validating the struct.
+</span><span class="del"><i>  2 -</i>package bad
+</span><span><i>  3  </i>
+</span><span><i>  4  </i>import (
+</span><span><i>  5  </i>    &#34;encoding/json&#34;
+</span><span><i>  6  </i>    &#34;io&#34;
+</span><span><i>  7  </i>    &#34;net/http&#34;
+</span><span><i>  8  </i>)
+</span><span><i>  9  </i>
+</span><span><i> 10  </i>// CreateOrder is the wire request shape.
+</span><span><i> 11  </i>type CreateOrder struct {
+</span><span><i> 12  </i>    SKU string
+</span><span><i> 13  </i>}
+</span><span><i> 14  </i>
+</span><span class="del"><i> 15 -</i>// Handle decodes directly from the bounded body without validating req.
+</span><span><i> 16  </i>func Handle(w http.ResponseWriter, r *http.Request) {
+</span><span><i> 17  </i>    var req CreateOrder
+</span><span class="del"><i> 18 -</i>    _ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&amp;req)
+</span><span><i> 19  </i>}
+</span></code></pre></figure>
+</div><div><h4>After</h4>
+<figure class="file"><figcaption>handler.go</figcaption><pre><code><span class="add"><i>  1 &#43;</i>// Package good validates every decoded HTTP request payload at the boundary.
+</span><span class="add"><i>  2 &#43;</i>package good
+</span><span><i>  3  </i>
+</span><span><i>  4  </i>import (
+</span><span><i>  5  </i>    &#34;encoding/json&#34;
+</span><span class="add"><i>  6 &#43;</i>    &#34;errors&#34;
+</span><span><i>  7  </i>    &#34;io&#34;
+</span><span><i>  8  </i>    &#34;net/http&#34;
+</span><span><i>  9  </i>)
+</span><span><i> 10  </i>
+</span><span><i> 11  </i>// CreateOrder is the wire request shape.
+</span><span><i> 12  </i>type CreateOrder struct {
+</span><span><i> 13  </i>    SKU string
+</span><span><i> 14  </i>}
+</span><span><i> 15  </i>
+</span><span class="add"><i> 16 &#43;</i>// Validate enforces boundary invariants on CreateOrder.
+</span><span class="add"><i> 17 &#43;</i>func (o CreateOrder) Validate() error {
+</span><span class="add"><i> 18 &#43;</i>    if o.SKU == &#34;&#34; {
+</span><span class="add"><i> 19 &#43;</i>        return errors.New(&#34;sku is required&#34;)
+</span><span class="add"><i> 20 &#43;</i>    }
+</span><span class="add"><i> 21 &#43;</i>    return nil
+</span><span class="add"><i> 22 &#43;</i>}
+</span><span class="add"><i> 23 &#43;</i>
+</span><span class="add"><i> 24 &#43;</i>// Handle validates the decoded payload before passing it inward.
+</span><span><i> 25  </i>func Handle(w http.ResponseWriter, r *http.Request) {
+</span><span><i> 26  </i>    var req CreateOrder
+</span><span class="add"><i> 27 &#43;</i>    if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&amp;req); err != nil {
+</span><span class="add"><i> 28 &#43;</i>        http.Error(w, &#34;invalid payload&#34;, http.StatusBadRequest)
+</span><span class="add"><i> 29 &#43;</i>        return
+</span><span class="add"><i> 30 &#43;</i>    }
+</span><span class="add"><i> 31 &#43;</i>    if err := req.Validate(); err != nil {
+</span><span class="add"><i> 32 &#43;</i>        http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+</span><span class="add"><i> 33 &#43;</i>        return
+</span><span class="add"><i> 34 &#43;</i>    }
+</span><span><i> 35  </i>}
 </span></code></pre></figure>
 </div>
 </div>

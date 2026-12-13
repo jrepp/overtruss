@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, matchesGlob, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 import { auditESLint } from './eslint.mjs';
+import { checkValidatedResponseParse, extractContractObservations, validatedResponseParseCode } from './contract.mjs';
 
 const code = 'typescript.architecture.restricted-named-imports';
 const skip = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', '.next']);
@@ -93,12 +94,25 @@ async function run(directory, config, audit) {
 
 const [command, rule, directory, config, ...extra] = process.argv.slice(2);
 try {
-  if (command === 'list' && rule === undefined) console.log(code);
-  else if (command === 'check' && rule === code && directory && config && !extra.length) {
+  if (command === 'list' && rule === undefined) {
+    console.log(code);
+    console.log(validatedResponseParseCode);
+  } else if (command === 'check' && rule === code && directory && config && !extra.length) {
     process.exitCode = await run(directory, config, false);
+  } else if (command === 'check' && rule === validatedResponseParseCode && directory && !config && !extra.length) {
+    const { files, sites } = checkValidatedResponseParse(resolve(directory));
+    for (const site of sites) console.log(`${site.label} ${validatedResponseParseCode} ${site.message}`);
+    console.log(`${validatedResponseParseCode}: ${sites.length} unvalidated response casts in ${files} files checked`);
+    process.exitCode = sites.length ? 1 : 0;
   } else if (command === 'audit' && rule === '--json' && directory && config && !extra.length) {
     process.exitCode = await run(directory, config, true);
-  } else throw new Error(`Usage: overtruss-typescript list | check ${code} SOURCE_DIRECTORY POLICY.json | audit --json SOURCE_DIRECTORY POLICY.json`);
+  } else if (command === 'contract-extract' && rule) {
+    const rest = [directory, config, ...extra].filter(Boolean);
+    let serviceName = '';
+    if (rest.length === 2 && rest[0] === '--service') serviceName = rest[1];
+    else if (rest.length) throw new Error('Usage: overtruss-typescript contract-extract SOURCE_DIRECTORY [--service NAME]');
+    console.log(JSON.stringify(extractContractObservations(resolve(rule), serviceName), null, 2));
+  } else throw new Error(`Usage: overtruss-typescript list | check ${code} SOURCE_DIRECTORY POLICY.json | check ${validatedResponseParseCode} SOURCE_DIRECTORY | audit --json SOURCE_DIRECTORY POLICY.json | contract-extract SOURCE_DIRECTORY [--service NAME]`);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 2;

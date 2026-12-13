@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jrepp.github.io/overtruss/schema/api-contract-v1.schema.json",
+  "title": "OverTruss API contract IR v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema"],
+  "properties": {
+    "schema": {"const": "overtruss/api-contract/v1"},
+    "services": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/service"}
+    },
+    "observations": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/observation"}
+    }
+  },
+  "$defs": {
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "path"],
+      "properties": {
+        "format": {
+          "type": "string",
+          "enum": ["openapi-3", "swagger-2", "smithy-ast-2", "protobuf", "extracted"]
+        },
+        "path": {"type": "string", "minLength": 1},
+        "digest": {"type": "string"}
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "source", "operations"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "title": {"type": "string"},
+        "version": {"type": "string"},
+        "source": {"$ref": "#/$defs/source"},
+        "operations": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/operation"}
+        }
+      }
+    },
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "protocol", "method", "path"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "protocol": {"type": "string", "enum": ["http", "rpc"]},
+        "method": {"type": "string", "minLength": 1},
+        "path": {"type": "string", "minLength": 1},
+        "tags": {
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "input_shape": {"type": "string"},
+        "output_shape": {"type": "string"},
+        "auth": {
+          "type": "array",
+          "items": {"type": "string"}
+        }
+      }
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["language", "file", "line", "transport", "method", "path"],
+      "properties": {
+        "language": {"type": "string", "enum": ["typescript", "javascript", "go", "java", "kotlin", "rust"]},
+        "file": {"type": "string", "minLength": 1},
+        "line": {"type": "integer", "minimum": 1},
+        "service": {"type": "string"},
+        "transport": {"type": "string", "minLength": 1},
+        "method": {"type": "string", "minLength": 1},
+        "path": {"type": "string"},
+        "dynamic": {"type": "boolean"},
+        "validated": {"type": "boolean"}
+      }
+    }
+  }
+}
