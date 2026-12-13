@@ -327,3 +327,11 @@ cases:
     kind: typed
     negative: go.types.named-domain-values/bad
     positive: go.types.named-domain-values/good
+  - truss: go.resources.bounded-http-reads
+    kind: typed
+    negative: go.resources.bounded-http-reads/bad
+    positive: go.resources.bounded-http-reads/good
+  - truss: go.resources.http-client-timeouts
+    kind: typed
+    negative: go.resources.http-client-timeouts/bad
+    positive: go.resources.http-client-timeouts/good

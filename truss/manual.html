@@ -452,6 +452,8 @@ dd {
 <a href="#go.readability.name-repeated-literals">name-repeated-literals</a>
 <h2>Resources</h2>
 <a href="#go.resources.close-on-all-paths">close-on-all-paths</a>
+<a href="#go.resources.bounded-http-reads">bounded-http-reads</a>
+<a href="#go.resources.http-client-timeouts">http-client-timeouts</a>
 <h2>Review</h2>
 <a href="#go.review.generation-residue">generation-residue</a>
 <a href="#go.review.shared-design-patterns">shared-design-patterns</a>
@@ -501,7 +503,7 @@ go tool overtruss audit</pre></li>
 </ol>
 <p>To read one rule’s findings in your module, run <code>overtruss findings TRUSS_CODE</code>.</p>
 </section>
-<h2 class="rules">68 Go rules</h2>
+<h2 class="rules">70 Go rules</h2>
 <p>Each example uses the OverTruss repository’s policy. The default configuration shows the settings that <code>overtruss init</code> writes for that rule in a new project’s <code>truss/registry.yml</code>.</p>
 <h2 class="family">Architecture</h2>
 <section id="go.architecture.layered-imports">
@@ -4356,6 +4358,118 @@ sqlclosecheck.go:10 sqlclosecheck: Rows/Stmt/NamedStmt was not closed</pre>
 </span><span><i> 34  </i>    }
 </span><span><i> 35  </i>    return names, rows.Err()
 </span><span><i> 36  </i>}
+</span></code></pre></figure>
+</div>
+</div>
+
+</section>
+<section id="go.resources.bounded-http-reads">
+<h3 class="check-heading"><a href="#go.resources.bounded-http-reads">HTTP bodies are read with a size bound</a></h3>
+<p class="id"><code>go.resources.bounded-http-reads</code> <span class="mode observe">observe</span></p>
+<p>Production code does not pass http.Request.Body or http.Response.Body directly to io.ReadAll or a streaming decoder without wrapping it in io.LimitReader or http.MaxBytesReader.</p>
+<dl><dt>How to fix</dt><dd>Wrap the body in <code>io.LimitReader(resp.Body, maxBytes)</code> for outbound responses or <code>http.MaxBytesReader(w, r.Body, maxBytes)</code> for inbound requests before reading or decoding.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.resources.bounded-http-reads</code> records the current allowance and stops it growing.</dd></dl>
+<h4>Default configuration</h4>
+<pre class="report"><code>mode: observe
+points: [ci, pre-commit]
+control:
+    tool: go-analysis
+    check: bounded-http-reads</code></pre>
+
+<h4>The gate reports</h4>
+<pre class="report">body.go:12 io.ReadAll reads http.Response.Body without a size limit; wrap in io.LimitReader or http.MaxBytesReader
+body.go:17 json.NewDecoder reads http.Request.Body without a size limit; wrap in io.LimitReader or http.MaxBytesReader</pre>
+<div class="sides">
+<div><h4>Before</h4>
+<figure class="file"><figcaption>body.go</figcaption><pre><code><span class="del"><i>  1 -</i>// Package body reads HTTP bodies without a size limit.
+</span><span><i>  2  </i>package body
+</span><span><i>  3  </i>
+</span><span><i>  4  </i>import (
+</span><span><i>  5  </i>    &#34;encoding/json&#34;
+</span><span><i>  6  </i>    &#34;io&#34;
+</span><span><i>  7  </i>    &#34;net/http&#34;
+</span><span><i>  8  </i>)
+</span><span><i>  9  </i>
+</span><span class="del"><i> 10 -</i>// ReadResponse reads an upstream response body without a bound.
+</span><span><i> 11  </i>func ReadResponse(resp *http.Response) ([]byte, error) {
+</span><span class="del"><i> 12 -</i>    return io.ReadAll(resp.Body)
+</span><span><i> 13  </i>}
+</span><span><i> 14  </i>
+</span><span class="del"><i> 15 -</i>// DecodeRequest decodes a request body without MaxBytesReader or LimitReader.
+</span><span class="del"><i> 16 -</i>func DecodeRequest(r *http.Request, dst any) error {
+</span><span class="del"><i> 17 -</i>    return json.NewDecoder(r.Body).Decode(dst)
+</span><span><i> 18  </i>}
+</span></code></pre></figure>
+</div><div><h4>After</h4>
+<figure class="file"><figcaption>body.go</figcaption><pre><code><span class="add"><i>  1 &#43;</i>// Package body bounds every HTTP body read.
+</span><span><i>  2  </i>package body
+</span><span><i>  3  </i>
+</span><span><i>  4  </i>import (
+</span><span><i>  5  </i>    &#34;encoding/json&#34;
+</span><span><i>  6  </i>    &#34;io&#34;
+</span><span><i>  7  </i>    &#34;net/http&#34;
+</span><span><i>  8  </i>)
+</span><span><i>  9  </i>
+</span><span class="add"><i> 10 &#43;</i>const maxBodyBytes = 1 &lt;&lt; 20
+</span><span class="add"><i> 11 &#43;</i>
+</span><span class="add"><i> 12 &#43;</i>// ReadResponse reads an upstream response body with an explicit byte limit.
+</span><span><i> 13  </i>func ReadResponse(resp *http.Response) ([]byte, error) {
+</span><span class="add"><i> 14 &#43;</i>    return io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+</span><span><i> 15  </i>}
+</span><span><i> 16  </i>
+</span><span class="add"><i> 17 &#43;</i>// DecodeRequest bounds an inbound request body before decoding JSON.
+</span><span class="add"><i> 18 &#43;</i>func DecodeRequest(w http.ResponseWriter, r *http.Request, dst any) error {
+</span><span class="add"><i> 19 &#43;</i>    return json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(dst)
+</span><span><i> 20  </i>}
+</span></code></pre></figure>
+</div>
+</div>
+
+</section>
+<section id="go.resources.http-client-timeouts">
+<h3 class="check-heading"><a href="#go.resources.http-client-timeouts">HTTP clients declare a timeout</a></h3>
+<p class="id"><code>go.resources.http-client-timeouts</code> <span class="mode observe">observe</span></p>
+<p>Production code does not use http.DefaultClient or construct an http.Client literal without setting Timeout.</p>
+<dl><dt>How to fix</dt><dd>Construct <code>&amp;http.Client{Timeout: 10 * time.Second}</code> (or inject a configured client) so stalled upstreams cannot hang goroutines indefinitely.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.resources.http-client-timeouts</code> records the current allowance and stops it growing.</dd></dl>
+<h4>Default configuration</h4>
+<pre class="report"><code>mode: observe
+points: [ci, pre-commit]
+control:
+    tool: go-analysis
+    check: http-client-timeouts</code></pre>
+
+<h4>The gate reports</h4>
+<pre class="report">client.go:8 http.DefaultClient has no timeout; construct an &amp;http.Client with an explicit Timeout
+client.go:13 http.Client literal omits Timeout; set Timeout so stalled peers cannot leak goroutines</pre>
+<div class="sides">
+<div><h4>Before</h4>
+<figure class="file"><figcaption>client.go</figcaption><pre><code><span class="del"><i>  1 -</i>// Package client uses HTTP clients without timeouts.
+</span><span><i>  2  </i>package client
+</span><span><i>  3  </i>
+</span><span class="del"><i>  4 -</i>import &#34;net/http&#34;
+</span><span class="del"><i>  5 -</i>
+</span><span class="del"><i>  6 -</i>// SharedClient returns http.DefaultClient, which has zero timeout.
+</span><span class="del"><i>  7 -</i>func SharedClient() *http.Client {
+</span><span class="del"><i>  8 -</i>    return http.DefaultClient
+</span><span class="del"><i>  9 -</i>}
+</span><span><i> 10  </i>
+</span><span class="del"><i> 11 -</i>// BareClient constructs an http.Client with no Timeout field.
+</span><span class="del"><i> 12 -</i>func BareClient() *http.Client {
+</span><span class="del"><i> 13 -</i>    return &amp;http.Client{}
+</span><span><i> 14  </i>}
+</span></code></pre></figure>
+</div><div><h4>After</h4>
+<figure class="file"><figcaption>client.go</figcaption><pre><code><span class="add"><i>  1 &#43;</i>// Package client constructs HTTP clients with explicit timeouts.
+</span><span><i>  2  </i>package client
+</span><span><i>  3  </i>
+</span><span class="add"><i>  4 &#43;</i>import (
+</span><span class="add"><i>  5 &#43;</i>    &#34;net/http&#34;
+</span><span class="add"><i>  6 &#43;</i>    &#34;time&#34;
+</span><span class="add"><i>  7 &#43;</i>)
+</span><span><i>  8  </i>
+</span><span class="add"><i>  9 &#43;</i>// BoundedClient returns an http.Client with an explicit Timeout.
+</span><span class="add"><i> 10 &#43;</i>func BoundedClient() *http.Client {
+</span><span class="add"><i> 11 &#43;</i>    return &amp;http.Client{Timeout: 10 * time.Second}
+</span><span><i> 12  </i>}
 </span></code></pre></figure>
 </div>
 </div>

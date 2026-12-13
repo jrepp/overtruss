@@ -102,6 +102,10 @@ func checkFor(name string) (func(*pass), bool) {
 		return reExport, true
 	case checkPackageContract:
 		return packageContract, true
+	case checkBoundedHTTPReads:
+		return boundedHTTPReads, true
+	case checkHTTPClientTimeouts:
+		return httpClientTimeouts, true
 	default:
 		return nil, false
 	}
@@ -112,7 +116,8 @@ func Checks() []string {
 	names := []string{checkWallClock, checkContextRoots, checkEnvReads, checkErrorBoundary,
 		checkAPILeak, checkUntypedShape, checkNamedDomainValues, checkBareID,
 		checkLiteralKeys, checkAnyRoundTrip, checkPackageCohesion, checkGodType,
-		checkLargeFile, checkReExport, checkPackageContract}
+		checkLargeFile, checkReExport, checkPackageContract,
+		checkBoundedHTTPReads, checkHTTPClientTimeouts}
 	sort.Strings(names)
 	return names
 }
