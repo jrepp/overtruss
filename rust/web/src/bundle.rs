@@ -9,10 +9,12 @@ use crate::audit::Run;
 use crate::config::CONFIG_NAME;
 use overtruss_core::baseline;
 use overtruss_core::map::{
-    Bundle, Edge, Entry, EntryAllowance, File, Noun, Occurrence, Totals, Unit, Vocabulary,
+    Bundle, Edge, Entry, EntryAllowance, File, MapRun, Noun, Occurrence, Totals, Unit, Vocabulary,
 };
 use overtruss_core::result::Metrics;
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+use std::process::Command;
 
 /// The terms the pages print for the parts of an audit root, in the audit's
 /// own words.
@@ -72,27 +74,147 @@ fn directory_of(path: &str) -> String {
     }
 }
 
+/// Normalize a POSIX-style relative path without touching the filesystem.
+fn normalize_rel(base_dir: &str, spec: &str) -> String {
+    let mut parts: Vec<&str> = if base_dir == "." || base_dir.is_empty() {
+        Vec::new()
+    } else {
+        base_dir.split('/').filter(|p| !p.is_empty()).collect()
+    };
+    for seg in spec.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    parts.join("/")
+}
+
+/// Extract relative specifiers from CSS `@import "..."` and JS/TS/Astro
+/// `import ... from "..."` / `import "..."` statements.
+fn relative_imports(source: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in source.lines() {
+        let trimmed = line.trim();
+        let rest = if let Some(r) = trimmed.strip_prefix("@import") {
+            r.trim_start()
+        } else if trimmed.starts_with("import ") || trimmed.starts_with("export ") {
+            if let Some((_, after_from)) = trimmed.split_once(" from ") {
+                after_from.trim_start()
+            } else if let Some(r) = trimmed.strip_prefix("import ") {
+                r.trim_start()
+            } else {
+                continue;
+            }
+        } else {
+            continue;
+        };
+        let rest = rest
+            .strip_prefix("url(")
+            .map(str::trim_start)
+            .unwrap_or(rest);
+        let quote = match rest.as_bytes().first() {
+            Some(b'"') => '"',
+            Some(b'\'') => '\'',
+            _ => continue,
+        };
+        let inner = &rest[1..];
+        if let Some(end) = inner.find(quote) {
+            let spec = &inner[..end];
+            if spec.starts_with('.') {
+                out.push(spec.to_owned());
+            }
+        }
+    }
+    out
+}
+
 /// The bundle's units: one per measured file, grouped by its directory,
-/// with no edges.
-fn units(measured: &BTreeMap<String, usize>) -> Vec<Unit> {
+/// with resolved relative import edges between audited files.
+fn units(root: &Path, measured: &BTreeMap<String, usize>) -> Vec<Unit> {
     measured
         .iter()
-        .map(|(path, lines)| Unit {
-            id: path.clone(),
-            group: directory_of(path),
-            depends_on: BTreeSet::new(),
-            files: vec![File {
-                path: path.clone(),
-                lines: *lines,
-            }],
+        .map(|(path, lines)| {
+            let mut depends_on = BTreeSet::new();
+            let base_dir = directory_of(path);
+            if let Ok(source) = std::fs::read_to_string(root.join(path)) {
+                for spec in relative_imports(&source) {
+                    let normalized = normalize_rel(&base_dir, &spec);
+                    for candidate in [
+                        normalized.clone(),
+                        format!("{normalized}.ts"),
+                        format!("{normalized}.tsx"),
+                        format!("{normalized}.js"),
+                        format!("{normalized}.jsx"),
+                        format!("{normalized}.astro"),
+                        format!("{normalized}.css"),
+                    ] {
+                        if candidate != *path && measured.contains_key(&candidate) {
+                            depends_on.insert(candidate);
+                            break;
+                        }
+                    }
+                }
+            }
+            Unit {
+                id: path.clone(),
+                group: base_dir,
+                depends_on,
+                files: vec![File {
+                    path: path.clone(),
+                    lines: *lines,
+                }],
+            }
         })
         .collect()
+}
+
+struct GitMeta {
+    head_commit: String,
+    committed: String,
+    tree_dirty: bool,
+}
+
+fn git_meta(root: &Path) -> Option<GitMeta> {
+    let head = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(root)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .filter(|s| !s.is_empty())?;
+    let committed = Command::new("git")
+        .args(["show", "-s", "--format=%cI", "HEAD"])
+        .current_dir(root)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .filter(|s| !s.is_empty())?;
+    let tree_dirty = Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(root)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| !String::from_utf8_lossy(&o.stdout).trim().is_empty())
+        .unwrap_or(false);
+    Some(GitMeta {
+        head_commit: head,
+        committed,
+        tree_dirty,
+    })
 }
 
 /// The `overtruss/map/v1` bundle of an audit: the same runs and result the
 /// audit emits, the catalog with each ratchet's recorded allowance, one
 /// occurrence per finding, and one unit per measured file.
 pub(crate) fn bundle(
+    root: &Path,
     project: &str,
     runs: &[Run],
     skipped: &[String],
@@ -115,6 +237,17 @@ pub(crate) fn bundle(
             });
         }
     }
+    let mut result = crate::audit::result(runs, skipped, version, metrics);
+    let run = if let Some(git) = git_meta(root) {
+        result.head_commit = Some(git.head_commit);
+        result.tree_dirty = Some(git.tree_dirty);
+        Some(MapRun {
+            family: None,
+            committed: Some(git.committed),
+        })
+    } else {
+        None
+    };
     Bundle {
         schema: Bundle::SCHEMA,
         language: "css",
@@ -142,9 +275,10 @@ pub(crate) fn bundle(
                 }
             })
             .collect(),
-        result: crate::audit::result(runs, skipped, version, metrics),
+        result,
         occurrences,
-        units: units(measured),
+        units: units(root, measured),
         coverage_note: "overtruss-web does not read a coverage profile yet",
+        run,
     }
 }

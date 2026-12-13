@@ -116,3 +116,56 @@ fn map_data_names_the_destination() {
         "the default path stays unwritten"
     );
 }
+
+#[test]
+fn map_populates_git_metadata_project_name_and_import_edges() {
+    let root = scratch_site("map_populates_git_metadata_project_name_and_import_edges");
+    fs::write(root.join("tokens.css"), ":root { --ink: #161616; }\n").unwrap();
+    fs::write(
+        root.join("site.css"),
+        "@import \"./tokens.css\";\n.title { font-size: 16px; color: var(--ink); }\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("src/app.ts"),
+        "import \"../site.css\";\nexport const ok = true;\n",
+    )
+    .unwrap();
+
+    // Initialize a git repo so head_commit, tree_dirty, and run.committed are populated.
+    for args in [
+        &["init", "-q"][..],
+        &["config", "user.email", "test@example.com"][..],
+        &["config", "user.name", "Test"][..],
+        &["add", "."][..],
+        &["commit", "-q", "-m", "init"][..],
+    ] {
+        let st = Command::new("git")
+            .args(args)
+            .current_dir(&root)
+            .status()
+            .unwrap();
+        assert!(st.success(), "git {args:?} failed");
+    }
+
+    // Invoke with `.` as the root to verify project name canonicalization.
+    let output = Command::new(BIN)
+        .args(["map", "."])
+        .current_dir(&root)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+
+    let text = fs::read_to_string(root.join(".overtruss/map.json")).unwrap();
+    let bundle: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(bundle["project"], "site");
+    assert!(bundle["result"]["head_commit"].as_str().unwrap().len() >= 40);
+    assert_eq!(bundle["result"]["tree_dirty"], false);
+    assert!(!bundle["run"]["committed"].as_str().unwrap().is_empty());
+
+    let units = bundle["units"].as_array().unwrap();
+    let site_css = units.iter().find(|u| u["id"] == "site.css").unwrap();
+    assert_eq!(site_css["depends_on"], serde_json::json!(["tokens.css"]));
+    let app_ts = units.iter().find(|u| u["id"] == "src/app.ts").unwrap();
+    assert_eq!(app_ts["depends_on"], serde_json::json!(["site.css"]));
+}

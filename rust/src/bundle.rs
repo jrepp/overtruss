@@ -202,6 +202,7 @@ pub(crate) fn bundle(
         occurrences,
         units: graph.units.into_values().collect(),
         coverage_note: "overtruss-rust does not read a coverage profile yet",
+        run: None,
     }
 }
 

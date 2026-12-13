@@ -129,6 +129,9 @@ pub fn result<'m>(
 ) -> TrussResult {
     TrussResult {
         schema: TrussResult::SCHEMA.to_owned(),
+        registry_digest: None,
+        head_commit: None,
+        tree_dirty: None,
         point: Point::Nightly,
         kind: Kind::Audit,
         scope: Scope { whole: true },
