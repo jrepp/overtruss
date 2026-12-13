@@ -92,6 +92,14 @@ pub struct Unit {
 }
 
 #[derive(Serialize)]
+pub struct MapRun {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub family: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub committed: Option<String>,
+}
+
+#[derive(Serialize)]
 pub struct Bundle {
     pub schema: &'static str,
     pub language: &'static str,
@@ -104,6 +112,8 @@ pub struct Bundle {
     pub occurrences: Vec<Occurrence>,
     pub units: Vec<Unit>,
     pub coverage_note: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run: Option<MapRun>,
 }
 
 impl Bundle {

@@ -187,6 +187,7 @@ fn golden_bundle() -> Bundle {
             }],
         }],
         coverage_note: "overtruss-rust does not read a coverage profile yet",
+        run: None,
     }
 }
 

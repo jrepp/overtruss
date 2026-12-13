@@ -328,6 +328,7 @@ fn audit_of(root: &Path) -> Result<Audit, String> {
 fn map(root: &Path, data: Option<&str>, version: &str) -> Result<ExitCode, String> {
     let audit = audit_of(root)?;
     let bundle = bundle::bundle(
+        root,
         &project_name(root),
         &audit.runs,
         &audit.skipped,
@@ -358,11 +359,14 @@ fn map(root: &Path, data: Option<&str>, version: &str) -> Result<ExitCode, Strin
     Ok(audit_exit(&audit.runs))
 }
 
-/// The bundle's project name: the audit root's final path component.
+/// The bundle's project name: the canonicalized audit root's final path component.
 fn project_name(root: &Path) -> String {
-    root.file_name()
+    let resolved = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    resolved
+        .file_name()
         .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| root.to_string_lossy().into_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| root.display().to_string())
 }
 
 /// Scans every sheet once against the config. One pre-pass first collects
