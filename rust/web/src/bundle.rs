@@ -112,7 +112,10 @@ fn relative_imports(source: &str) -> Vec<String> {
         } else {
             continue;
         };
-        let rest = rest.strip_prefix("url(").map(str::trim_start).unwrap_or(rest);
+        let rest = rest
+            .strip_prefix("url(")
+            .map(str::trim_start)
+            .unwrap_or(rest);
         let quote = match rest.as_bytes().first() {
             Some(b'"') => '"',
             Some(b'\'') => '\'',
