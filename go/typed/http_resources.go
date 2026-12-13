@@ -98,11 +98,12 @@ func isHTTPClientType(t types.Type) bool {
 		named.Obj().Pkg().Path() == "net/http" && named.Obj().Name() == "Client"
 }
 
+// hasField reports whether lit sets the named field. Positional composite
+// literals set every field in order and are treated as setting name.
 func hasField(lit *ast.CompositeLit, name string) bool {
 	for _, elt := range lit.Elts {
 		kv, ok := elt.(*ast.KeyValueExpr)
 		if !ok {
-			// Positional composite literal sets every field in order.
 			return true
 		}
 		if id, ok := kv.Key.(*ast.Ident); ok && id.Name == name {
