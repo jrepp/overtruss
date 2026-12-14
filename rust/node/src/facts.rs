@@ -6,8 +6,8 @@
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
     Argument, CallExpression, CatchClause, ExportAllDeclaration, ExportFromDeclaration, Expression,
-    FormalParameterKind, FormalParameters, ImportDeclaration, ImportExpression, ImportOrExportKind,
-    StaticMemberExpression,
+    FormalParameterKind, FormalParameters, ImportDeclaration, ImportDeclarationSpecifier,
+    ImportExpression, ImportOrExportKind, StaticMemberExpression,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_parser::Parser;
@@ -137,11 +137,23 @@ fn kind_of(kind: ImportOrExportKind) -> ImportKind {
 
 impl<'a> Visit<'a> for Collector<'_> {
     fn visit_import_declaration(&mut self, it: &ImportDeclaration<'a>) {
-        self.import(
-            it.source.value.as_str(),
-            it.span.start,
-            kind_of(it.import_kind),
-        );
+        let kind = kind_of(it.import_kind);
+        let source = it.source.value.as_str();
+        self.import(source, it.span.start, kind);
+        if kind != ImportKind::TypeOnly
+            && matches!(source, "process" | "node:process")
+            && let Some(specifiers) = &it.specifiers
+        {
+            for spec in specifiers {
+                if let ImportDeclarationSpecifier::ImportSpecifier(named) = spec
+                    && named.import_kind != ImportOrExportKind::Type
+                    && named.imported.name() == "env"
+                {
+                    let line = self.line(named.span.start);
+                    self.facts.env_reads.push(line);
+                }
+            }
+        }
         walk::walk_import_declaration(self, it);
     }
 
@@ -209,7 +221,12 @@ impl<'a> Visit<'a> for Collector<'_> {
     }
 
     fn visit_static_member_expression(&mut self, it: &StaticMemberExpression<'a>) {
-        if it.object.is_specific_id("process") && it.property.name == "env" {
+        let is_env_read = it.property.name == "env"
+            && (it.object.is_specific_id("process")
+                || matches!(&it.object, Expression::ImportMeta(_))
+                || matches!(&it.object, Expression::StaticMemberExpression(inner)
+                    if inner.object.is_specific_id("globalThis") && inner.property.name == "process"));
+        if is_env_read {
             let line = self.line(it.span.start);
             self.facts.env_reads.push(line);
         }
@@ -262,7 +279,7 @@ mod tests {
     #[test]
     fn empty_catches_and_env_reads_are_found() {
         let found = facts(
-            "try { a() } catch {}\ntry { a() } catch (e) { /* only a comment */ }\ntry { a() } catch (e) { log(e) }\nconst { PORT } = process.env;\nconst h = process.env.HOST ?? process.env['H'];\n",
+            "import { env } from 'node:process';\ntry { a() } catch {}\ntry { a() } catch (e) { /* only a comment */ }\ntry { a() } catch (e) { log(e) }\nconst { PORT } = process.env;\nconst h = process.env.HOST ?? process.env['H'];\nconst v = import.meta.env.VITE_API ?? globalThis.process.env.API;\n",
             "x.js",
         );
         let got: Vec<_> = found
@@ -270,8 +287,8 @@ mod tests {
             .iter()
             .map(|c| (c.line, c.commented))
             .collect();
-        assert_eq!(got, [(1, false), (2, true)]);
-        assert_eq!(found.env_reads, [4, 5, 5]);
+        assert_eq!(got, [(2, false), (3, true)]);
+        assert_eq!(found.env_reads, [1, 5, 6, 6, 7, 7]);
     }
 
     #[test]

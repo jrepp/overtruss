@@ -33,12 +33,21 @@ type nativeIndex struct {
 	Cases    []nativeCase `yaml:"cases"`
 }
 
+func acceptanceIndexRel(language string) string {
+	if language == "javascript" {
+		return "rust/node/acceptance.yml"
+	}
+	return language + "/acceptance.yml"
+}
+
 func fixtureRoot(language string) (string, error) {
 	switch language {
 	case "go":
 		return "go/testdata/acceptance", nil
 	case "rust", "java", "kotlin":
 		return language + "/tests/fixtures", nil
+	case "javascript":
+		return "rust/node/tests/fixtures", nil
 	default:
 		return "", fmt.Errorf("%s has no native acceptance-index runner yet; add a language adapter first", language)
 	}
@@ -50,6 +59,8 @@ func acceptanceKinds(language string) []string {
 		return []string{"lint", "scan", "typed", "review", "coverage"}
 	case "rust":
 		return []string{"manifest", "program"}
+	case "javascript":
+		return []string{"ratchet", "structural"}
 	default:
 		return []string{"syntax", "typed"}
 	}
@@ -69,7 +80,7 @@ func checkAcceptance(root, language string, code nativeCode) (string, string, er
 	if _, err := fixtureRoot(language); err != nil {
 		return "", "", err
 	}
-	data, err := os.ReadFile(filepath.Join(root, language, "acceptance.yml"))
+	data, err := os.ReadFile(filepath.Join(root, acceptanceIndexRel(language)))
 	if err != nil {
 		return "", "", err
 	}
@@ -161,7 +172,7 @@ func initAcceptance(out io.Writer, root string, catalog truss.PolicyCatalog, lan
 	if !slices.Contains(acceptanceKinds(language), kind) {
 		return fmt.Errorf("choose --kind from: %s", strings.Join(acceptanceKinds(language), ", "))
 	}
-	data, err := os.ReadFile(filepath.Join(root, language, "acceptance.yml"))
+	data, err := os.ReadFile(filepath.Join(root, acceptanceIndexRel(language)))
 	if err != nil {
 		return err
 	}
@@ -260,6 +271,8 @@ func starterFiles(language string) map[string]string {
 		}
 	case "java":
 		return map[string]string{"Example.java": "// TODO: replace with acceptance evidence.\nclass Example {}\n"}
+	case "javascript":
+		return map[string]string{"src/example.js": "// TODO: replace with acceptance evidence.\nexport function example() {}\n"}
 	default:
 		return map[string]string{"Example.kt": "// TODO: replace with acceptance evidence.\nclass Example\n"}
 	}

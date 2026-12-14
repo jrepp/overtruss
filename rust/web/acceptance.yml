@@ -34,3 +34,23 @@ cases:
     negative: css.design.tokens-defined/bad
     positive: css.design.tokens-defined/clean
     measurement: 5
+  - truss: css.design.spacing-scale
+    kind: ratchet
+    negative: css.design.spacing-scale/bad
+    positive: css.design.spacing-scale/clean
+    measurement: 3
+  - truss: css.design.color-palette
+    kind: ratchet
+    negative: css.design.color-palette/bad
+    positive: css.design.color-palette/clean
+    measurement: 2
+  - truss: css.design.border-radius
+    kind: ratchet
+    negative: css.design.border-radius/bad
+    positive: css.design.border-radius/clean
+    measurement: 2
+  - truss: css.design.grid-ratio
+    kind: ratchet
+    negative: css.design.grid-ratio/bad
+    positive: css.design.grid-ratio/clean
+    measurement: 1

@@ -10,7 +10,9 @@ code.
 cargo install --git https://github.com/jrepp/overtruss --locked overtruss-node
 overtruss-node list
 overtruss-node audit .
+overtruss-node check --all .
 overtruss-node check javascript.architecture.acyclic-modules .
+overtruss-node map --data .overtruss/map.json .
 ```
 
 Exit 0 is clean, 1 is findings, and 2 is invalid input: a bad config or
@@ -27,15 +29,17 @@ producers emit, so `overtruss report` combines it with them.
 | `javascript.architecture.layered-imports` | One import from a file under a `forbid-imports` source prefix to a target listed for it. |
 | `javascript.complexity.parameter-limit` | One function, method or arrow declaring more than `max-parameters` parameters (default 7). A destructured or rest parameter counts once. TypeScript signatures are not functions. |
 | `javascript.errors.empty-catch` | One `catch` block with no statement. A comment alone leaves it empty unless `catch-comment-explains` is set. |
-| `javascript.configuration.read-at-entrypoints` | One `process.env` read in a file outside the declared `entrypoints`. Test files are left out. |
+| `javascript.configuration.read-at-entrypoints` | One `process.env`, `globalThis.process.env`, `import.meta.env`, or `import { env } from 'node:process'` read in a file outside the declared `entrypoints`. Test files are left out. |
 
 The codes use the `javascript` language of the shared catalog; TypeScript
-sources are read by the same rules. Relative specifiers resolve the way Node
-and TypeScript's bundler mode find a file: as written, with each extension,
-as a directory `index`, and a `.js` specifier also finds the `.ts` source it
-compiles from. Package specifiers resolve to nothing; `layered-imports`
-matches them by name, so `react` covers `react/jsx-runtime` but not
-`react-dom`, and `node:fs` covers `fs`.
+sources are read by the same rules. Module resolution covers relative specifiers
+(Node/TypeScript bundler rules, including `.js` → `.ts`), `tsconfig.json` /
+`jsconfig.json` `compilerOptions.paths` and `baseUrl`, and internal workspace
+packages declared in `package.json` `workspaces` or `pnpm-workspace.yaml`.
+External package specifiers resolve to nothing; `layered-imports` matches them
+by name, so `react` covers `react/jsx-runtime` but not `react-dom`, and
+`node:fs` covers `fs`. Set `"forbid-type-imports": true` to also enforce
+`forbid-imports` on `import type` / `export type`.
 
 The walker skips `.git`, `node_modules`, `dist`, `build`, `coverage`,
 `.next`, `.overtruss`, `vendor`, `target` and `.d.ts` files. A test file is a

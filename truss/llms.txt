@@ -25,8 +25,9 @@ for policy syntax and audit scope.
 
 The native Node.js frontend `overtruss-node` checks the module structure of
 JavaScript and TypeScript projects without Node or `node_modules`. Run
-`overtruss-node audit [--json] ROOT` for the inventory, or `overtruss-node check
-CODE ROOT` for one of javascript.architecture.acyclic-modules,
+`overtruss-node audit [--json] ROOT` for the inventory, `overtruss-node map
+[--data FILE] ROOT` for an `overtruss/map/v1` bundle, or `overtruss-node check
+[--all | CODE] ROOT` for javascript.architecture.acyclic-modules,
 javascript.architecture.file-size-limit, javascript.architecture.layered-imports,
 javascript.complexity.parameter-limit, javascript.errors.empty-catch and
 javascript.configuration.read-at-entrypoints. Limits, `entrypoints` and

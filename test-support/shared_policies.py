@@ -10,6 +10,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 GO = ROOT / "bin/overtruss"
 JVM = ROOT / "java/overtruss-jvm"
+NODE = ROOT / "target/debug/overtruss-node"
 
 
 def audit(root, language, code, budget, expected, settings=None, invalid=False):
@@ -24,6 +25,11 @@ def audit(root, language, code, budget, expected, settings=None, invalid=False):
         }]}
         (root / "registry.json").write_text(json.dumps(registry))
         command = [GO, "audit", "--json", "--root", root, "--registry", "registry.json"]
+    elif language == "javascript":
+        if settings:
+            node_cfg = {key.replace("_", "-"): value for key, value in settings.items()}
+            (root / "overtruss-node.json").write_text(json.dumps(node_cfg))
+        command = [NODE, "audit", "--json", root]
     else:
         if settings:
             (root / "overtruss-java.properties").write_text(
@@ -34,7 +40,8 @@ def audit(root, language, code, budget, expected, settings=None, invalid=False):
     result = subprocess.run(command, capture_output=True, text=True, timeout=budget)
     seconds = time.monotonic() - started
     if invalid:
-        if result.returncode and "file_lines" in (result.stdout + result.stderr):
+        combined = result.stdout + result.stderr
+        if result.returncode and ("file_lines" in combined or "file-lines" in combined):
             return
         raise ValueError(f"{code}: expected an invalid file_lines configuration to fail: {result.stdout} {result.stderr}")
     if result.returncode:
@@ -54,7 +61,7 @@ def audit(root, language, code, budget, expected, settings=None, invalid=False):
 
 
 def size_workload(root, language, rule, count, budget):
-    if language not in ("java", "go"):
+    if language not in ("java", "go", "javascript"):
         raise ValueError(f"Missing size fixture for {language}")
     settings = rule["config"]["file_lines"]
     override = settings["minimum"]
@@ -64,13 +71,19 @@ def size_workload(root, language, rule, count, budget):
         raise ValueError("Override workload requires a valid file_lines value")
     if language == "go":
         (root / "go.mod").write_text("module example.test/size\n\ngo 1.24\n")
+    ext = "js" if language == "javascript" else language
     for limit, config in [(settings["default"], None), (override, {"file_lines": override})]:
         expected = []
         for i in range(count):
             name = f"Unit{i}"
-            body = f"package size; type {name} struct{{}}\n" if language == "go" else f"class {name} {{}}\n"
+            if language == "go":
+                body = f"package size; type {name} struct{{}}\n"
+            elif language == "javascript":
+                body = f"export class {name} {{}}\n"
+            else:
+                body = f"class {name} {{}}\n"
             (root / name).mkdir(exist_ok=True)
-            file = f"{name}/{name}.{language}"
+            file = f"{name}/{name}.{ext}"
             (root / file).write_text(body + "// line\n" * (limit + i % 2 - body.count("\n")))
             if i % 2:
                 expected.append(file)

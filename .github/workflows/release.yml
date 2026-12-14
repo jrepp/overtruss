@@ -99,7 +99,7 @@ jobs:
       - name: Upload
         run: gh release upload "$TAG" dist/* --clobber
 
-  # One archive per Rust target triple for both overtruss-rust and overtruss-web.
+  # One archive per Rust target triple for overtruss-rust, overtruss-web, and overtruss-node.
   rust:
     name: Rust binaries / ${{ matrix.target }}
     needs: plan
@@ -129,15 +129,16 @@ jobs:
           channel=$(sed -n 's/^channel = "\([^"]*\)"/\1/p' rust-toolchain.toml)
           rustup toolchain install "$channel" --no-self-update --target "$TARGET"
 
-      - name: Build overtruss-rust & overtruss-web
+      - name: Build overtruss-rust, overtruss-web & overtruss-node
         run: |
-          cargo build --release --locked -p overtruss-rust -p overtruss-web --target "$TARGET"
+          cargo build --release --locked -p overtruss-rust -p overtruss-web -p overtruss-node --target "$TARGET"
 
       - name: Package
         run: |
           mkdir -p dist
           tar -czf "dist/overtruss-rust-${TARGET}.tar.gz" -C "target/${TARGET}/release" "overtruss-rust${EXT}"
           tar -czf "dist/overtruss-web-${TARGET}.tar.gz" -C "target/${TARGET}/release" "overtruss-web${EXT}"
+          tar -czf "dist/overtruss-node-${TARGET}.tar.gz" -C "target/${TARGET}/release" "overtruss-node${EXT}"
 
       - name: Attest Rust archives (SLSA Build Provenance)
         uses: actions/attest-build-provenance@v2

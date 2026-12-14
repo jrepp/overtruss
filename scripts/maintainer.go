@@ -132,7 +132,7 @@ func auditAcceptance(out io.Writer, root string, catalog truss.PolicyCatalog, la
 				link.State = "n/a"
 			}
 			if binding, ok := rule.Implementations[lang]; ok {
-				link.Code, link.Index = nativeCode(binding.Code), lang+"/acceptance.yml"
+				link.Code, link.Index = nativeCode(binding.Code), acceptanceIndexRel(lang)
 				link.State = "linked"
 				negative, positive, err := checkAcceptance(root, lang, nativeCode(binding.Code))
 				if !rule.Applies(lang) || !strings.HasPrefix(binding.Code, lang+".") || strings.TrimSpace(binding.Scope) == "" {

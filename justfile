@@ -123,6 +123,10 @@ jvm-tools:
 web-tools:
     cargo build --locked -p overtruss-web
 
+# Build the native Node.js checker the shared-conformance lane replays with.
+node-tools:
+    cargo build --locked -p overtruss-node
+
 [positional-arguments]
 jvm-acceptance code="": jvm-tools
     OVERTRUSS_JVM_ACCEPTANCE=1 OVERTRUSS_REGRESSION_CODE="$1" go test -count=1 -v ./cmd/overtruss -run '^TestJVMAcceptance$'
@@ -149,7 +153,7 @@ maintainer-test:
     go test scripts/maintainer.go scripts/maintainer_acceptance.go scripts/maintainer_test.go
 
 [positional-arguments]
-shared-conformance *policies: build jvm-tools
+shared-conformance *policies: build jvm-tools node-tools
     go test scripts/capabilities.go scripts/capabilities_test.go
     just maintainer-test
     just maintainer audit --json > /dev/null
@@ -206,7 +210,8 @@ contract-test: site-test
     work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
     go run ./cmd/overtruss map --out "$work/map.html" --data "$work/go.json" >/dev/null || [[ $? -eq 1 ]]
     cargo run --quiet --locked -p overtruss-rust -- map --data "$work/rust.json" >/dev/null || [[ $? -eq 1 ]]
-    node site/test/contract.mjs "$work/go.json" "$work/rust.json"
+    cargo run --quiet --locked -p overtruss-node -- map --data "$work/node.json" . >/dev/null || [[ $? -eq 1 ]]
+    node site/test/contract.mjs "$work/go.json" "$work/rust.json" "$work/node.json"
 
 [parallel]
 ci: go-unit truss-acceptance self-check rust-test contract-test journeys vendored-consumer design-check language-imports web-check web-acceptance
