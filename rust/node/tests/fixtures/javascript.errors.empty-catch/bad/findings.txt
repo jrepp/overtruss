@@ -1,0 +1,2 @@
+javascript.errors.empty-catch src/load.js:4: catch block is empty
+javascript.errors.empty-catch src/load.js:7: catch block holds only a comment

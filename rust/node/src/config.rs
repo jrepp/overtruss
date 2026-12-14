@@ -1,0 +1,135 @@
+//! `overtruss-node.json` at the audit root. Every key is optional: a root
+//! without the file runs the checks that need no declaration, with the
+//! shared defaults, and lists the others as not applicable.
+
+use serde::Deserialize;
+use std::collections::BTreeMap;
+
+pub const CONFIG_NAME: &str = "overtruss-node.json";
+
+/// The shared default of `architecture.file-size-limit`.
+const FILE_LINES: usize = 1000;
+/// The default of the JVM frontend's parameter limit, shared here.
+const MAX_PARAMETERS: usize = 7;
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Config {
+    pub file_lines: usize,
+    pub max_parameters: usize,
+    /// Whether a comment inside an otherwise empty catch block counts as
+    /// handling it. Off by default, matching the JVM rule.
+    pub catch_comment_explains: bool,
+    /// Root-relative path prefixes whose files may read `process.env`.
+    /// `None` when the project declares no entrypoints.
+    pub entrypoints: Option<Vec<String>>,
+    /// Source path prefix to the targets it may not import: a root-relative
+    /// path prefix, or a package name. `None` when no boundary is declared.
+    pub forbid_imports: Option<BTreeMap<String, Vec<String>>>,
+    /// Root-relative path prefixes the audit does not read.
+    pub exclude: Vec<String>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            file_lines: FILE_LINES,
+            max_parameters: MAX_PARAMETERS,
+            catch_comment_explains: false,
+            entrypoints: None,
+            forbid_imports: None,
+            exclude: Vec::new(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct RawConfig {
+    file_lines: Option<usize>,
+    max_parameters: Option<usize>,
+    catch_comment_explains: Option<bool>,
+    entrypoints: Option<Vec<String>>,
+    forbid_imports: Option<BTreeMap<String, Vec<String>>>,
+    exclude: Option<Vec<String>>,
+}
+
+impl Config {
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let raw: RawConfig =
+            serde_json::from_str(text).map_err(|error| format!("{CONFIG_NAME}: {error}"))?;
+        let positive = |key: &str, value: Option<usize>, default: usize| match value {
+            Some(0) => Err(format!("{CONFIG_NAME}: {key}: expected a positive integer")),
+            Some(value) => Ok(value),
+            None => Ok(default),
+        };
+        let paths = |key: &str, values: &[String]| {
+            for (index, path) in values.iter().enumerate() {
+                if path.is_empty() || path.starts_with('/') || path.contains("..") {
+                    return Err(format!(
+                        "{CONFIG_NAME}: {key}[{index}]: expected a root-relative path such as \"src/server\", got \"{path}\""
+                    ));
+                }
+            }
+            Ok(())
+        };
+        if let Some(entrypoints) = &raw.entrypoints {
+            paths("entrypoints", entrypoints)?;
+        }
+        if let Some(exclude) = &raw.exclude {
+            paths("exclude", exclude)?;
+        }
+        if let Some(boundaries) = &raw.forbid_imports {
+            for (source, targets) in boundaries {
+                paths("forbid-imports", std::slice::from_ref(source))?;
+                if targets.is_empty() || targets.iter().any(String::is_empty) {
+                    return Err(format!(
+                        "{CONFIG_NAME}: forbid-imports.{source}: expected a list of path prefixes or package names"
+                    ));
+                }
+            }
+        }
+        Ok(Self {
+            file_lines: positive("file-lines", raw.file_lines, FILE_LINES)?,
+            max_parameters: positive("max-parameters", raw.max_parameters, MAX_PARAMETERS)?,
+            catch_comment_explains: raw.catch_comment_explains.unwrap_or(false),
+            entrypoints: raw.entrypoints,
+            forbid_imports: raw.forbid_imports,
+            exclude: raw.exclude.unwrap_or_default(),
+        })
+    }
+}
+
+/// Whether `path` equals `prefix` or sits beneath it, by whole segments.
+pub fn under(path: &str, prefix: &str) -> bool {
+    let prefix = prefix.trim_end_matches('/');
+    path == prefix
+        || path
+            .strip_prefix(prefix)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_config_takes_the_defaults() {
+        assert_eq!(Config::parse("{}").unwrap(), Config::default());
+    }
+
+    #[test]
+    fn unknown_keys_and_bad_values_are_invalid() {
+        assert!(Config::parse(r#"{"colours": []}"#).is_err());
+        assert!(Config::parse(r#"{"file-lines": 0}"#).is_err());
+        assert!(Config::parse(r#"{"entrypoints": ["/abs"]}"#).is_err());
+        assert!(Config::parse(r#"{"forbid-imports": {"src": []}}"#).is_err());
+    }
+
+    #[test]
+    fn under_matches_whole_segments() {
+        assert!(under("src/a.js", "src"));
+        assert!(under("src/a.js", "src/"));
+        assert!(under("src/a.js", "src/a.js"));
+        assert!(!under("srcx/a.js", "src"));
+    }
+}

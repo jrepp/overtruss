@@ -1,0 +1,3 @@
+javascript.complexity.parameter-limit src/api.ts:1: function declares 4 parameters, over the limit of 3
+javascript.complexity.parameter-limit src/api.ts:2: function declares 4 parameters, over the limit of 3
+javascript.complexity.parameter-limit src/api.ts:3: function declares 4 parameters, over the limit of 3

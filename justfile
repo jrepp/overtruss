@@ -26,6 +26,10 @@ version-check version:
 install-rust:
     cargo install --locked --path rust --root "$HOME/.local"
 
+# Install the experimental Node.js CLI into the same directory.
+install-node:
+    cargo install --locked --path rust/node --root "$HOME/.local"
+
 # Install a released or candidate Rust CLI binary (e.g. v1.2.3-rc.1) for this host.
 install-rust-at version:
     #!/usr/bin/env bash
@@ -66,7 +70,8 @@ regression code:
       rust.*) cargo test --locked -p overtruss-rust --test acceptance -- acceptance_index_covers_every_truss truss_acceptance ;;
       java.*|kotlin.*) just jvm-acceptance "$1" ;;
       css.*) just web-acceptance "$1" ;;
-      *) echo "expected a Go, Rust, Java, Kotlin or CSS truss code" >&2; exit 2 ;;
+      javascript.*) cargo test --locked -p overtruss-node --test fixtures ;;
+      *) echo "expected a Go, Rust, Java, Kotlin, CSS or JavaScript truss code" >&2; exit 2 ;;
     esac
 
 [positional-arguments]
