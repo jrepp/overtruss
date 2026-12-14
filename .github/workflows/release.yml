@@ -105,6 +105,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.tag != ''
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { target: x86_64-unknown-linux-gnu, runner: ubuntu-latest, ext: "" }
@@ -113,6 +114,9 @@ jobs:
           - { target: aarch64-apple-darwin, runner: macos-15-intel, ext: "" }
           - { target: x86_64-pc-windows-msvc, runner: windows-latest, ext: ".exe" }
     runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
     env:
       TAG: ${{ needs.plan.outputs.tag }}
       TARGET: ${{ matrix.target }}
@@ -120,14 +124,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - run: rustup target add "$TARGET"
+      - name: Install Rust toolchain and target
+        run: |
+          channel=$(sed -n 's/^channel = "\([^"]*\)"/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$channel" --no-self-update --target "$TARGET"
 
       - name: Build overtruss-rust & overtruss-web
         run: |
           cargo build --release --locked -p overtruss-rust -p overtruss-web --target "$TARGET"
 
       - name: Package
-        shell: bash
         run: |
           mkdir -p dist
           tar -czf "dist/overtruss-rust-${TARGET}.tar.gz" -C "target/${TARGET}/release" "overtruss-rust${EXT}"
@@ -139,7 +145,6 @@ jobs:
           subject-path: dist/*.tar.gz
 
       - name: Upload
-        shell: bash
         run: gh release upload "$TAG" dist/*.tar.gz --clobber
 
   publish:
