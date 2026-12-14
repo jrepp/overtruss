@@ -38,3 +38,7 @@ cases:
     kind: typed
     negative: java.types.javac-generic-warnings/bad
     positive: java.types.javac-generic-warnings/good
+  - truss: java.contract.validated-request-body
+    kind: syntax
+    negative: java.contract.validated-request-body/bad
+    positive: java.contract.validated-request-body/good

@@ -359,3 +359,7 @@ cases:
     kind: typed
     negative: go.security.structured-url-construction/bad
     positive: go.security.structured-url-construction/good
+  - truss: go.contract.validated-boundary-decode
+    kind: typed
+    negative: go.contract.validated-boundary-decode/bad
+    positive: go.contract.validated-boundary-decode/good

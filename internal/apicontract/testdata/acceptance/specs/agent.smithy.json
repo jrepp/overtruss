@@ -1,0 +1,35 @@
+{
+  "smithy": "2.0",
+  "shapes": {
+    "com.example.agent#AgentService": {
+      "type": "service",
+      "version": "2026-12-01",
+      "operations": [
+        {"target": "com.example.agent#ListSessions"},
+        {"target": "com.example.agent#GetSession"},
+        {"target": "com.example.agent#DebugReplay"}
+      ]
+    },
+    "com.example.agent#ListSessions": {
+      "type": "operation",
+      "traits": {
+        "smithy.api#http": {"method": "GET", "uri": "/api/sessions"},
+        "smithy.api#tags": ["sessions"]
+      }
+    },
+    "com.example.agent#GetSession": {
+      "type": "operation",
+      "traits": {
+        "smithy.api#http": {"method": "GET", "uri": "/api/sessions/{id}"},
+        "smithy.api#tags": ["sessions"]
+      }
+    },
+    "com.example.agent#DebugReplay": {
+      "type": "operation",
+      "traits": {
+        "smithy.api#http": {"method": "POST", "uri": "/api/debug/replay"},
+        "smithy.api#tags": ["debug"]
+      }
+    }
+  }
+}

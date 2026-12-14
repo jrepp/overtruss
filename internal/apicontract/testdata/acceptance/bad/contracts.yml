@@ -1,0 +1,49 @@
+schema: overtruss/api-policy/v1
+scopes:
+  front_door:
+    paths:
+      - packages/platform-api/**
+      - packages/agent-runtime/**
+    exclude:
+      - packages/agent-runtime/src/debug/**
+  debugger_api:
+    paths:
+      - packages/agent-runtime/src/debug/**
+  design_system:
+    paths:
+      - packages/design-system/**
+services:
+  agent:
+    specs:
+      - format: smithy-ast-2
+        path: ../specs/agent.smithy.json
+    surfaces:
+      public:
+        tags: [sessions]
+      debug:
+        path_prefix: /api/debug/
+        tags: [debug]
+    front_door:
+      allowed_scopes: [front_door, debugger_api]
+    access_rules:
+      - match:
+          tags: [debug]
+        allow_scopes: [debugger_api]
+  billing:
+    specs:
+      - format: protobuf
+        path: ../specs/billing.proto
+    front_door:
+      allowed_scopes: [front_door]
+interactions:
+  front_door:
+    may_call:
+      - service: agent
+        surfaces: [public]
+      - service: billing
+  debugger_api:
+    may_call:
+      - service: agent
+        surfaces: [public, debug]
+  design_system:
+    may_call: []

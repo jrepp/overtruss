@@ -118,6 +118,8 @@ func checkFor(name string) (func(*pass), bool) {
 		return numericRuneString, true
 	case checkStructuredURLConstruction:
 		return structuredURLConstruction, true
+	case checkValidatedBoundaryDecode:
+		return validatedBoundaryDecode, true
 	default:
 		return nil, false
 	}
@@ -132,7 +134,8 @@ func Checks() []string {
 		checkBoundedHTTPReads, checkHTTPClientTimeouts,
 		checkReentrantMutex, checkAliveInCleanupWrites,
 		checkCheckedSliceBounds, checkPositiveTickerInterval,
-		checkNumericRuneString, checkStructuredURLConstruction}
+		checkNumericRuneString, checkStructuredURLConstruction,
+		checkValidatedBoundaryDecode}
 	sort.Strings(names)
 	return names
 }

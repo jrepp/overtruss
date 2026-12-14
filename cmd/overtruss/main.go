@@ -112,6 +112,8 @@ func main() {
 		code = graphCmd(os.Stdout, os.Stderr, args)
 	case "architecture":
 		code = architectureCmd(os.Stdout, os.Stderr, args)
+	case "contract":
+		code = contractCmd(os.Stdout, os.Stderr, args)
 	case "allowances":
 		code = allowancesCmd(ctx, os.Stdout, os.Stderr, args)
 	case "findings":

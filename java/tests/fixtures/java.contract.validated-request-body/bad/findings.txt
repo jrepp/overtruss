@@ -1,0 +1,1 @@
+Example.java:2 java.contract.validated-request-body parameter req annotated with @RequestBody is missing @Valid or @Validated

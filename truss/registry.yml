@@ -662,6 +662,18 @@ trusses:
       check: structured-url-construction
     promote_when: the debt is recorded with `overtruss baseline go.security.structured-url-construction`; block when the baseline is empty.
 
+  - code: go.contract.validated-boundary-decode
+    family: contract
+    title: HTTP handlers validate decoded request payloads
+    rule: An HTTP handler does not decode a request body into a struct without validating the decoded value before passing it inward.
+    fix: "Call `req.Validate()` or a boundary validator (such as `validate.Struct(req)`) immediately after decoding the HTTP request body."
+    mode: observe
+    points: [pre-commit, ci]
+    control:
+      tool: go-analysis
+      check: validated-boundary-decode
+    promote_when: the debt is recorded with `overtruss baseline go.contract.validated-boundary-decode`; block when the baseline is empty.
+
   - code: go.security.unambiguous-source-text
     aliases: [TR-GO-RES-004, TR-RES-004]
     family: security
