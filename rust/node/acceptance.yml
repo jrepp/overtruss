@@ -1,0 +1,41 @@
+# Truss acceptance matrix: one case per truss `overtruss-node list` prints.
+# Each case names a negative root (code the truss must report) and a
+# positive one (code it must accept) under `fixtures`, replayed through the
+# built executable by tests/fixtures.rs. The negative root records its exact
+# stdout in findings.txt; measurement is the number of findings it reports.
+
+schema: truss-acceptance/v1
+language: javascript
+fixtures: rust/node/tests/fixtures
+
+cases:
+  - truss: javascript.architecture.acyclic-modules
+    kind: ratchet
+    negative: javascript.architecture.acyclic-modules/bad
+    positive: javascript.architecture.acyclic-modules/clean
+    measurement: 1
+  - truss: javascript.architecture.file-size-limit
+    kind: ratchet
+    negative: javascript.architecture.file-size-limit/bad
+    positive: javascript.architecture.file-size-limit/clean
+    measurement: 1
+  - truss: javascript.architecture.layered-imports
+    kind: ratchet
+    negative: javascript.architecture.layered-imports/bad
+    positive: javascript.architecture.layered-imports/clean
+    measurement: 4
+  - truss: javascript.complexity.parameter-limit
+    kind: ratchet
+    negative: javascript.complexity.parameter-limit/bad
+    positive: javascript.complexity.parameter-limit/clean
+    measurement: 3
+  - truss: javascript.configuration.read-at-entrypoints
+    kind: ratchet
+    negative: javascript.configuration.read-at-entrypoints/bad
+    positive: javascript.configuration.read-at-entrypoints/clean
+    measurement: 2
+  - truss: javascript.errors.empty-catch
+    kind: ratchet
+    negative: javascript.errors.empty-catch/bad
+    positive: javascript.errors.empty-catch/clean
+    measurement: 2

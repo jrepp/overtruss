@@ -924,6 +924,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "overtruss-node"
+version = "0.2.0-rc.1"
+dependencies = [
+ "overtruss-core",
+ "oxc_allocator",
+ "oxc_ast",
+ "oxc_ast_visit",
+ "oxc_parser",
+ "oxc_span",
+ "oxc_syntax",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "overtruss-rust"
 version = "0.2.0-rc.1"
 dependencies = [

@@ -23,6 +23,18 @@ JVM, TypeScript, Go or Rust audits. See
 [language import checks](https://github.com/jrepp/overtruss/blob/main/docs/java-and-typescript.md)
 for policy syntax and audit scope.
 
+The native Node.js frontend `overtruss-node` checks the module structure of
+JavaScript and TypeScript projects without Node or `node_modules`. Run
+`overtruss-node audit [--json] ROOT` for the inventory, or `overtruss-node check
+CODE ROOT` for one of javascript.architecture.acyclic-modules,
+javascript.architecture.file-size-limit, javascript.architecture.layered-imports,
+javascript.complexity.parameter-limit, javascript.errors.empty-catch and
+javascript.configuration.read-at-entrypoints. Limits, `entrypoints` and
+`forbid-imports` boundaries live in an optional `overtruss-node.json`; the two
+checks that need a declaration are listed as not applicable without one. Every
+check takes a shrink-only baseline with `overtruss-node baseline CODE ROOT`. See
+[the Node.js checker](https://github.com/jrepp/overtruss/blob/main/rust/node/README.md).
+
 The native web frontend `overtruss-web` holds a web project's styles to the
 design system it declares, in standalone files and in the style and script
 blocks embedded in `.astro` components and `.html` documents. Run

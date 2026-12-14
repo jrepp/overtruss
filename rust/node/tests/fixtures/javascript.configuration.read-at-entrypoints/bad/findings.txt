@@ -1,0 +1,2 @@
+javascript.configuration.read-at-entrypoints src/db.js:2: reads process.env outside the declared entrypoints
+javascript.configuration.read-at-entrypoints src/db.js:3: reads process.env outside the declared entrypoints

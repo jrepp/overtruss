@@ -1,0 +1,24 @@
+[package]
+name = "overtruss-node"
+version.workspace = true
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Native structural checks for Node.js projects: JavaScript and TypeScript modules"
+repository = "https://github.com/jrepp/overtruss"
+
+[dependencies]
+overtruss-core = { path = "../core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The same oxc parser crates and exact versions the web frontend pins. Every
+# oxc type stays inside src/facts.rs.
+oxc_allocator = "=0.152.0"
+oxc_ast = "=0.152.0"
+oxc_ast_visit = "=0.152.0"
+oxc_parser = "=0.152.0"
+oxc_span = "=0.152.0"
+oxc_syntax = "=0.152.0"
+
+[lints]
+rust.unsafe_code = "forbid"

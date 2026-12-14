@@ -1,0 +1,4 @@
+javascript.architecture.layered-imports server/render.js:1: imports "../web/page.js", which forbid-imports keeps out of reach (web)
+javascript.architecture.layered-imports server/render.js:3: imports "react", which forbid-imports keeps out of reach (react)
+javascript.architecture.layered-imports web/page.js:1: imports "fs", which forbid-imports keeps out of reach (node:fs)
+javascript.architecture.layered-imports web/page.js:2: imports "../server/db", which forbid-imports keeps out of reach (server/db)

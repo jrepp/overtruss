@@ -103,6 +103,18 @@ Three checks read Cargo dependency declarations. The architecture and reachabili
 
 See the [Rust guide](rust/README.md) for the checks, the layer declaration and exit codes.
 
+## Node.js projects
+
+From a JavaScript or TypeScript project, install the experimental Node.js checker and run its audit. It needs no Node install and runs no project code.
+
+```sh
+cargo install --git https://github.com/jrepp/overtruss --locked overtruss-node
+overtruss-node audit .
+overtruss-node check javascript.architecture.acyclic-modules .
+```
+
+It reports import cycles, oversized files, functions with too many parameters, empty `catch` blocks, and, once declared in `overtruss-node.json`, import boundaries and `process.env` reads outside entrypoints. See the [Node.js guide](rust/node/README.md).
+
 ## Contributing
 
 In an OverTruss checkout, run `just ci` for the full suite or `just regression TRUSS_CODE` to replay one rule's acceptance cases. The CI lanes use Go 1.27.4 (the go.mod toolchain line; the module itself builds on 1.27.3), golangci-lint 2.14.0, stable Rust with rustfmt and rust-src, and Node 26. [Contributor instructions](AGENTS.md) · [Recording a regression](docs/dev/trusses.md#recording-a-regression) · [Engineering documents](docs-cms/README.md) · [MIT license](LICENSE)

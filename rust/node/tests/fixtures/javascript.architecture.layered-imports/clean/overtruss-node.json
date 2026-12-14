@@ -1,0 +1,1 @@
+{ "forbid-imports": { "server": ["web", "react"], "web": ["node:fs", "server/db"] } }
