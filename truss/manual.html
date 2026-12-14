@@ -404,6 +404,7 @@ dd {
 <h2>Concurrency</h2>
 <a href="#go.concurrency.owned-goroutines">owned-goroutines</a>
 <a href="#go.concurrency.no-redundant-loop-copies">no-redundant-loop-copies</a>
+<a href="#go.concurrency.no-reentrant-mutex">no-reentrant-mutex</a>
 <h2>Configuration</h2>
 <a href="#go.configuration.read-at-entrypoints">read-at-entrypoints</a>
 <h2>Context</h2>
@@ -412,6 +413,7 @@ dd {
 <a href="#go.context.requests-carry-context">requests-carry-context</a>
 <a href="#go.context.pass-context-as-argument">pass-context-as-argument</a>
 <a href="#go.context.no-context-growth-in-loops">no-context-growth-in-loops</a>
+<a href="#go.context.alive-in-cleanup-writes">alive-in-cleanup-writes</a>
 <h2>Correctness</h2>
 <a href="#go.correctness.vet-diagnostics">vet-diagnostics</a>
 <a href="#go.correctness.staticcheck-diagnostics">staticcheck-diagnostics</a>
@@ -420,6 +422,9 @@ dd {
 <a href="#go.correctness.safe-slice-and-address-construction">safe-slice-and-address-construction</a>
 <a href="#go.correctness.exhaustive-switches">exhaustive-switches</a>
 <a href="#go.correctness.no-wasted-assignments">no-wasted-assignments</a>
+<a href="#go.correctness.checked-slice-bounds">checked-slice-bounds</a>
+<a href="#go.correctness.positive-ticker-interval">positive-ticker-interval</a>
+<a href="#go.correctness.no-numeric-rune-string">no-numeric-rune-string</a>
 <h2>Determinism</h2>
 <a href="#go.determinism.injected-clock">injected-clock</a>
 <h2>Documentation</h2>
@@ -460,6 +465,7 @@ dd {
 <h2>Security</h2>
 <a href="#go.security.justified-exclusions">justified-exclusions</a>
 <a href="#go.security.unambiguous-source-text">unambiguous-source-text</a>
+<a href="#go.security.structured-url-construction">structured-url-construction</a>
 <h2>State</h2>
 <a href="#go.state.no-mutable-package-globals">no-mutable-package-globals</a>
 <a href="#go.state.no-foreign-variable-reassignment">no-foreign-variable-reassignment</a>
@@ -503,7 +509,7 @@ go tool overtruss audit</pre></li>
 </ol>
 <p>To read one rule’s findings in your module, run <code>overtruss findings TRUSS_CODE</code>.</p>
 </section>
-<h2 class="rules">70 Go rules</h2>
+<h2 class="rules">76 Go rules</h2>
 <p>Each example uses the OverTruss repository’s policy. The default configuration shows the settings that <code>overtruss init</code> writes for that rule in a new project’s <code>truss/registry.yml</code>.</p>
 <h2 class="family">Architecture</h2>
 <section id="go.architecture.layered-imports">
@@ -2308,6 +2314,83 @@ control:
 </div>
 
 </section>
+<section id="go.concurrency.no-reentrant-mutex">
+<h3 class="check-heading"><a href="#go.concurrency.no-reentrant-mutex">Mutexes are never re-entered on the same call path</a></h3>
+<p class="id"><code>go.concurrency.no-reentrant-mutex</code> <span class="mode observe">observe</span></p>
+<p>A function or method holding Lock or RLock on a sync.Mutex or sync.RWMutex field does not call an intra-package function whose body transitively acquires Lock or RLock on that same field.</p>
+<dl><dt>How to fix</dt><dd>Extract an unlocked helper (for example <code>saveLocked</code>) and call it while the lock is held so each mutex is acquired at most once along any call chain.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.concurrency.no-reentrant-mutex</code> records the current allowance and stops it growing.</dd></dl>
+<h4>Default configuration</h4>
+<pre class="report"><code>mode: observe
+points: [ci, pre-commit]
+control:
+    tool: go-analysis
+    check: reentrant-mutex</code></pre>
+
+<h4>The gate reports</h4>
+<pre class="report">pool.go:17 call to Count re-acquires mu while it is already held; split out an unlocked helper so the mutex is acquired once</pre>
+<div class="sides">
+<div><h4>Before</h4>
+<figure class="file"><figcaption>pool.go</figcaption><pre><code><span class="del"><i>  1 -</i>// Package mutexpool re-acquires an RWMutex along the same call chain.
+</span><span><i>  2  </i>package mutexpool
+</span><span><i>  3  </i>
+</span><span><i>  4  </i>import &#34;sync&#34;
+</span><span><i>  5  </i>
+</span><span><i>  6  </i>// Pool tracks allocated items behind a single RWMutex.
+</span><span><i>  7  </i>type Pool struct {
+</span><span><i>  8  </i>    mu    sync.RWMutex
+</span><span><i>  9  </i>    count int
+</span><span><i> 10  </i>}
+</span><span><i> 11  </i>
+</span><span class="del"><i> 12 -</i>// Rotate holds a write lock and calls Count, which acquires a read lock on the same mutex.
+</span><span><i> 13  </i>func (p *Pool) Rotate() int {
+</span><span><i> 14  </i>    p.mu.Lock()
+</span><span><i> 15  </i>    defer p.mu.Unlock()
+</span><span><i> 16  </i>    p.count&#43;&#43;
+</span><span class="del"><i> 17 -</i>    return p.Count()
+</span><span><i> 18  </i>}
+</span><span><i> 19  </i>
+</span><span class="del"><i> 20 -</i>// Count acquires a read lock on mu.
+</span><span><i> 21  </i>func (p *Pool) Count() int {
+</span><span><i> 22  </i>    p.mu.RLock()
+</span><span><i> 23  </i>    defer p.mu.RUnlock()
+</span><span><i> 24  </i>    return p.count
+</span><span><i> 25  </i>}
+</span></code></pre></figure>
+</div><div><h4>After</h4>
+<figure class="file"><figcaption>pool.go</figcaption><pre><code><span class="add"><i>  1 &#43;</i>// Package mutexpool separates locked entrypoints from unlocked helpers.
+</span><span><i>  2  </i>package mutexpool
+</span><span><i>  3  </i>
+</span><span><i>  4  </i>import &#34;sync&#34;
+</span><span><i>  5  </i>
+</span><span><i>  6  </i>// Pool tracks allocated items behind a single RWMutex.
+</span><span><i>  7  </i>type Pool struct {
+</span><span><i>  8  </i>    mu    sync.RWMutex
+</span><span><i>  9  </i>    count int
+</span><span><i> 10  </i>}
+</span><span><i> 11  </i>
+</span><span class="add"><i> 12 &#43;</i>// Rotate holds a write lock and calls an unlocked helper.
+</span><span><i> 13  </i>func (p *Pool) Rotate() int {
+</span><span><i> 14  </i>    p.mu.Lock()
+</span><span><i> 15  </i>    defer p.mu.Unlock()
+</span><span><i> 16  </i>    p.count&#43;&#43;
+</span><span class="add"><i> 17 &#43;</i>    return p.countLocked()
+</span><span><i> 18  </i>}
+</span><span><i> 19  </i>
+</span><span class="add"><i> 20 &#43;</i>// Count acquires a read lock and delegates to countLocked.
+</span><span><i> 21  </i>func (p *Pool) Count() int {
+</span><span><i> 22  </i>    p.mu.RLock()
+</span><span><i> 23  </i>    defer p.mu.RUnlock()
+</span><span class="add"><i> 24 &#43;</i>    return p.countLocked()
+</span><span class="add"><i> 25 &#43;</i>}
+</span><span class="add"><i> 26 &#43;</i>
+</span><span class="add"><i> 27 &#43;</i>func (p *Pool) countLocked() int {
+</span><span><i> 28  </i>    return p.count
+</span><span><i> 29  </i>}
+</span></code></pre></figure>
+</div>
+</div>
+
+</section>
 <h2 class="family">Configuration</h2>
 <section id="go.configuration.read-at-entrypoints">
 <h3 class="check-heading"><a href="#go.configuration.read-at-entrypoints">Config read at the composition root</a></h3>
@@ -2626,6 +2709,60 @@ control:
 </span><span class="add"><i> 11 &#43;</i>        visit(context.WithValue(ctx, key{}, i))
 </span><span><i> 12  </i>    }
 </span><span><i> 13  </i>}
+</span></code></pre></figure>
+</div>
+</div>
+
+</section>
+<section id="go.context.alive-in-cleanup-writes">
+<h3 class="check-heading"><a href="#go.context.alive-in-cleanup-writes">Cleanup and cancellation writes detach from expired contexts</a></h3>
+<p class="id"><code>go.context.alive-in-cleanup-writes</code> <span class="mode observe">observe</span></p>
+<p>Outbound SQL or HTTP persistence calls inside defer blocks or <code>case &lt;-ctx.Done():</code> branches do not pass an outer request or task context without detaching cancellation via context.WithoutCancel.</p>
+<dl><dt>How to fix</dt><dd>Derive <code>wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)</code> so status and audit writes still commit after the caller&#39;s context expires.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.context.alive-in-cleanup-writes</code> records the current allowance and stops it growing.</dd></dl>
+<h4>Default configuration</h4>
+<pre class="report"><code>mode: observe
+points: [ci, pre-commit]
+control:
+    tool: go-analysis
+    check: alive-in-cleanup-writes</code></pre>
+
+<h4>The gate reports</h4>
+<pre class="report">outbox.go:12 ExecContext uses outer context ctx inside cleanup or cancellation handling; detach with context.WithoutCancel and a bounded timeout</pre>
+<div class="sides">
+<div><h4>Before</h4>
+<figure class="file"><figcaption>outbox.go</figcaption><pre><code><span class="del"><i>  1 -</i>// Package outbox writes terminal status on a potentially canceled context.
+</span><span><i>  2  </i>package outbox
+</span><span><i>  3  </i>
+</span><span><i>  4  </i>import (
+</span><span><i>  5  </i>    &#34;context&#34;
+</span><span><i>  6  </i>    &#34;database/sql&#34;
+</span><span><i>  7  </i>)
+</span><span><i>  8  </i>
+</span><span class="del"><i>  9 -</i>// Run executes work and writes cleanup state using the caller&#39;s context.
+</span><span><i> 10  </i>func Run(ctx context.Context, db *sql.DB, id string) {
+</span><span><i> 11  </i>    defer func() {
+</span><span class="del"><i> 12 -</i>        _, _ = db.ExecContext(ctx, &#34;UPDATE jobs SET status=&#39;DONE&#39; WHERE id=$1&#34;, id)
+</span><span><i> 13  </i>    }()
+</span><span><i> 14  </i>}
+</span></code></pre></figure>
+</div><div><h4>After</h4>
+<figure class="file"><figcaption>outbox.go</figcaption><pre><code><span class="add"><i>  1 &#43;</i>// Package outbox detaches cleanup persistence from caller cancellation.
+</span><span><i>  2  </i>package outbox
+</span><span><i>  3  </i>
+</span><span><i>  4  </i>import (
+</span><span><i>  5  </i>    &#34;context&#34;
+</span><span><i>  6  </i>    &#34;database/sql&#34;
+</span><span class="add"><i>  7 &#43;</i>    &#34;time&#34;
+</span><span><i>  8  </i>)
+</span><span><i>  9  </i>
+</span><span class="add"><i> 10 &#43;</i>// Run executes work and writes cleanup state with a bounded detached context.
+</span><span><i> 11  </i>func Run(ctx context.Context, db *sql.DB, id string) {
+</span><span><i> 12  </i>    defer func() {
+</span><span class="add"><i> 13 &#43;</i>        wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+</span><span class="add"><i> 14 &#43;</i>        defer cancel()
+</span><span class="add"><i> 15 &#43;</i>        _, _ = db.ExecContext(wctx, &#34;UPDATE jobs SET status=&#39;DONE&#39; WHERE id=$1&#34;, id)
+</span><span><i> 16  </i>    }()
+</span><span><i> 17  </i>}
 </span></code></pre></figure>
 </div>
 </div>
@@ -2968,6 +3105,132 @@ control:
 </span><span><i>  5  </i>func Pick(values []int) int {
 </span><span class="add"><i>  6 &#43;</i>    return len(values)
 </span><span><i>  7  </i>}
+</span></code></pre></figure>
+</div>
+</div>
+
+</section>
+<section id="go.correctness.checked-slice-bounds">
+<h3 class="check-heading"><a href="#go.correctness.checked-slice-bounds">Constant-bound slice prefixes check length first</a></h3>
+<p class="id"><code>go.correctness.checked-slice-bounds</code> <span class="mode observe">observe</span></p>
+<p>Slicing a non-constant string or slice with a constant integer bound (<code>x[:N]</code>) is guarded by a <code>len(x)</code> check in the enclosing function; fixed-size arrays (<code>[K]T</code> where <code>K &gt;= N</code>) are exempt.</p>
+<dl><dt>How to fix</dt><dd>Check <code>len(x) &gt; N</code> (or delegate to a bounded prefix helper) before slicing <code>x[:N]</code> so short inputs cannot panic with slice bounds out of range.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.correctness.checked-slice-bounds</code> records the current allowance and stops it growing.</dd></dl>
+<h4>Default configuration</h4>
+<pre class="report"><code>mode: observe
+points: [ci, pre-commit]
+control:
+    tool: go-analysis
+    check: checked-slice-bounds</code></pre>
+
+<h4>The gate reports</h4>
+<pre class="report">shortid.go:6 slice expression [:8] on id has no len(id) bounds check in this function</pre>
+<div class="sides">
+<div><h4>Before</h4>
+<figure class="file"><figcaption>shortid.go</figcaption><pre><code><span class="del"><i>  1 -</i>// Package shortid slices caller identifiers without checking length.
+</span><span><i>  2  </i>package shortid
+</span><span><i>  3  </i>
+</span><span class="del"><i>  4 -</i>// Prefix returns an 8-byte prefix and panics when id is shorter than 8 bytes.
+</span><span><i>  5  </i>func Prefix(id string) string {
+</span><span class="del"><i>  6 -</i>    return id[:8]
+</span><span><i>  7  </i>}
+</span></code></pre></figure>
+</div><div><h4>After</h4>
+<figure class="file"><figcaption>shortid.go</figcaption><pre><code><span class="add"><i>  1 &#43;</i>// Package shortid bounds string prefix slicing and allows fixed-size arrays.
+</span><span><i>  2  </i>package shortid
+</span><span><i>  3  </i>
+</span><span class="add"><i>  4 &#43;</i>import &#34;crypto/sha256&#34;
+</span><span class="add"><i>  5 &#43;</i>
+</span><span class="add"><i>  6 &#43;</i>// Prefix returns at most 8 bytes of id combined with a digest prefix.
+</span><span><i>  7  </i>func Prefix(id string) string {
+</span><span class="add"><i>  8 &#43;</i>    sum := sha256.Sum256([]byte(id))
+</span><span class="add"><i>  9 &#43;</i>    if len(id) &gt; 8 {
+</span><span class="add"><i> 10 &#43;</i>        id = id[:8]
+</span><span class="add"><i> 11 &#43;</i>    }
+</span><span class="add"><i> 12 &#43;</i>    return id &#43; string(sum[:4])
+</span><span><i> 13  </i>}
+</span></code></pre></figure>
+</div>
+</div>
+
+</section>
+<section id="go.correctness.positive-ticker-interval">
+<h3 class="check-heading"><a href="#go.correctness.positive-ticker-interval">Ticker intervals are strictly positive</a></h3>
+<p class="id"><code>go.correctness.positive-ticker-interval</code> <span class="mode observe">observe</span></p>
+<p>Calls to time.NewTicker and (*time.Ticker).Reset do not pass a non-positive constant or an unguarded local or parameter duration variable.</p>
+<dl><dt>How to fix</dt><dd>Guard caller-supplied intervals with <code>if interval &lt;= 0 { interval = defaultInterval }</code> before calling <code>time.NewTicker(interval)</code>.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.correctness.positive-ticker-interval</code> records the current allowance and stops it growing.</dd></dl>
+<h4>Default configuration</h4>
+<pre class="report"><code>mode: observe
+points: [ci, pre-commit]
+control:
+    tool: go-analysis
+    check: positive-ticker-interval</code></pre>
+
+<h4>The gate reports</h4>
+<pre class="report">poll.go:8 NewTicker interval interval is not guarded against &lt;= 0; clamp non-positive durations before starting a ticker</pre>
+<div class="sides">
+<div><h4>Before</h4>
+<figure class="file"><figcaption>poll.go</figcaption><pre><code><span class="del"><i>  1 -</i>// Package poll starts a ticker on an unguarded caller interval.
+</span><span><i>  2  </i>package poll
+</span><span><i>  3  </i>
+</span><span><i>  4  </i>import &#34;time&#34;
+</span><span><i>  5  </i>
+</span><span class="del"><i>  6 -</i>// NewPoller panics when interval is zero or negative.
+</span><span><i>  7  </i>func NewPoller(interval time.Duration) *time.Ticker {
+</span><span><i>  8  </i>    return time.NewTicker(interval)
+</span><span><i>  9  </i>}
+</span></code></pre></figure>
+</div><div><h4>After</h4>
+<figure class="file"><figcaption>poll.go</figcaption><pre><code><span class="add"><i>  1 &#43;</i>// Package poll clamps caller intervals before starting a ticker.
+</span><span><i>  2  </i>package poll
+</span><span><i>  3  </i>
+</span><span><i>  4  </i>import &#34;time&#34;
+</span><span><i>  5  </i>
+</span><span class="add"><i>  6 &#43;</i>// NewPoller defaults non-positive intervals to one second.
+</span><span><i>  7  </i>func NewPoller(interval time.Duration) *time.Ticker {
+</span><span class="add"><i>  8 &#43;</i>    if interval &lt;= 0 {
+</span><span class="add"><i>  9 &#43;</i>        interval = time.Second
+</span><span class="add"><i> 10 &#43;</i>    }
+</span><span><i> 11  </i>    return time.NewTicker(interval)
+</span><span><i> 12  </i>}
+</span></code></pre></figure>
+</div>
+</div>
+
+</section>
+<section id="go.correctness.no-numeric-rune-string">
+<h3 class="check-heading"><a href="#go.correctness.no-numeric-rune-string">Numbers are formatted as text, never cast through rune</a></h3>
+<p class="id"><code>go.correctness.no-numeric-rune-string</code> <span class="mode observe">observe</span></p>
+<p>Code does not write <code>string(rune(n))</code> on numeric expressions lacking character literals, which encodes <code>n</code> as a Unicode code point rather than decimal digits.</p>
+<dl><dt>How to fix</dt><dd>Format numbers explicitly with <code>strconv.Itoa</code>, <code>strconv.FormatInt</code> or <code>fmt.Sprintf</code>.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.correctness.no-numeric-rune-string</code> records the current allowance and stops it growing.</dd></dl>
+<h4>Default configuration</h4>
+<pre class="report"><code>mode: observe
+points: [ci, pre-commit]
+control:
+    tool: go-analysis
+    check: numeric-rune-string</code></pre>
+
+<h4>The gate reports</h4>
+<pre class="report">pct.go:6 string(rune(...)) converts a number to its Unicode code point instead of decimal text; use strconv.Itoa or fmt.Sprintf</pre>
+<div class="sides">
+<div><h4>Before</h4>
+<figure class="file"><figcaption>pct.go</figcaption><pre><code><span class="del"><i>  1 -</i>// Package pct converts numeric utilization through rune instead of formatting text.
+</span><span><i>  2  </i>package pct
+</span><span><i>  3  </i>
+</span><span class="del"><i>  4 -</i>// FormatUtilization encodes pct as a Unicode code point instead of decimal text.
+</span><span><i>  5  </i>func FormatUtilization(pct float64) string {
+</span><span class="del"><i>  6 -</i>    return string(rune(int(pct)))
+</span><span><i>  7  </i>}
+</span></code></pre></figure>
+</div><div><h4>After</h4>
+<figure class="file"><figcaption>pct.go</figcaption><pre><code><span class="add"><i>  1 &#43;</i>// Package pct formats numeric utilization explicitly as decimal text.
+</span><span><i>  2  </i>package pct
+</span><span><i>  3  </i>
+</span><span class="add"><i>  4 &#43;</i>import &#34;fmt&#34;
+</span><span class="add"><i>  5 &#43;</i>
+</span><span class="add"><i>  6 &#43;</i>// FormatUtilization renders pct with one decimal place.
+</span><span><i>  7  </i>func FormatUtilization(pct float64) string {
+</span><span class="add"><i>  8 &#43;</i>    return fmt.Sprintf(&#34;%.1f&#34;, pct)
+</span><span><i>  9  </i>}
 </span></code></pre></figure>
 </div>
 </div>
@@ -4684,6 +4947,55 @@ gocheckcompilerdirectives.go:3 gocheckcompilerdirectives: compiler directive unr
 </span><span><i>  6  </i>
 </span><span><i>  7  </i>// Slow calls a function the compiler will not inline.
 </span><span><i>  8  </i>func Slow() int { return slow() }
+</span></code></pre></figure>
+</div>
+</div>
+
+</section>
+<section id="go.security.structured-url-construction">
+<h3 class="check-heading"><a href="#go.security.structured-url-construction">URL paths do not interpolate unescaped dynamic segments</a></h3>
+<p class="id"><code>go.security.structured-url-construction</code> <span class="mode observe">observe</span></p>
+<p>Calls to url.Parse and http.NewRequest* do not build multi-segment URLs via fmt.Sprintf or <code>&#43;</code> concatenation with unescaped dynamic string segments that could inject <code>#</code>, <code>?</code> or <code>..</code>.</p>
+<dl><dt>How to fix</dt><dd>Construct structured <code>&amp;url.URL{}</code> values, call <code>url.JoinPath</code>, or wrap dynamic path segments in <code>url.PathEscape</code>.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.security.structured-url-construction</code> records the current allowance and stops it growing.</dd></dl>
+<h4>Default configuration</h4>
+<pre class="report"><code>mode: observe
+points: [ci, pre-commit]
+control:
+    tool: go-analysis
+    check: structured-url-construction</code></pre>
+
+<h4>The gate reports</h4>
+<pre class="report">urlpath.go:12 URL passed to url.Parse interpolates unescaped dynamic path segments; use url.URL, url.JoinPath or url.PathEscape</pre>
+<div class="sides">
+<div><h4>Before</h4>
+<figure class="file"><figcaption>urlpath.go</figcaption><pre><code><span class="del"><i>  1 -</i>// Package urlpath interpolates unescaped dynamic segments into URLs.
+</span><span><i>  2  </i>package urlpath
+</span><span><i>  3  </i>
+</span><span class="del"><i>  4 -</i>import (
+</span><span class="del"><i>  5 -</i>    &#34;fmt&#34;
+</span><span class="del"><i>  6 -</i>    &#34;net/url&#34;
+</span><span class="del"><i>  7 -</i>)
+</span><span><i>  8  </i>
+</span><span class="del"><i>  9 -</i>// BuildSPIFFE permits fragment and path-segment injection via fleetID or clusterID.
+</span><span class="del"><i> 10 -</i>func BuildSPIFFE(domain, fleetID, clusterID string) (*url.URL, error) {
+</span><span class="del"><i> 11 -</i>    raw := fmt.Sprintf(&#34;spiffe://%s/fleet/%s/cluster/%s&#34;, domain, fleetID, clusterID)
+</span><span class="del"><i> 12 -</i>    return url.Parse(raw)
+</span><span><i> 13  </i>}
+</span></code></pre></figure>
+</div><div><h4>After</h4>
+<figure class="file"><figcaption>urlpath.go</figcaption><pre><code><span class="add"><i>  1 &#43;</i>// Package urlpath constructs URLs from escaped or structured components.
+</span><span><i>  2  </i>package urlpath
+</span><span><i>  3  </i>
+</span><span class="add"><i>  4 &#43;</i>import &#34;net/url&#34;
+</span><span><i>  5  </i>
+</span><span class="add"><i>  6 &#43;</i>// BuildSPIFFE constructs a SPIFFE URI with escaped path segments.
+</span><span class="add"><i>  7 &#43;</i>func BuildSPIFFE(domain, fleetID, clusterID string) *url.URL {
+</span><span class="add"><i>  8 &#43;</i>    return &amp;url.URL{
+</span><span class="add"><i>  9 &#43;</i>        Scheme: &#34;spiffe&#34;,
+</span><span class="add"><i> 10 &#43;</i>        Host:   domain,
+</span><span class="add"><i> 11 &#43;</i>        Path:   &#34;/fleet/&#34; &#43; url.PathEscape(fleetID) &#43; &#34;/cluster/&#34; &#43; url.PathEscape(clusterID),
+</span><span class="add"><i> 12 &#43;</i>    }
+</span><span><i> 13  </i>}
 </span></code></pre></figure>
 </div>
 </div>

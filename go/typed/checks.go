@@ -106,6 +106,18 @@ func checkFor(name string) (func(*pass), bool) {
 		return boundedHTTPReads, true
 	case checkHTTPClientTimeouts:
 		return httpClientTimeouts, true
+	case checkReentrantMutex:
+		return reentrantMutex, true
+	case checkAliveInCleanupWrites:
+		return aliveInCleanupWrites, true
+	case checkCheckedSliceBounds:
+		return checkedSliceBounds, true
+	case checkPositiveTickerInterval:
+		return positiveTickerInterval, true
+	case checkNumericRuneString:
+		return numericRuneString, true
+	case checkStructuredURLConstruction:
+		return structuredURLConstruction, true
 	default:
 		return nil, false
 	}
@@ -117,7 +129,10 @@ func Checks() []string {
 		checkAPILeak, checkUntypedShape, checkNamedDomainValues, checkBareID,
 		checkLiteralKeys, checkAnyRoundTrip, checkPackageCohesion, checkGodType,
 		checkLargeFile, checkReExport, checkPackageContract,
-		checkBoundedHTTPReads, checkHTTPClientTimeouts}
+		checkBoundedHTTPReads, checkHTTPClientTimeouts,
+		checkReentrantMutex, checkAliveInCleanupWrites,
+		checkCheckedSliceBounds, checkPositiveTickerInterval,
+		checkNumericRuneString, checkStructuredURLConstruction}
 	sort.Strings(names)
 	return names
 }

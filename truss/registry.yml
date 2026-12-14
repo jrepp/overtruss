@@ -590,6 +590,78 @@ trusses:
       check: http-client-timeouts
     promote_when: the debt is recorded with `overtruss baseline go.resources.http-client-timeouts`; block when the baseline is empty.
 
+  - code: go.concurrency.no-reentrant-mutex
+    family: concurrency
+    title: Mutexes are never re-entered on the same call path
+    rule: A function or method holding Lock or RLock on a sync.Mutex or sync.RWMutex field does not call an intra-package function whose body transitively acquires Lock or RLock on that same field.
+    fix: "Extract an unlocked helper (for example `saveLocked`) and call it while the lock is held so each mutex is acquired at most once along any call chain."
+    mode: observe
+    points: [pre-commit, ci]
+    control:
+      tool: go-analysis
+      check: reentrant-mutex
+    promote_when: the debt is recorded with `overtruss baseline go.concurrency.no-reentrant-mutex`; block when the baseline is empty.
+
+  - code: go.context.alive-in-cleanup-writes
+    family: context
+    title: Cleanup and cancellation writes detach from expired contexts
+    rule: Outbound SQL or HTTP persistence calls inside defer blocks or `case <-ctx.Done():` branches do not pass an outer request or task context without detaching cancellation via context.WithoutCancel.
+    fix: "Derive `wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)` so status and audit writes still commit after the caller's context expires."
+    mode: observe
+    points: [pre-commit, ci]
+    control:
+      tool: go-analysis
+      check: alive-in-cleanup-writes
+    promote_when: the debt is recorded with `overtruss baseline go.context.alive-in-cleanup-writes`; block when the baseline is empty.
+
+  - code: go.correctness.checked-slice-bounds
+    family: correctness
+    title: Constant-bound slice prefixes check length first
+    rule: Slicing a non-constant string or slice with a constant integer bound (`x[:N]`) is guarded by a `len(x)` check in the enclosing function; fixed-size arrays (`[K]T` where `K >= N`) are exempt.
+    fix: "Check `len(x) > N` (or delegate to a bounded prefix helper) before slicing `x[:N]` so short inputs cannot panic with slice bounds out of range."
+    mode: observe
+    points: [pre-commit, ci]
+    control:
+      tool: go-analysis
+      check: checked-slice-bounds
+    promote_when: the debt is recorded with `overtruss baseline go.correctness.checked-slice-bounds`; block when the baseline is empty.
+
+  - code: go.correctness.positive-ticker-interval
+    family: correctness
+    title: Ticker intervals are strictly positive
+    rule: Calls to time.NewTicker and (*time.Ticker).Reset do not pass a non-positive constant or an unguarded local or parameter duration variable.
+    fix: "Guard caller-supplied intervals with `if interval <= 0 { interval = defaultInterval }` before calling `time.NewTicker(interval)`."
+    mode: observe
+    points: [pre-commit, ci]
+    control:
+      tool: go-analysis
+      check: positive-ticker-interval
+    promote_when: the debt is recorded with `overtruss baseline go.correctness.positive-ticker-interval`; block when the baseline is empty.
+
+  - code: go.correctness.no-numeric-rune-string
+    family: correctness
+    title: Numbers are formatted as text, never cast through rune
+    rule: Code does not write `string(rune(n))` on numeric expressions lacking character literals, which encodes `n` as a Unicode code point rather than decimal digits.
+    fix: "Format numbers explicitly with `strconv.Itoa`, `strconv.FormatInt` or `fmt.Sprintf`."
+    mode: observe
+    points: [pre-commit, ci]
+    control:
+      tool: go-analysis
+      check: numeric-rune-string
+    promote_when: the debt is recorded with `overtruss baseline go.correctness.no-numeric-rune-string`; block when the baseline is empty.
+
+  - code: go.security.structured-url-construction
+    family: security
+    title: URL paths do not interpolate unescaped dynamic segments
+    rule: Calls to url.Parse and http.NewRequest* do not build multi-segment URLs via fmt.Sprintf or `+` concatenation with unescaped dynamic string segments that could inject `#`, `?` or `..`.
+    fix: "Construct structured `&url.URL{}` values, call `url.JoinPath`, or wrap dynamic path segments in `url.PathEscape`."
+    mode: observe
+    points: [pre-commit, ci]
+    control:
+      tool: go-analysis
+      check: structured-url-construction
+    promote_when: the debt is recorded with `overtruss baseline go.security.structured-url-construction`; block when the baseline is empty.
+
   - code: go.security.unambiguous-source-text
     aliases: [TR-GO-RES-004, TR-RES-004]
     family: security
