@@ -140,3 +140,160 @@ fn a_baseline_holds_the_count_and_refuses_growth() {
     assert_eq!(run(&["baseline", code], &work).status.code(), Some(2));
     fs::remove_dir_all(&work).unwrap();
 }
+
+#[test]
+fn check_all_enforces_applicable_trusses_and_respects_baselines() {
+    let work =
+        std::env::temp_dir().join(format!("overtruss-node-check-all-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&work);
+    fs::create_dir_all(work.join("src")).unwrap();
+    fs::write(work.join("src/a.js"), "try {} catch {}\n").unwrap();
+    let failed = run(&["check", "--all"], &work);
+    assert_eq!(failed.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&failed.stdout).contains("javascript.errors.empty-catch"));
+    assert_eq!(
+        run(&["baseline", "javascript.errors.empty-catch"], &work)
+            .status
+            .code(),
+        Some(0)
+    );
+    let passed = run(&["check", "--all"], &work);
+    assert_eq!(passed.status.code(), Some(0));
+    assert_eq!(String::from_utf8_lossy(&passed.stdout), "");
+    fs::remove_dir_all(&work).unwrap();
+}
+
+#[test]
+fn map_writes_valid_bundle_with_resolved_import_edges() {
+    let work = std::env::temp_dir().join(format!("overtruss-node-map-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&work);
+    fs::create_dir_all(work.join("src/app")).unwrap();
+    fs::create_dir_all(work.join("src/lib")).unwrap();
+    fs::write(work.join("package.json"), r#"{"name": "@demo/node-app"}"#).unwrap();
+    fs::write(
+        work.join("src/app/index.ts"),
+        "import { helper } from '../lib/helper.js';\nexport const run = () => helper();\n",
+    )
+    .unwrap();
+    fs::write(
+        work.join("src/lib/helper.ts"),
+        "export function helper() { try {} catch {} }\n",
+    )
+    .unwrap();
+    let out = work.join("out/map.json");
+    let output = Command::new(BIN)
+        .args(["map", "--data"])
+        .arg(&out)
+        .arg(&work)
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let bundle: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&out).unwrap()).unwrap();
+    assert_eq!(bundle["schema"], "overtruss/map/v1");
+    assert_eq!(bundle["language"], "javascript");
+    assert_eq!(bundle["project"], "@demo/node-app");
+    assert_eq!(bundle["totals"]["files"], 2);
+    assert_eq!(bundle["catalog"].as_array().unwrap().len(), 6);
+    let app_unit = bundle["units"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["id"] == "src/app")
+        .unwrap();
+    assert_eq!(app_unit["depends_on"], serde_json::json!(["src/lib"]));
+    assert_eq!(bundle["occurrences"].as_array().unwrap().len(), 1);
+    fs::remove_dir_all(&work).unwrap();
+}
+
+#[test]
+fn monorepo_tsconfig_paths_workspaces_type_boundaries_and_env_variants() {
+    let work = std::env::temp_dir().join(format!("overtruss-node-mono-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&work);
+    fs::create_dir_all(work.join("packages/web/src")).unwrap();
+    fs::create_dir_all(work.join("packages/server/src")).unwrap();
+    fs::write(
+        work.join("package.json"),
+        r#"{"workspaces": ["packages/*"]}"#,
+    )
+    .unwrap();
+    fs::write(
+        work.join("tsconfig.json"),
+        r#"{
+          // monorepo path aliases
+          "compilerOptions": {
+            "baseUrl": ".",
+            "paths": {
+              "@server/*": ["packages/server/src/*"],
+            },
+          },
+        }"#,
+    )
+    .unwrap();
+    fs::write(
+        work.join("packages/server/package.json"),
+        r#"{"name": "@acme/server", "main": "src/index.ts"}"#,
+    )
+    .unwrap();
+    fs::write(
+        work.join("packages/web/package.json"),
+        r#"{"name": "@acme/web", "main": "src/index.ts"}"#,
+    )
+    .unwrap();
+    fs::write(
+        work.join("overtruss-node.json"),
+        r#"{
+          "forbid-type-imports": true,
+          "entrypoints": ["packages/server/src/index.ts"],
+          "forbid-imports": {
+            "packages/web": ["packages/server"]
+          }
+        }"#,
+    )
+    .unwrap();
+    fs::write(
+        work.join("packages/server/src/index.ts"),
+        "import '@acme/web';\nexport const port = process.env.PORT;\n",
+    )
+    .unwrap();
+    fs::write(
+        work.join("packages/server/src/db.ts"),
+        "export type Row = { id: string };\nexport const db = 1;\n",
+    )
+    .unwrap();
+    fs::write(
+        work.join("packages/web/src/index.ts"),
+        "import { env } from 'node:process';\nimport type { Row } from '@server/db';\nimport '@acme/server';\nexport const api = import.meta.env.VITE_API ?? globalThis.process.env.API ?? env.X;\n",
+    )
+    .unwrap();
+
+    let cycle = run(&["check", "javascript.architecture.acyclic-modules"], &work);
+    assert_eq!(cycle.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&cycle.stdout).contains(
+        "packages/server/src/index.ts -> packages/web/src/index.ts -> packages/server/src/index.ts"
+    ));
+
+    let boundary = run(&["check", "javascript.architecture.layered-imports"], &work);
+    assert_eq!(boundary.status.code(), Some(1));
+    let boundary_out = String::from_utf8_lossy(&boundary.stdout);
+    assert!(boundary_out.contains("@server/db"), "{boundary_out}");
+    assert!(boundary_out.contains("@acme/server"), "{boundary_out}");
+
+    let env_check = run(
+        &["check", "javascript.configuration.read-at-entrypoints"],
+        &work,
+    );
+    assert_eq!(env_check.status.code(), Some(1));
+    let env_lines: Vec<_> = String::from_utf8_lossy(&env_check.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(env_lines.len(), 3, "{env_lines:?}");
+
+    fs::remove_dir_all(&work).unwrap();
+}

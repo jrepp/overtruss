@@ -19,7 +19,7 @@ units = ["overtruss_rust", "overtruss_web", "overtruss_node"]
 
 [[workspace.metadata.overtruss.architecture.layers]]
 name = "rules"
-units = ["overtruss_rust::bundle", "overtruss_rust::checks", "overtruss_rust::workspace", "overtruss_node::checks"]
+units = ["overtruss_rust::bundle", "overtruss_rust::checks", "overtruss_rust::workspace", "overtruss_node::bundle", "overtruss_node::checks"]
 forbid-effects = ["clock", "env", "fs", "net", "process", "terminal"]
 
 [[workspace.metadata.overtruss.architecture.layers]]

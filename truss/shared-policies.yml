@@ -11,6 +11,9 @@ rules:
     usage: Report cycles in production dependencies between modules.
     config: {}
     implementations:
+      javascript:
+        code: javascript.architecture.acyclic-modules
+        scope: Reports one shortest cycle per strongly connected production module group across relative, tsconfig path, and workspace imports. Excludes type-only, dynamic, and test imports.
       rust:
         code: rust.architecture.acyclic-modules
         scope: Reports one shortest cycle per mutually dependent module group in a crate. Excludes containment and test-only references.
@@ -29,6 +32,9 @@ rules:
       java:
         code: java.architecture.file-size-limit
         scope: Discovered Java sources. Counts each oversized file once.
+      javascript:
+        code: javascript.architecture.file-size-limit
+        scope: Discovered JavaScript and TypeScript sources (excluding declaration files). Counts each oversized file once.
     performance:
       workload: file-line-boundary
       files: 32
@@ -43,6 +49,9 @@ rules:
       java:
         code: java.architecture.forbidden-imports
         scope: Explicit imports between package prefixes configured with forbid-imports.
+      javascript:
+        code: javascript.architecture.layered-imports
+        scope: Path prefix and package import restrictions configured with forbid-imports in overtruss-node.json.
       rust:
         code: rust.architecture.layered-imports
         scope: Resolved production references between modules in declared Cargo layers.
@@ -73,6 +82,9 @@ rules:
       go:
         code: go.configuration.read-at-entrypoints
         scope: Checks environment reads outside the composition root.
+      javascript:
+        code: javascript.configuration.read-at-entrypoints
+        scope: Checks process.env, globalThis.process.env, import.meta.env, and node:process env reads outside declared entrypoints in overtruss-node.json.
   determinism.injected-clock:
     usage: Pass a clock or timestamp into production code so callers can control time.
     config: {}

@@ -4,12 +4,14 @@
 //! findings, baselines are core ratchets, and an audit emits the same
 //! `truss-result/v1` artifact.
 
+mod bundle;
 mod catalog;
 mod checks;
 mod config;
 mod facts;
 mod tree;
 
+use bundle::AuditedRow;
 use catalog::Truss;
 use config::{CONFIG_NAME, Config};
 use overtruss_core::baseline::{self, Baseline};
@@ -22,12 +24,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const TOOL: &str = "overtruss-node";
+const BUNDLE_DEFAULT: &str = ".overtruss/map.json";
 const USAGE: &str = "overtruss-node version | list
-overtruss-node check CODE ROOT | audit [--json] ROOT
+overtruss-node check CODE ROOT | check --all ROOT
+overtruss-node audit [--json] ROOT | map [--data FILE] ROOT
 overtruss-node baseline CODE ROOT [--grow-reason TEXT]";
 
 fn main() -> ExitCode {
@@ -51,6 +55,7 @@ fn run(args: &[OsString]) -> Result<ExitCode, String> {
                 println!("{}  {}", truss.code(), truss.title());
             }
         }
+        [Some("check"), Some("--all"), Some(_)] => return check_all(Path::new(&args[2])),
         [Some("check"), Some(_), Some(_)] => return check(&args[1], Path::new(&args[2])),
         [Some("baseline"), rest @ ..] => {
             let mut grow_reason = None;
@@ -83,6 +88,21 @@ fn run(args: &[OsString]) -> Result<ExitCode, String> {
                 }
             }
             return audit(&root.ok_or(USAGE)?, json, version);
+        }
+        [Some("map"), ..] => {
+            let mut data: Option<PathBuf> = None;
+            let mut root: Option<PathBuf> = None;
+            let mut iter = args[1..].iter();
+            while let Some(arg) = iter.next() {
+                if arg == "--data" {
+                    data = Some(PathBuf::from(iter.next().ok_or(USAGE)?));
+                } else if root.is_none() && arg.to_str().is_some_and(|w| !w.starts_with('-')) {
+                    root = Some(PathBuf::from(arg));
+                } else {
+                    return Err(USAGE.into());
+                }
+            }
+            return map(&root.ok_or(USAGE)?, data.as_deref(), version);
         }
         _ => return Err(USAGE.into()),
     }
@@ -148,6 +168,45 @@ fn check(code: &OsString, root: &Path) -> Result<ExitCode, String> {
     })
 }
 
+/// Runs every applicable truss in one pass, holding each to its baseline when
+/// the root records one. Trusses whose declaration is absent are skipped.
+fn check_all(root: &Path) -> Result<ExitCode, String> {
+    let config = read_config(root)?;
+    let tree = tree::load(root, &config)?;
+    let mut had_findings = false;
+    for truss in Truss::ALL {
+        if checks::excluded(truss, &config).is_some() {
+            continue;
+        }
+        let recorded = read_baseline(root, truss.code())?;
+        let findings = checks::run(truss, &tree, &config);
+        let rows = match &recorded {
+            Some(recorded) => {
+                recorded
+                    .judge(&findings, &baseline::path(truss.code()))
+                    .rows
+            }
+            None => findings.iter().map(|f| f.text.clone()).collect(),
+        };
+        if !rows.is_empty() {
+            had_findings = true;
+            for row in &rows {
+                println!("{} {row}", truss.code());
+            }
+        }
+    }
+    for error in &tree.errors {
+        eprintln!("{TOOL}: {error}");
+    }
+    Ok(if !tree.errors.is_empty() {
+        ExitCode::from(2)
+    } else if had_findings {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
 fn record_baseline(
     code: &OsStr,
     root: &Path,
@@ -192,16 +251,72 @@ fn record_baseline(
     Ok(ExitCode::SUCCESS)
 }
 
-/// One truss's place in an audit: its findings, or why it did not run.
-struct Row {
-    truss: Truss,
-    findings: Result<Vec<Finding>, String>,
-    baseline: Option<Result<usize, String>>,
+struct GitMeta {
+    head_commit: String,
+    committed: String,
+    tree_dirty: bool,
 }
 
-/// The inventory of every truss over evidence loaded once. An audit reports
-/// and never blocks: it exits 1 only when a check could not run.
-fn audit(root: &Path, json: bool, version: &str) -> Result<ExitCode, String> {
+fn git_meta(root: &Path) -> Option<GitMeta> {
+    let head = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(root)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .filter(|s| !s.is_empty())?;
+    let committed = Command::new("git")
+        .args(["show", "-s", "--format=%cI", "HEAD"])
+        .current_dir(root)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .filter(|s| !s.is_empty())?;
+    let tree_dirty = Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(root)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| !String::from_utf8_lossy(&o.stdout).trim().is_empty())
+        .unwrap_or(false);
+    Some(GitMeta {
+        head_commit: head,
+        committed,
+        tree_dirty,
+    })
+}
+
+fn project_name(root: &Path) -> String {
+    if let Ok(text) = std::fs::read_to_string(root.join("package.json"))
+        && let Ok(value) = serde_json::from_str::<serde_json::Value>(&text)
+        && let Some(name) = value
+            .get("name")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    {
+        return name.to_owned();
+    }
+    root.canonicalize()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .or_else(|| root.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "project".to_owned())
+}
+
+struct AuditRun {
+    tree: tree::Tree,
+    rows: Vec<AuditedRow>,
+    excluded: Vec<(Truss, String)>,
+    result: TrussResult,
+    committed: Option<String>,
+}
+
+fn collect_audit(root: &Path, version: &str) -> Result<AuditRun, String> {
     let started = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
@@ -227,53 +342,99 @@ fn audit(root: &Path, json: bool, version: &str) -> Result<ExitCode, String> {
             Some(reason) => Err(reason.clone()),
             None => Ok(checks::run(truss, &tree, &config)),
         };
-        let baseline = read_baseline(root, truss.code())
-            .map(|found| found.map(|b| b.entries()))
-            .transpose();
-        rows.push(Row {
+        let baseline = read_baseline(root, truss.code()).transpose();
+        rows.push(AuditedRow {
             truss,
             findings,
             baseline,
         });
     }
     let total_ms = elapsed(clock);
+    let git = git_meta(root);
+    let (head_commit, tree_dirty, committed) = match git {
+        Some(meta) => (
+            Some(meta.head_commit),
+            Some(meta.tree_dirty),
+            Some(meta.committed),
+        ),
+        None => (None, None, None),
+    };
+    let result = TrussResult {
+        schema: TrussResult::SCHEMA.to_owned(),
+        registry_digest: None,
+        head_commit,
+        tree_dirty,
+        point: Point::Nightly,
+        kind: Kind::Audit,
+        scope: Scope { whole: true },
+        producer: Producer {
+            tool: TOOL.to_owned(),
+            version: version.to_owned(),
+        },
+        outcomes: rows.iter().map(outcome).collect(),
+        excluded: excluded
+            .iter()
+            .map(|(truss, reason)| Exclusion {
+                truss_code: truss.code().to_owned(),
+                reason: reason.clone(),
+            })
+            .collect(),
+        metrics: Metrics {
+            started_at: timestamp(started.as_secs()),
+            total_ms,
+            workers: vec![Worker {
+                kind: "module-facts".to_owned(),
+                ms: load_ms,
+                trusses: rows.len(),
+            }],
+        },
+    };
+    Ok(AuditRun {
+        tree,
+        rows,
+        excluded,
+        result,
+        committed,
+    })
+}
+
+/// The inventory of every truss over evidence loaded once. An audit reports
+/// and never blocks: it exits 1 only when a check could not run.
+fn audit(root: &Path, json: bool, version: &str) -> Result<ExitCode, String> {
+    let run = collect_audit(root, version)?;
     if json {
-        let result = TrussResult {
-            schema: TrussResult::SCHEMA.to_owned(),
-            registry_digest: None,
-            head_commit: None,
-            tree_dirty: None,
-            point: Point::Nightly,
-            kind: Kind::Audit,
-            scope: Scope { whole: true },
-            producer: Producer {
-                tool: TOOL.to_owned(),
-                version: version.to_owned(),
-            },
-            outcomes: rows.iter().map(outcome).collect(),
-            excluded: excluded
-                .iter()
-                .map(|(truss, reason)| Exclusion {
-                    truss_code: truss.code().to_owned(),
-                    reason: reason.clone(),
-                })
-                .collect(),
-            metrics: Metrics {
-                started_at: timestamp(started.as_secs()),
-                total_ms,
-                workers: vec![Worker {
-                    kind: "module-facts".to_owned(),
-                    ms: load_ms,
-                    trusses: rows.len(),
-                }],
-            },
-        };
-        let text = serde_json::to_string_pretty(&result).map_err(|error| error.to_string())?;
+        let text = serde_json::to_string_pretty(&run.result).map_err(|error| error.to_string())?;
         println!("{text}");
     } else {
-        print_inventory(root, &tree, &rows, &excluded);
+        print_inventory(root, &run.tree, &run.rows, &run.excluded);
     }
-    Ok(if rows.iter().any(|row| row.findings.is_err()) {
+    Ok(if run.rows.iter().any(|row| row.findings.is_err()) {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
+/// Writes an `overtruss/map/v1` bundle for the root so `overtruss map --data`
+/// can render interactive dependency layers, heatmaps, and run overlays.
+fn map(root: &Path, data: Option<&Path>, version: &str) -> Result<ExitCode, String> {
+    let run = collect_audit(root, version)?;
+    let project = project_name(root);
+    let had_errors = run.rows.iter().any(|row| row.findings.is_err());
+    let bundle = bundle::build(&project, &run.tree, &run.rows, run.result, run.committed);
+    let out = data
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| root.join(BUNDLE_DEFAULT));
+    if let Some(parent) = out.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("creating {}: {error}", parent.display()))?;
+    }
+    let text = serde_json::to_string_pretty(&bundle).map_err(|error| error.to_string())?;
+    std::fs::write(&out, text).map_err(|error| format!("writing {}: {error}", out.display()))?;
+    println!("{TOOL}: map bundle written to {}", out.display());
+    Ok(if had_errors {
         ExitCode::from(1)
     } else {
         ExitCode::SUCCESS
@@ -284,10 +445,10 @@ fn elapsed(clock: Instant) -> u64 {
     u64::try_from(clock.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
-fn outcome(row: &Row) -> Outcome {
+fn outcome(row: &AuditedRow) -> Outcome {
     let ratchet_baseline = row.baseline.as_ref().map(|found| match found {
-        Ok(entries) => RatchetBaseline {
-            entries: Some(*entries),
+        Ok(base) => RatchetBaseline {
+            entries: Some(base.entries()),
             error: None,
         },
         Err(error) => RatchetBaseline {
@@ -338,7 +499,12 @@ fn sites(findings: &[Finding]) -> BTreeMap<String, (usize, BTreeSet<String>)> {
     out
 }
 
-fn print_inventory(root: &Path, tree: &tree::Tree, rows: &[Row], excluded: &[(Truss, String)]) {
+fn print_inventory(
+    root: &Path,
+    tree: &tree::Tree,
+    rows: &[AuditedRow],
+    excluded: &[(Truss, String)],
+) {
     let with = rows
         .iter()
         .filter(|r| r.findings.as_ref().is_ok_and(|f| !f.is_empty()))
@@ -359,7 +525,7 @@ fn print_inventory(root: &Path, tree: &tree::Tree, rows: &[Row], excluded: &[(Tr
         rows.len(),
         excluded.len()
     );
-    let mut found: Vec<&Row> = rows
+    let mut found: Vec<&AuditedRow> = rows
         .iter()
         .filter(|r| r.findings.as_ref().is_ok_and(|f| !f.is_empty()))
         .collect();
@@ -405,7 +571,7 @@ fn print_inventory(root: &Path, tree: &tree::Tree, rows: &[Row], excluded: &[(Tr
             println!("        fix:   {}", row.truss.fix());
         }
     }
-    let clean_rows: Vec<&Row> = rows
+    let clean_rows: Vec<&AuditedRow> = rows
         .iter()
         .filter(|r| r.findings.as_ref().is_ok_and(Vec::is_empty))
         .collect();
@@ -415,7 +581,7 @@ fn print_inventory(root: &Path, tree: &tree::Tree, rows: &[Row], excluded: &[(Tr
             println!("  {}", row.truss.code());
         }
     }
-    let failed: Vec<&Row> = rows.iter().filter(|r| r.findings.is_err()).collect();
+    let failed: Vec<&AuditedRow> = rows.iter().filter(|r| r.findings.is_err()).collect();
     if !failed.is_empty() {
         println!("\nNOT RUN");
         for row in failed {

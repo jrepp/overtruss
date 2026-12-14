@@ -153,29 +153,31 @@ fn layered_imports(tree: &Tree, config: &Config) -> Vec<Finding> {
         if forbidden.is_empty() {
             continue;
         }
-        let resolved: BTreeMap<u32, Vec<&str>> = tree.edges.get(file).into_iter().flatten().fold(
-            BTreeMap::new(),
-            |mut by_line, edge| {
-                by_line
-                    .entry(edge.line)
-                    .or_default()
-                    .push(edge.target.as_str());
-                by_line
-            },
-        );
+        let resolved: BTreeMap<(u32, &str), Vec<&str>> =
+            tree.edges.get(file).into_iter().flatten().fold(
+                BTreeMap::new(),
+                |mut by_site, edge| {
+                    by_site
+                        .entry((edge.line, edge.specifier.as_str()))
+                        .or_default()
+                        .push(edge.target.as_str());
+                    by_site
+                },
+            );
         for import in facts
             .imports
             .iter()
-            .filter(|i| i.kind != ImportKind::TypeOnly)
+            .filter(|i| config.forbid_type_imports || i.kind != ImportKind::TypeOnly)
         {
+            let resolved_targets = resolved.get(&(import.line, import.specifier.as_str()));
             let relative = import.specifier.starts_with('.');
             let hit = forbidden.iter().find(|target| {
+                let matched_path = resolved_targets
+                    .is_some_and(|targets| targets.iter().any(|path| reaches(path, target)));
                 if relative {
-                    resolved
-                        .get(&import.line)
-                        .is_some_and(|targets| targets.iter().any(|path| reaches(path, target)))
+                    matched_path
                 } else {
-                    names_package(&import.specifier, target)
+                    matched_path || names_package(&import.specifier, target)
                 }
             });
             if let Some(target) = hit {
@@ -354,6 +356,7 @@ mod tests {
                 .iter()
                 .filter_map(|i| {
                     Some(Edge {
+                        specifier: i.specifier.clone(),
                         target: crate::tree::resolve(path, &i.specifier, &known)?,
                         line: i.line,
                         kind: i.kind,
@@ -455,6 +458,36 @@ mod tests {
                 "server/a.ts:1: imports \"../web/ui.js\", which forbid-imports keeps out of reach (web)",
                 "server/a.ts:2: imports \"react\", which forbid-imports keeps out of reach (react)",
                 "web/ui.js:1: imports \"fs\", which forbid-imports keeps out of reach (node:fs)",
+            ]
+        );
+    }
+
+    #[test]
+    fn same_line_imports_do_not_cross_contaminate_and_forbid_type_imports_works() {
+        let found = tree(&[
+            (
+                "web/a.ts",
+                "const ok = require('./ok.js'); const bad = require('../server/db.js');\nimport type { Row } from '../server/db.js';\n",
+            ),
+            ("web/ok.js", "export const x = 1;\n"),
+            ("server/db.js", "export const db = 1;\n"),
+        ]);
+        let config = Config::parse(r#"{"forbid-imports": {"web": ["server"]}}"#).unwrap();
+        assert_eq!(
+            texts(&run(Truss::LayeredImports, &found, &config)),
+            [
+                "web/a.ts:1: imports \"../server/db.js\", which forbid-imports keeps out of reach (server)"
+            ]
+        );
+        let strict = Config::parse(
+            r#"{"forbid-type-imports": true, "forbid-imports": {"web": ["server"]}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            texts(&run(Truss::LayeredImports, &found, &strict)),
+            [
+                "web/a.ts:1: imports \"../server/db.js\", which forbid-imports keeps out of reach (server)",
+                "web/a.ts:2: imports \"../server/db.js\", which forbid-imports keeps out of reach (server)",
             ]
         );
     }
