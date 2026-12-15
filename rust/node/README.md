@@ -57,7 +57,7 @@ The walker skips `.git`, `node_modules`, `dist`, `build`, `coverage`,
   "entrypoints": ["bin", "src/server.js"],
   "forbid-imports": {
     "src/server": ["src/web", "react"],
-    "src/web": ["node:fs", "src/server/db"]
+    "src/web": ["node:fs", "src/server", "!src/server/shared"]
   },
   "exclude": ["fixtures", "public/vendor"]
 }
@@ -66,7 +66,16 @@ The walker skips `.git`, `node_modules`, `dist`, `build`, `coverage`,
 `layered-imports` and `read-at-entrypoints` need a declaration: without
 `forbid-imports` or `entrypoints` an audit lists them as not applicable, and
 `check` exits 2. Paths are root-relative prefixes matched by whole segments;
-a `forbid-imports` target may also name a module without its extension.
+a `forbid-imports` target may also name a module without its extension, and a
+target prefixed with `!` (such as `"!src/shared"` or `"!node:fs/promises"`)
+carves out an exception to a broader forbidden prefix or package.
+
+All source-prefix entries matching the importer contribute their targets;
+matching exceptions take precedence over their denials. Whole-segment matching
+still applies: `!src/shared` does not permit `src/shared-secret`, and an exception
+from a non-matching source entry does not apply. Targets are literal prefixes,
+not glob patterns. Empty, doubly-negated, absolute and parent-traversing targets
+are invalid configuration (exit 2), not clean audit results.
 
 ## Baselines
 

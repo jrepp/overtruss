@@ -99,10 +99,22 @@ impl Config {
         if let Some(boundaries) = &raw.forbid_imports {
             for (source, targets) in boundaries {
                 paths("forbid-imports", std::slice::from_ref(source))?;
-                if targets.is_empty() || targets.iter().any(String::is_empty) {
+                if targets.is_empty() {
                     return Err(format!(
                         "{CONFIG_NAME}: forbid-imports.{source}: expected a list of path prefixes or package names"
                     ));
+                }
+                for target in targets {
+                    let pattern = target.strip_prefix('!').unwrap_or(target);
+                    if pattern.is_empty()
+                        || pattern.starts_with('!')
+                        || pattern.starts_with('/')
+                        || pattern.contains("..")
+                    {
+                        return Err(format!(
+                            "{CONFIG_NAME}: forbid-imports.{source}: invalid target \"{target}\""
+                        ));
+                    }
                 }
             }
         }
@@ -147,6 +159,31 @@ mod tests {
         assert!(Config::parse(r#"{"file-lines": 0}"#).is_err());
         assert!(Config::parse(r#"{"entrypoints": ["/abs"]}"#).is_err());
         assert!(Config::parse(r#"{"forbid-imports": {"src": []}}"#).is_err());
+        assert!(Config::parse(r#"{"forbid-imports": {"web": ["!"]}}"#).is_err());
+        assert!(Config::parse(r#"{"forbid-imports": {"web": ["!/abs"]}}"#).is_err());
+        assert!(Config::parse(r#"{"forbid-imports": {"web": ["!../x"]}}"#).is_err());
+        assert!(Config::parse(r#"{"forbid-imports": {"web": ["src", "!src/shared"]}}"#).is_ok());
+    }
+
+    #[test]
+    fn malformed_negated_boundary_targets_are_rejected() {
+        for target in [
+            "",
+            "!",
+            "!!src",
+            "/abs",
+            "!/abs",
+            "../src",
+            "!src/../private",
+        ] {
+            let text = serde_json::json!({"forbid-imports": {"web": [target]}}).to_string();
+            assert!(Config::parse(&text).is_err(), "accepted target {target:?}");
+        }
+        let text = serde_json::json!({
+            "forbid-imports": {"web": ["src", "!src/shared", "node:fs", "!node:fs/promises", "@org/pkg", "!@org/pkg/shared"]}
+        })
+        .to_string();
+        assert!(Config::parse(&text).is_ok());
     }
 
     #[test]
