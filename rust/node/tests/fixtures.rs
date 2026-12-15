@@ -297,3 +297,52 @@ fn monorepo_tsconfig_paths_workspaces_type_boundaries_and_env_variants() {
 
     fs::remove_dir_all(&work).unwrap();
 }
+
+#[test]
+fn forbid_imports_allows_negated_exceptions() {
+    let work = std::env::temp_dir().join(format!("overtruss-node-except-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&work);
+    fs::create_dir_all(work.join("web")).unwrap();
+    fs::create_dir_all(work.join("src/shared")).unwrap();
+    fs::create_dir_all(work.join("src/server")).unwrap();
+    fs::write(
+        work.join("overtruss-node.json"),
+        r#"{"forbid-imports": {"web": ["src", "!src/shared"]}}"#,
+    )
+    .unwrap();
+    fs::write(work.join("src/shared/format.ts"), "export const fmt = 1;\n").unwrap();
+    fs::write(work.join("src/server/db.ts"), "export const db = 1;\n").unwrap();
+    fs::write(
+        work.join("web/clean.ts"),
+        "import { fmt } from '../src/shared/format.js';\nexport const x = fmt;\n",
+    )
+    .unwrap();
+    let clean = run(&["check", "javascript.architecture.layered-imports"], &work);
+    assert_eq!(
+        clean.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&clean.stdout)
+    );
+
+    fs::write(
+        work.join("web/bad.ts"),
+        "import { db } from '../src/server/db.js';\nexport const y = db;\n",
+    )
+    .unwrap();
+    let bad = run(&["check", "javascript.architecture.layered-imports"], &work);
+    assert_eq!(bad.status.code(), Some(1));
+    let out = String::from_utf8_lossy(&bad.stdout);
+    assert!(out.contains("web/bad.ts:1"), "{out}");
+    assert!(!out.contains("web/clean.ts"), "{out}");
+
+    fs::write(
+        work.join("overtruss-node.json"),
+        r#"{"forbid-imports": {"web": ["src", "!"]}}"#,
+    )
+    .unwrap();
+    let invalid = run(&["check", "javascript.architecture.layered-imports"], &work);
+    assert_eq!(invalid.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("invalid target"));
+    fs::remove_dir_all(&work).unwrap();
+}

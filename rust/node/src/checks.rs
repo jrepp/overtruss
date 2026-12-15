@@ -139,17 +139,36 @@ fn names_package(specifier: &str, target: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
+fn matches_boundary(specifier: &str, resolved_targets: Option<&[&str]>, target: &str) -> bool {
+    let matched_path =
+        resolved_targets.is_some_and(|targets| targets.iter().any(|path| reaches(path, target)));
+    if specifier.starts_with('.') {
+        matched_path
+    } else {
+        matched_path || names_package(specifier, target)
+    }
+}
+
 fn layered_imports(tree: &Tree, config: &Config) -> Vec<Finding> {
     let Some(boundaries) = &config.forbid_imports else {
         return Vec::new();
     };
     let mut out = Vec::new();
     for (file, facts) in &tree.files {
-        let forbidden: Vec<&String> = boundaries
-            .iter()
-            .filter(|(source, _)| under(file, source))
-            .flat_map(|(_, targets)| targets)
-            .collect();
+        let mut forbidden: Vec<&str> = Vec::new();
+        let mut allowed: Vec<&str> = Vec::new();
+        for (source, targets) in boundaries {
+            if !under(file, source) {
+                continue;
+            }
+            for target in targets {
+                if let Some(exception) = target.strip_prefix('!') {
+                    allowed.push(exception);
+                } else {
+                    forbidden.push(target.as_str());
+                }
+            }
+        }
         if forbidden.is_empty() {
             continue;
         }
@@ -169,18 +188,19 @@ fn layered_imports(tree: &Tree, config: &Config) -> Vec<Finding> {
             .iter()
             .filter(|i| config.forbid_type_imports || i.kind != ImportKind::TypeOnly)
         {
-            let resolved_targets = resolved.get(&(import.line, import.specifier.as_str()));
-            let relative = import.specifier.starts_with('.');
-            let hit = forbidden.iter().find(|target| {
-                let matched_path = resolved_targets
-                    .is_some_and(|targets| targets.iter().any(|path| reaches(path, target)));
-                if relative {
-                    matched_path
-                } else {
-                    matched_path || names_package(&import.specifier, target)
-                }
-            });
-            if let Some(target) = hit {
+            let resolved_targets = resolved
+                .get(&(import.line, import.specifier.as_str()))
+                .map(Vec::as_slice);
+            if allowed
+                .iter()
+                .any(|target| matches_boundary(&import.specifier, resolved_targets, target))
+            {
+                continue;
+            }
+            if let Some(target) = forbidden
+                .iter()
+                .find(|target| matches_boundary(&import.specifier, resolved_targets, target))
+            {
                 out.push(finding(
                     file,
                     import.line,
@@ -488,6 +508,66 @@ mod tests {
             [
                 "web/a.ts:1: imports \"../server/db.js\", which forbid-imports keeps out of reach (server)",
                 "web/a.ts:2: imports \"../server/db.js\", which forbid-imports keeps out of reach (server)",
+            ]
+        );
+    }
+
+    #[test]
+    fn forbid_imports_supports_negated_exceptions_for_paths_packages_and_child_prefixes() {
+        let found = tree(&[
+            (
+                "web/app.ts",
+                "import '../src/shared/util.js';\nimport '../src/server/db.js';\nimport 'node:fs/promises';\nimport 'node:fs';\n",
+            ),
+            ("web/legacy/bridge.ts", "import '../../src/legacy.js';\n"),
+            ("src/shared/util.js", "export const u = 1;\n"),
+            ("src/server/db.js", "export const db = 1;\n"),
+            ("src/legacy.js", "export const l = 1;\n"),
+        ]);
+        let config = Config::parse(
+            r#"{
+              "forbid-imports": {
+                "web": ["src", "!src/shared", "node:fs", "!node:fs/promises"],
+                "web/legacy": ["!src/legacy"]
+              }
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(
+            texts(&run(Truss::LayeredImports, &found, &config)),
+            [
+                "web/app.ts:2: imports \"../src/server/db.js\", which forbid-imports keeps out of reach (src)",
+                "web/app.ts:4: imports \"node:fs\", which forbid-imports keeps out of reach (node:fs)",
+            ]
+        );
+    }
+
+    #[test]
+    fn negated_exceptions_keep_whole_segments_and_source_scope() {
+        let found = tree(&[
+            (
+                "web/app.ts",
+                "import '../src/shared/util.js';\nimport '../src/shared-secret/db.js';\nimport 'node:fs/promises/nested';\nimport 'node:fs/promises-extra';\n",
+            ),
+            ("server/worker.ts", "import '../src/shared/util.js';\n"),
+            ("src/shared/util.js", "export const u = 1;\n"),
+            ("src/shared-secret/db.js", "export const db = 1;\n"),
+        ]);
+        let config = Config::parse(
+            r#"{
+              "forbid-imports": {
+                "web": ["src", "!src/shared", "node:fs", "!node:fs/promises"],
+                "server": ["src"]
+              }
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(
+            texts(&run(Truss::LayeredImports, &found, &config)),
+            [
+                "server/worker.ts:1: imports \"../src/shared/util.js\", which forbid-imports keeps out of reach (src)",
+                "web/app.ts:2: imports \"../src/shared-secret/db.js\", which forbid-imports keeps out of reach (src)",
+                "web/app.ts:4: imports \"node:fs/promises-extra\", which forbid-imports keeps out of reach (node:fs)",
             ]
         );
     }
