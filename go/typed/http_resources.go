@@ -2,6 +2,7 @@ package typed
 
 import (
 	"go/ast"
+	"go/constant"
 	"go/types"
 )
 
@@ -63,9 +64,9 @@ func httpBodyKind(info *types.Info, expr ast.Expr) (string, bool) {
 	}
 }
 
-// httpClientTimeouts reports references to net/http.DefaultClient and
-// net/http.Client composite literals that omit Timeout. An HTTP client with
-// zero timeout can hang goroutines indefinitely when an upstream stalls.
+// httpClientTimeouts reports references to net/http.DefaultClient and HTTP
+// client literals with absent or compile-time non-positive timeouts, including
+// aliases and elided pointer literals. Dynamic durations are not proven safe.
 func httpClientTimeouts(p *pass) {
 	for _, file := range p.pkg.Files {
 		ast.Inspect(file, func(node ast.Node) bool {
@@ -75,8 +76,15 @@ func httpClientTimeouts(p *pass) {
 					p.report(n.Pos(), "http.DefaultClient has no timeout; construct an &http.Client with an explicit Timeout")
 				}
 			case *ast.CompositeLit:
-				if isHTTPClientType(p.pkg.Info.TypeOf(n)) && !hasField(n, "Timeout") {
+				fields := httpClientFields(p.pkg.Info.TypeOf(n))
+				if fields == nil {
+					return true
+				}
+				timeout := clientTimeoutValue(n, fields)
+				if timeout == nil {
 					p.report(n.Pos(), "http.Client literal omits Timeout; set Timeout so stalled peers cannot leak goroutines")
+				} else if value := p.pkg.Info.Types[ast.Unparen(timeout)].Value; value != nil && constant.Sign(value) <= 0 {
+					p.report(n.Pos(), "http.Client Timeout is a non-positive constant and disables the request deadline; set a positive duration")
 				}
 			}
 			return true
@@ -89,26 +97,36 @@ func isHTTPDefaultClient(info *types.Info, id *ast.Ident) bool {
 	return ok && v.Pkg() != nil && v.Pkg().Path() == "net/http" && v.Name() == "DefaultClient"
 }
 
-func isHTTPClientType(t types.Type) bool {
+// httpClientFields follows aliases and implicit pointer elision, but does not
+// mistake an unrelated type named Client or a lookalike struct for net/http.
+func httpClientFields(t types.Type) *types.Struct {
 	if t == nil {
-		return false
+		return nil
+	}
+	t = types.Unalias(t)
+	if ptr, ok := t.(*types.Pointer); ok {
+		t = types.Unalias(ptr.Elem())
 	}
 	named, ok := t.(*types.Named)
-	return ok && named.Obj() != nil && named.Obj().Pkg() != nil &&
-		named.Obj().Pkg().Path() == "net/http" && named.Obj().Name() == "Client"
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil ||
+		named.Obj().Pkg().Path() != "net/http" || named.Obj().Name() != "Client" {
+		return nil
+	}
+	fields, _ := named.Underlying().(*types.Struct)
+	return fields
 }
 
-// hasField reports whether lit sets the named field. Positional composite
-// literals set every field in order and are treated as setting name.
-func hasField(lit *ast.CompositeLit, name string) bool {
-	for _, elt := range lit.Elts {
-		kv, ok := elt.(*ast.KeyValueExpr)
-		if !ok {
-			return true
-		}
-		if id, ok := kv.Key.(*ast.Ident); ok && id.Name == name {
-			return true
+// clientTimeoutValue reads keyed and positional literals from the actual typed
+// field order rather than assuming a particular net/http.Client layout.
+func clientTimeoutValue(lit *ast.CompositeLit, fields *types.Struct) ast.Expr {
+	for i, elt := range lit.Elts {
+		if kv, ok := elt.(*ast.KeyValueExpr); ok {
+			if id, ok := kv.Key.(*ast.Ident); ok && id.Name == "Timeout" {
+				return kv.Value
+			}
+		} else if i < fields.NumFields() && fields.Field(i).Name() == "Timeout" {
+			return elt
 		}
 	}
-	return false
+	return nil
 }

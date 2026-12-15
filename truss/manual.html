@@ -2267,7 +2267,9 @@ control:
 </span></code></pre></figure>
 </div>
 </div>
-
+<h4>Recorded regressions</h4>
+<ul><li><code>cache-expiration-owner</code> &mdash; expected measurement 1 before the fix and 0 after.</li></ul>
+<p>Replay with <code>just regression go.concurrency.owned-goroutines</code>.</p>
 </section>
 <section id="go.concurrency.no-redundant-loop-copies">
 <h3 class="check-heading"><a href="#go.concurrency.no-redundant-loop-copies">No loop-variable copies</a></h3>
@@ -4766,13 +4768,15 @@ body.go:17 json.NewDecoder reads http.Request.Body without a size limit; wrap in
 </span></code></pre></figure>
 </div>
 </div>
-
+<h4>Recorded regressions</h4>
+<ul><li><code>login-broker-response</code> &mdash; expected measurement 1 before the fix and 0 after.</li></ul>
+<p>Replay with <code>just regression go.resources.bounded-http-reads</code>.</p>
 </section>
 <section id="go.resources.http-client-timeouts">
 <h3 class="check-heading"><a href="#go.resources.http-client-timeouts">HTTP clients declare a timeout</a></h3>
 <p class="id"><code>go.resources.http-client-timeouts</code> <span class="mode observe">observe</span></p>
-<p>Production code does not use http.DefaultClient or construct an http.Client literal without setting Timeout.</p>
-<dl><dt>How to fix</dt><dd>Construct <code>&amp;http.Client{Timeout: 10 * time.Second}</code> (or inject a configured client) so stalled upstreams cannot hang goroutines indefinitely.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.resources.http-client-timeouts</code> records the current allowance and stops it growing.</dd></dl>
+<p>Production code does not use http.DefaultClient or construct an http.Client literal with Timeout absent or a compile-time non-positive duration. Aliases, elided pointers and positional fields are measured; dynamic timeout values need separate validation and are not proven safe by this check.</p>
+<dl><dt>How to fix</dt><dd>Construct <code>&amp;http.Client{Timeout: 10 * time.Second}</code> with a positive duration, or inject a client whose timeout is validated at the boundary. Explicit zero and negative constants do not bound request time.</dd><dt>Example policy</dt><dd>Nothing fails yet: findings are counted as debt. <code>overtruss baseline go.resources.http-client-timeouts</code> records the current allowance and stops it growing.</dd></dl>
 <h4>Default configuration</h4>
 <pre class="report"><code>mode: observe
 points: [ci, pre-commit]
@@ -4816,7 +4820,9 @@ client.go:13 http.Client literal omits Timeout; set Timeout so stalled peers can
 </span></code></pre></figure>
 </div>
 </div>
-
+<h4>Recorded regressions</h4>
+<ul><li><code>nonpositive-explicit-timeout</code> &mdash; expected measurement 4 before the fix and 0 after.</li><li><code>aliased-client</code> &mdash; expected measurement 2 before the fix and 0 after.</li></ul>
+<p>Replay with <code>just regression go.resources.http-client-timeouts</code>.</p>
 </section>
 <h2 class="family">Review</h2>
 <section id="go.review.generation-residue">

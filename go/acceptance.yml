@@ -157,6 +157,9 @@ cases:
     kind: scan
     negative: go.concurrency.owned-goroutines/bad
     positive: go.concurrency.owned-goroutines/good
+    regressions:
+      - name: cache-expiration-owner
+        count: 1
   - truss: go.lifecycle.exit-only-from-main
     kind: scan
     negative: go.lifecycle.exit-only-from-main/bad
@@ -331,10 +334,18 @@ cases:
     kind: typed
     negative: go.resources.bounded-http-reads/bad
     positive: go.resources.bounded-http-reads/good
+    regressions:
+      - name: login-broker-response
+        count: 1
   - truss: go.resources.http-client-timeouts
     kind: typed
     negative: go.resources.http-client-timeouts/bad
     positive: go.resources.http-client-timeouts/good
+    regressions:
+      - name: nonpositive-explicit-timeout
+        count: 4
+      - name: aliased-client
+        count: 2
   - truss: go.concurrency.no-reentrant-mutex
     kind: typed
     negative: go.concurrency.no-reentrant-mutex/bad
