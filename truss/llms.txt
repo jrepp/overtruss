@@ -51,9 +51,27 @@ not parse, or a malformed baseline. The two font checks are ratchets: run
 `overtruss-web baseline CODE ROOT` to record their counts at
 truss/baselines/CODE.txt, and `check` then fails only a count above its row,
 so recorded debt shrinks but never grows. Run `overtruss-web audit [--json]
-ROOT` for the inventory of all three checks; it emits the `truss-result/v1`
+ROOT` for the inventory of every check; it emits the `truss-result/v1`
 artifact the other producers emit, and `overtruss report` combines it with
-them. See [the web and CSS checks](https://github.com/jrepp/overtruss/blob/main/docs/web-and-css.md)
+them.
+
+The `a11y` family holds a web project to the parts of WCAG 2.2 AA a screen
+reader depends on, statically, with no browser. The `html.a11y` trusses
+(document-language, document-title, landmarks, heading-order, accessible-name,
+label-in-name, image-alternative, aria-references, aria-roles,
+focusable-hidden, tabindex, nested-interactive, table-headers) read only the
+final rendered `.html` documents under the root-relative prefixes of
+`a11y-documents` in `overtruss-web.json`, such as snapshots a server-rendered
+app writes in its own tests; an unrendered template marker in one is invalid
+input (exit 2), and without the key they are `not run`. The `css.a11y` trusses
+read every stylesheet: focus-visible reports a removed focus outline that no
+`:focus-visible` rule replaces, reduced-motion reports an animation or
+transition not neutralized under `prefers-reduced-motion: reduce`, and
+contrast measures each `contrast-pairs` entry (custom properties, kind `text`
+for 4.5:1 or `ui` for 3:1) in every `contrast-themes` selector. All sixteen are
+structural: they count every finding and take no baseline. Passing them does
+not prove live-region quality, focus management or real screen-reader
+behavior; run a manual screen-reader pass too. See [the web and CSS checks](https://github.com/jrepp/overtruss/blob/main/docs/web-and-css.md)
 for the config keys, the embedded shapes and the baseline contract.
 
 ## Read the evidence
