@@ -1,0 +1,2 @@
+html.a11y.label-in-name pages/mismatch.html:11 <button> has the accessible name "Close dialog", which does not contain its visible label "Save"
+html.a11y.label-in-name pages/mismatch.html:12 <a> has the accessible name "Go", which does not contain its visible label "Open report"

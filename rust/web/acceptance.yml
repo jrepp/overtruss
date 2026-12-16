@@ -54,3 +54,68 @@ cases:
     negative: css.design.grid-ratio/bad
     positive: css.design.grid-ratio/clean
     measurement: 1
+  - truss: html.a11y.accessible-name
+    kind: structural
+    negative: html.a11y.accessible-name/bad
+    positive: html.a11y.accessible-name/clean
+    measurement: 5
+  - truss: html.a11y.aria-references
+    kind: structural
+    negative: html.a11y.aria-references/bad
+    positive: html.a11y.aria-references/clean
+    measurement: 3
+  - truss: html.a11y.aria-roles
+    kind: structural
+    negative: html.a11y.aria-roles/bad
+    positive: html.a11y.aria-roles/clean
+    measurement: 3
+  - truss: html.a11y.document-language
+    kind: structural
+    negative: html.a11y.document-language/bad
+    positive: html.a11y.document-language/clean
+    measurement: 2
+  - truss: html.a11y.document-title
+    kind: structural
+    negative: html.a11y.document-title/bad
+    positive: html.a11y.document-title/clean
+    measurement: 2
+  - truss: html.a11y.focusable-hidden
+    kind: structural
+    negative: html.a11y.focusable-hidden/bad
+    positive: html.a11y.focusable-hidden/clean
+    measurement: 2
+  - truss: html.a11y.heading-order
+    kind: structural
+    negative: html.a11y.heading-order/bad
+    positive: html.a11y.heading-order/clean
+    measurement: 4
+  - truss: html.a11y.image-alternative
+    kind: structural
+    negative: html.a11y.image-alternative/bad
+    positive: html.a11y.image-alternative/clean
+    measurement: 3
+  - truss: html.a11y.label-in-name
+    kind: structural
+    negative: html.a11y.label-in-name/bad
+    positive: html.a11y.label-in-name/clean
+    measurement: 2
+  - truss: html.a11y.landmarks
+    kind: structural
+    negative: html.a11y.landmarks/bad
+    positive: html.a11y.landmarks/clean
+    measurement: 3
+  - truss: html.a11y.nested-interactive
+    kind: structural
+    negative: html.a11y.nested-interactive/bad
+    positive: html.a11y.nested-interactive/clean
+    measurement: 2
+  - truss: html.a11y.tabindex
+    kind: structural
+    negative: html.a11y.tabindex/bad
+    positive: html.a11y.tabindex/clean
+    measurement: 2
+  - truss: html.a11y.table-headers
+    kind: structural
+    negative: html.a11y.table-headers/bad
+    positive: html.a11y.table-headers/clean
+    measurement: 2

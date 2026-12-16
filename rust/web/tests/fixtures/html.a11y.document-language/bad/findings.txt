@@ -1,0 +1,2 @@
+html.a11y.document-language pages/blank.html:2 html element has an empty lang attribute
+html.a11y.document-language pages/index.html:2 html element has no lang attribute

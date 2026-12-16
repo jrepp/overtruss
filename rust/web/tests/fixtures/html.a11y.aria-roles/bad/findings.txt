@@ -1,0 +1,3 @@
+html.a11y.aria-roles pages/roles.html:11 <div> role "buton" is not a WAI-ARIA 1.2 role
+html.a11y.aria-roles pages/roles.html:12 <div> role "checkbox" requires aria-checked
+html.a11y.aria-roles pages/roles.html:13 <div> role "heading" requires aria-level

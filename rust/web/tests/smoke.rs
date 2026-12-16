@@ -30,6 +30,19 @@ fn list_prints_the_implemented_checks() {
             "css.design.color-palette  Colors use declared tokens or palette values",
             "css.design.border-radius  Border radii stay within the declared radius scale",
             "css.design.grid-ratio  Grid track ratios stay within the declared ratio set",
+            "html.a11y.document-language  Documents declare their language",
+            "html.a11y.document-title  Documents have a title",
+            "html.a11y.landmarks  Documents have one main landmark and a working skip link",
+            "html.a11y.heading-order  Headings form an outline with one h1 and no skipped level",
+            "html.a11y.accessible-name  Interactive elements have an accessible name",
+            "html.a11y.label-in-name  The accessible name contains the visible label",
+            "html.a11y.image-alternative  Images and graphics have a text alternative",
+            "html.a11y.aria-references  ARIA and label references resolve to unique ids",
+            "html.a11y.aria-roles  ARIA roles are valid and carry their required states",
+            "html.a11y.focusable-hidden  Nothing focusable hides inside aria-hidden",
+            "html.a11y.tabindex  No positive tabindex",
+            "html.a11y.nested-interactive  Interactive elements do not nest",
+            "html.a11y.table-headers  Data tables have header cells with a scope",
         ]
     );
 }
@@ -89,7 +102,7 @@ fn an_audit_without_a_config_reports_its_checks_as_not_run() {
     assert_eq!(result["kind"], "audit");
     assert_eq!(result["producer"]["tool"], "overtruss-web");
     let outcomes = result["outcomes"].as_array().unwrap();
-    assert_eq!(outcomes.len(), 7);
+    assert_eq!(outcomes.len(), 20);
     for outcome in outcomes {
         assert_eq!(outcome["status"], "not_run");
         assert!(

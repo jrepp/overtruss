@@ -1,0 +1,3 @@
+html.a11y.aria-references pages/refs.html:11 <button> aria-labelledby names id "gone", which does not exist
+html.a11y.aria-references pages/refs.html:12 <label> for names id "nothing", which does not exist
+html.a11y.aria-references pages/refs.html:14 id "dup" is used twice; it is first used on line 13

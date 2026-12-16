@@ -40,7 +40,7 @@ func TestWebAcceptance(t *testing.T) {
 	index := readAcceptanceIndex(t, filepath.Join("rust", "web", "acceptance.yml"), "css")
 	for _, c := range index.Cases {
 		code := string(c.Truss)
-		require.True(t, strings.HasPrefix(code, "css."))
+		require.True(t, strings.HasPrefix(code, "css.") || strings.HasPrefix(code, "html."))
 		require.NotContains(t, indexed, code)
 		indexed = append(indexed, code)
 		require.Contains(t, []string{"ratchet", "structural"}, c.Kind)
@@ -60,6 +60,18 @@ func TestWebAcceptance(t *testing.T) {
 			checkWebFixture(t, c.Truss, dir, lines)
 			checkWebFixture(t, c.Truss, filepath.Join(repoRoot, index.Fixtures, c.Positive), nil)
 		})
+		for _, r := range c.Regressions {
+			reg := c.regression(r)
+			t.Run(reg.Negative, func(t *testing.T) {
+				dir := filepath.Join(repoRoot, index.Fixtures, reg.Negative)
+				want, err := os.ReadFile(filepath.Join(dir, "findings.txt"))
+				require.NoError(t, err)
+				lines := strings.Split(strings.TrimSpace(string(want)), "\n")
+				reg.checkCount(t, len(lines))
+				checkWebFixture(t, c.Truss, dir, lines)
+				checkWebFixture(t, c.Truss, filepath.Join(repoRoot, index.Fixtures, reg.Positive), nil)
+			})
+		}
 	}
 	require.ElementsMatch(t, listed, indexed, "every implemented web truss needs exactly one acceptance case")
 	if filter != "" {

@@ -1,0 +1,3 @@
+html.a11y.image-alternative pages/images.html:11 <img> has no alt attribute
+html.a11y.image-alternative pages/images.html:12 <svg> is neither aria-hidden nor role="img" with a name
+html.a11y.image-alternative pages/images.html:13 <svg role="img"> has no accessible name

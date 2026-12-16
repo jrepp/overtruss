@@ -1,0 +1,2 @@
+html.a11y.nested-interactive pages/nested.html:11 <a> is inside <button> from line 11
+html.a11y.nested-interactive pages/nested.html:12 <input> is inside <a> from line 12

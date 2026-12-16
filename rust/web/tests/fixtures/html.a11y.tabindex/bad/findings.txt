@@ -1,0 +1,2 @@
+html.a11y.tabindex pages/order.html:11 <div> has tabindex="2"
+html.a11y.tabindex pages/order.html:12 <button> has tabindex="1"

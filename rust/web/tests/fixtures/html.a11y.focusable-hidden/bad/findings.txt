@@ -1,0 +1,2 @@
+html.a11y.focusable-hidden pages/hidden.html:11 <a> is focusable inside aria-hidden="true"
+html.a11y.focusable-hidden pages/hidden.html:12 <button> is focusable inside aria-hidden="true"

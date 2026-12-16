@@ -3,6 +3,7 @@
 //! baselines are core ratchets, and their audits assemble the same
 //! `truss-result/v1` artifact.
 
+mod a11y;
 mod accname;
 mod aria;
 mod audit;
@@ -21,6 +22,7 @@ use catalog::Truss;
 use config::{CONFIG_NAME, Config};
 use overtruss_core::baseline::{self, Allowance, Baseline};
 use overtruss_core::result::Metrics;
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::env;
 use std::ffi::{OsStr, OsString};
@@ -138,19 +140,19 @@ fn check(code: &OsString, root: &Path) -> Result<ExitCode, String> {
         // input, not a ratchet the check is held to.
         read_baseline(root, truss.code())?;
         let tree = sources(root, &config)?;
-        let mut scanned = tokens::scan(&tree.sheets, &tree.scripts, &config);
-        // A block left open at the end of its file is an input error, the
-        // same partial shape a file that does not parse reports.
-        scanned.errors.extend(tree.errors);
-        for finding in &scanned.findings {
+        let verdict = Scans::new(&tree, &config).structural(truss);
+        if let Some(needs) = &verdict.needs {
+            return Err(format!("{} not run: needs {needs}", truss.code()));
+        }
+        for finding in &verdict.findings {
             println!("{} {finding}", truss.code());
         }
-        for error in &scanned.errors {
+        for error in &verdict.errors {
             eprintln!("overtruss-web: {error}");
         }
-        return Ok(if !scanned.errors.is_empty() {
+        return Ok(if !verdict.errors.is_empty() {
             ExitCode::from(2)
-        } else if scanned.findings.is_empty() {
+        } else if verdict.findings.is_empty() {
             ExitCode::SUCCESS
         } else {
             ExitCode::from(1)
@@ -223,6 +225,8 @@ fn audit(root: &Path, json: bool, version: &str) -> Result<ExitCode, String> {
 /// The audit's exit: 0 when every check could run, 1 when one could not.
 /// Debt is the expected content of an inventory and of a bundle.
 fn audit_exit(runs: &[audit::Run]) -> ExitCode {
+    // A check that needs configuration the project has not given is not
+    // run, but it is not a failure of the audit.
     if runs.iter().all(|run| run.error.is_none()) {
         ExitCode::SUCCESS
     } else {
@@ -259,46 +263,58 @@ fn audit_of(root: &Path) -> Result<Audit, String> {
         .map(|(_, tree)| tree.skipped.clone())
         .unwrap_or_default();
     let mut runs = Vec::new();
+    let scans = loaded
+        .as_ref()
+        .ok()
+        .map(|(config, tree)| Scans::new(tree, config));
+    let design = loaded
+        .as_ref()
+        .ok()
+        .map(|(config, tree)| scan(&tree.sheets, config));
     for truss in Truss::ALL {
-        let (findings, error) = match loaded.as_ref() {
-            Err(reason) => (Vec::new(), Some(reason.clone())),
-            Ok((config, tree)) => match truss {
-                Truss::TokensDefined => {
-                    let mut scanned = tokens::scan(&tree.sheets, &tree.scripts, config);
-                    // A block left open at the end of its file is an input
-                    // error, the same partial shape an unparsable file
-                    // reports: the parsed findings stay visible.
-                    scanned.errors.extend(tree.errors.iter().cloned());
-                    let error = match scanned.errors.as_slice() {
+        let mut needs_config = None;
+        let (findings, error) = match (loaded.as_ref(), scans.as_ref(), design.as_ref()) {
+            (Err(reason), _, _) => (Vec::new(), Some(reason.clone())),
+            (Ok((_, tree)), Some(scans), Some(design)) => {
+                if !truss.takes_baseline() {
+                    let verdict = scans.structural(truss);
+                    needs_config = verdict.needs;
+                    // A block left open at the end of its file, or a file
+                    // that does not parse, leaves the check unable to
+                    // answer: the parsed findings stay visible.
+                    let error = match verdict.errors.as_slice() {
                         [] => None,
                         errors => Some(errors.join("; ")),
                     };
-                    (scanned.findings, error)
-                }
-                _ => match scan(&tree.sheets, config) {
-                    Ok(all) => {
-                        // A block left open at the end of its file leaves
-                        // the check unable to answer for the root, like a
-                        // stylesheet that does not parse.
-                        let error = match tree.errors.as_slice() {
-                            [] => None,
-                            errors => Some(errors.join("; ")),
-                        };
-                        let owned: Vec<_> = all
-                            .into_iter()
-                            .filter(|slot| slot.truss == truss)
-                            .map(|slot| slot.finding)
-                            .collect();
-                        (owned, error)
+                    (verdict.findings, error)
+                } else {
+                    match design {
+                        Ok(all) => {
+                            // A block left open at the end of its file leaves
+                            // the check unable to answer for the root, like a
+                            // stylesheet that does not parse.
+                            let error = match tree.errors.as_slice() {
+                                [] => None,
+                                errors => Some(errors.join("; ")),
+                            };
+                            let owned: Vec<_> = all
+                                .iter()
+                                .filter(|slot| slot.truss == truss)
+                                .map(|slot| slot.finding.clone())
+                                .collect();
+                            (owned, error)
+                        }
+                        Err(reason) => (Vec::new(), Some(reason.clone())),
                     }
-                    Err(reason) => (Vec::new(), Some(reason)),
-                },
-            },
+                }
+            }
+            _ => unreachable!("a loaded tree has its scans"),
         };
         runs.push(audit::Run {
             truss,
             findings,
             error,
+            needs_config,
             allowance: allowance(root, truss.code()),
         });
     }
@@ -371,6 +387,79 @@ fn project_name(root: &Path) -> String {
         .map(|name| name.to_string_lossy().into_owned())
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| root.display().to_string())
+}
+
+/// What one structural truss concluded over the tree: its findings, the
+/// input errors that left it unable to answer for part of the tree, and the
+/// configuration key it needs when the project gave none.
+struct Verdict {
+    findings: Vec<overtruss_core::catalog::Finding>,
+    errors: Vec<String>,
+    needs: Option<String>,
+}
+
+/// The scans the structural trusses share, each computed on first use so a
+/// single `check` pays only for its own input.
+struct Scans<'a> {
+    tree: &'a Tree,
+    config: &'a Config,
+    tokens: OnceCell<tokens::Scanned>,
+    documents: OnceCell<a11y::Scanned>,
+}
+
+impl<'a> Scans<'a> {
+    fn new(tree: &'a Tree, config: &'a Config) -> Self {
+        Scans {
+            tree,
+            config,
+            tokens: OnceCell::new(),
+            documents: OnceCell::new(),
+        }
+    }
+
+    /// Runs one structural truss: the token check or an accessibility check.
+    fn structural(&self, truss: Truss) -> Verdict {
+        let mut verdict = Verdict {
+            findings: Vec::new(),
+            errors: Vec::new(),
+            needs: None,
+        };
+        // A block left open at the end of its file is an input error, the
+        // same partial shape a file that does not parse reports.
+        let open_blocks = || self.tree.errors.iter().cloned();
+        match truss {
+            Truss::TokensDefined => {
+                let scanned = self.tokens.get_or_init(|| {
+                    tokens::scan(&self.tree.sheets, &self.tree.scripts, self.config)
+                });
+                verdict.findings = scanned.findings.clone();
+                verdict.errors = scanned
+                    .errors
+                    .iter()
+                    .cloned()
+                    .chain(open_blocks())
+                    .collect();
+            }
+            _ if truss.reads_documents() => {
+                if self.config.a11y_documents.is_none() {
+                    verdict.needs = Some("a11y-documents in overtruss-web.json".to_owned());
+                } else {
+                    let scanned = self
+                        .documents
+                        .get_or_init(|| a11y::scan(&self.tree.documents));
+                    verdict.findings = scanned
+                        .findings
+                        .iter()
+                        .filter(|slot| slot.truss == truss)
+                        .map(|slot| slot.finding.clone())
+                        .collect();
+                    verdict.errors = scanned.errors.clone();
+                }
+            }
+            _ => unreachable!("{} is a ratchet", truss.code()),
+        }
+        verdict
+    }
 }
 
 /// Scans every sheet once against the config. One pre-pass first collects
@@ -509,6 +598,11 @@ struct Tree {
     /// Notes for the regions extraction did not scan, each already naming
     /// its host file and line.
     skipped: Vec<String>,
+    /// Every `.html` file the walk read, before the config says which are
+    /// final documents.
+    pages: Vec<(String, String)>,
+    /// The final rendered documents `a11y-documents` names, in path order.
+    documents: Vec<(String, String)>,
 }
 
 /// Walks the audit root once and reads every source it holds. Sheets and
@@ -529,6 +623,15 @@ fn sources(root: &Path, config: &Config) -> Result<Tree, String> {
         .retain(|note| config.reads(note.split_once(':').map(|(file, _)| file).unwrap_or(note)));
     tree.sheets.sort_by(|a, b| a.0.cmp(&b.0));
     tree.scripts.sort_by(|a, b| a.0.cmp(&b.0));
+    let pages = std::mem::take(&mut tree.pages);
+    tree.documents = pages
+        .into_iter()
+        .filter(|(file, _)| config.reads(file) && config.is_document(file))
+        .collect();
+    tree.documents.sort_by(|a, b| a.0.cmp(&b.0));
+    for (file, source) in &tree.documents {
+        tree.lines.insert(file.clone(), source.lines().count());
+    }
     Ok(tree)
 }
 
@@ -572,6 +675,9 @@ fn collect(base: &Path, dir: &Path, tree: &mut Tree) -> Result<(), String> {
             "astro" | "html" => {
                 let source = read(&path)?;
                 embedded(&relative, &source, tree);
+                if extension == "html" {
+                    tree.pages.push((relative, source));
+                }
             }
             _ => {}
         }
