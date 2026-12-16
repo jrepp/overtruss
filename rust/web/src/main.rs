@@ -3,14 +3,18 @@
 //! baselines are core ratchets, and their audits assemble the same
 //! `truss-result/v1` artifact.
 
+mod accname;
+mod aria;
 mod audit;
 mod bundle;
 mod catalog;
 mod config;
 mod css;
 mod embed;
+mod html;
 mod js;
 mod names;
+mod rules;
 mod tokens;
 
 use catalog::Truss;

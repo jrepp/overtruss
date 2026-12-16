@@ -23,5 +23,11 @@ oxc_ast_visit = "=0.152.0"
 oxc_parser = "=0.152.0"
 oxc_span = "=0.152.0"
 
+# The HTML parse path for the html.a11y trusses: the WHATWG-conformant
+# tokenizer and tree builder, so the checks read the DOM a browser builds and
+# not a regex's guess at it. Pinned like the parsers above, and every
+# html5ever type stays inside src/html.rs, which exposes a plain arena DOM.
+html5ever = "=0.40.1"
+
 [lints]
 rust.unsafe_code = "forbid"
