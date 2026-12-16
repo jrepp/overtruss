@@ -1,0 +1,24 @@
+{
+  "font-sizes": [
+    "16px"
+  ],
+  "font-weights": [
+    400
+  ],
+  "contrast-pairs": [
+    {
+      "foreground": "--text",
+      "background": "--surface",
+      "kind": "text"
+    },
+    {
+      "foreground": "--border",
+      "background": "--surface",
+      "kind": "ui"
+    }
+  ],
+  "contrast-themes": [
+    ":root",
+    "[data-theme=dark]"
+  ]
+}

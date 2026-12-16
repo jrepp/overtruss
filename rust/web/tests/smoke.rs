@@ -43,6 +43,9 @@ fn list_prints_the_implemented_checks() {
             "html.a11y.tabindex  No positive tabindex",
             "html.a11y.nested-interactive  Interactive elements do not nest",
             "html.a11y.table-headers  Data tables have header cells with a scope",
+            "css.a11y.focus-visible  Removed focus outlines are replaced",
+            "css.a11y.reduced-motion  Motion yields to prefers-reduced-motion",
+            "css.a11y.contrast  Declared color pairs meet WCAG contrast in every theme",
         ]
     );
 }
@@ -102,7 +105,7 @@ fn an_audit_without_a_config_reports_its_checks_as_not_run() {
     assert_eq!(result["kind"], "audit");
     assert_eq!(result["producer"]["tool"], "overtruss-web");
     let outcomes = result["outcomes"].as_array().unwrap();
-    assert_eq!(outcomes.len(), 20);
+    assert_eq!(outcomes.len(), 23);
     for outcome in outcomes {
         assert_eq!(outcome["status"], "not_run");
         assert!(

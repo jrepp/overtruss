@@ -1,0 +1,3 @@
+css.a11y.reduced-motion site.css:1 .fade transition lasts 300ms, and no prefers-reduced-motion: reduce rule neutralizes it
+css.a11y.reduced-motion site.css:5 .spin animation lasts 1s, and no prefers-reduced-motion: reduce rule neutralizes it
+css.a11y.reduced-motion site.css:9 .b transition lasts 200ms, and no prefers-reduced-motion: reduce rule neutralizes it

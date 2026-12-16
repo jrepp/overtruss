@@ -1,0 +1,3 @@
+css.a11y.reduced-motion site.css:14 .picker-trigger transition has a duration written through var(), and no prefers-reduced-motion: reduce rule neutralizes it
+css.a11y.reduced-motion site.css:18 .picker-panel animation has a duration written through var(), and no prefers-reduced-motion: reduce rule neutralizes it
+css.a11y.reduced-motion site.css:22 .picker-item transition has a duration written through var(), and no prefers-reduced-motion: reduce rule neutralizes it

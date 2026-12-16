@@ -60,6 +60,9 @@ fn a_bad_root_reports_its_recorded_findings() {
         "html.a11y.tabindex",
         "html.a11y.nested-interactive",
         "html.a11y.table-headers",
+        "css.a11y.focus-visible",
+        "css.a11y.reduced-motion",
+        "css.a11y.contrast",
     ] {
         let root = fixture_root(code, "bad");
         let (status, findings, _) = check(code, &root);
@@ -93,6 +96,9 @@ fn a_clean_root_reports_nothing() {
         "html.a11y.tabindex",
         "html.a11y.nested-interactive",
         "html.a11y.table-headers",
+        "css.a11y.focus-visible",
+        "css.a11y.reduced-motion",
+        "css.a11y.contrast",
     ] {
         let (status, findings, _) = check(code, &fixture_root(code, "clean"));
         assert_eq!((status, findings.as_str()), (Some(0), ""), "{code}");
@@ -115,7 +121,7 @@ fn an_audit_emits_the_shared_result() {
     assert_eq!(result["producer"]["tool"], "overtruss-web");
     assert_eq!(result["scope"]["whole"], true);
     let outcomes = result["outcomes"].as_array().unwrap();
-    assert_eq!(outcomes.len(), 20);
+    assert_eq!(outcomes.len(), 23);
     assert_eq!(outcomes[0]["truss_code"], "css.design.type-scale");
     assert_eq!(outcomes[0]["status"], "pass");
     assert_eq!(outcomes[0]["existing_count"], 0);
@@ -147,7 +153,7 @@ fn the_audit_text_names_the_findings() {
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.contains("truss audit:"), "{text}");
     assert!(
-        text.contains("20 audited: 2 with findings, 5 clean, 13 not run"),
+        text.contains("23 audited: 2 with findings, 7 clean, 14 not run"),
         "{text}"
     );
     assert!(text.contains("where: . 5"), "{text}");
@@ -285,7 +291,7 @@ fn an_unparsable_file_makes_the_token_outcome_partial() {
     assert_eq!(output.status.code(), Some(1));
     let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     let outcomes = result["outcomes"].as_array().unwrap();
-    assert_eq!(outcomes.len(), 20);
+    assert_eq!(outcomes.len(), 23);
     let tokens = &outcomes[2];
     assert_eq!(tokens["truss_code"], "css.design.tokens-defined");
     assert_eq!(tokens["status"], "not_run");
@@ -371,14 +377,14 @@ fn an_unclosed_block_is_an_input_error() {
     assert_eq!(output.status.code(), Some(1));
     let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     let outcomes = result["outcomes"].as_array().unwrap();
-    assert_eq!(outcomes.len(), 20);
+    assert_eq!(outcomes.len(), 23);
     // Every check that reads stylesheets reports the open block; the checks
     // that need configuration the root does not give say so instead.
     for outcome in outcomes {
         assert_eq!(outcome["status"], "not_run", "{}", outcome["truss_code"]);
         let code = outcome["truss_code"].as_str().unwrap();
         let detail = outcome["detail"].as_str().unwrap();
-        if code.starts_with("html.") {
+        if code.starts_with("html.") || code == "css.a11y.contrast" {
             assert!(detail.starts_with("needs "), "{code}: {detail}");
         } else {
             assert!(
@@ -403,6 +409,16 @@ fn the_document_checks_need_a11y_documents() {
     assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("needs a11y-documents"), "{stderr}");
+    let output = Command::new(BIN)
+        .args(["check", "css.a11y.contrast"])
+        .arg(&root)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("needs contrast-pairs and contrast-themes")
+    );
 
     let output = Command::new(BIN)
         .args(["audit", "--json"])
@@ -416,7 +432,11 @@ fn the_document_checks_need_a11y_documents() {
         .iter()
         .filter(|outcome| outcome["status"] == "not_run")
         .collect();
-    assert_eq!(not_run.len(), 13, "the 13 document checks");
+    assert_eq!(
+        not_run.len(),
+        14,
+        "13 document checks and the contrast check"
+    );
     assert!(
         not_run
             .iter()
@@ -468,7 +488,7 @@ fn an_unrendered_template_marker_is_invalid_input() {
 }
 
 /// An accessibility check is structural: a recorded baseline is invalid
-/// input, .
+/// input, and the contrast config is validated at the boundary.
 #[test]
 fn accessibility_trusses_take_no_baseline_and_validate_their_config() {
     let root = copy_root("html.a11y.tabindex", "bad", "a11y-baseline");
@@ -491,6 +511,40 @@ fn accessibility_trusses_take_no_baseline_and_validate_their_config() {
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(2));
+
+    let root = copy_root("css.a11y.contrast", "bad", "contrast-config");
+    fs::write(
+        root.join("overtruss-web.json"),
+        r#"{"font-sizes": [], "font-weights": [], "contrast-pairs": [{"foreground": "--text", "background": "--surface", "kind": "large"}], "contrast-themes": [":root"]}"#,
+    )
+    .unwrap();
+    let output = Command::new(BIN)
+        .args(["check", "css.a11y.contrast"])
+        .arg(&root)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("contrast-pairs[0].kind"));
+}
+
+/// A color the stylesheets do not resolve to a static value is invalid
+/// input, never a pass.
+#[test]
+fn an_unresolvable_contrast_color_is_invalid_input() {
+    let root = copy_root("css.a11y.contrast", "clean", "contrast-unresolved");
+    fs::write(
+        root.join("theme.css"),
+        ":root { --surface: #fff; --text: currentcolor; }\n[data-theme=dark] { --surface: #000; --text: #fff; }\n",
+    )
+    .unwrap();
+    let output = Command::new(BIN)
+        .args(["check", "css.a11y.contrast"])
+        .arg(&root)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("not a static sRGB color"), "{stderr}");
 }
 
 /// Copies a fixture root into a scratch directory, so the ratchet tests can

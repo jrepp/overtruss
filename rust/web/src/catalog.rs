@@ -53,6 +53,12 @@ pub enum Truss {
     NestedInteractive,
     /// `html.a11y.table-headers`: data tables have scoped header cells.
     TableHeaders,
+    /// `css.a11y.focus-visible`: a removed focus outline is replaced.
+    FocusVisible,
+    /// `css.a11y.reduced-motion`: motion is neutralized under prefers-reduced-motion.
+    ReducedMotion,
+    /// `css.a11y.contrast`: declared color pairs reach WCAG contrast in every theme.
+    Contrast,
 }
 
 impl Truss {
@@ -66,7 +72,7 @@ impl Truss {
         }
     }
 
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 23] = [
         Self::TypeScale,
         Self::TypeWeightSet,
         Self::TokensDefined,
@@ -87,6 +93,9 @@ impl Truss {
         Self::Tabindex,
         Self::NestedInteractive,
         Self::TableHeaders,
+        Self::FocusVisible,
+        Self::ReducedMotion,
+        Self::Contrast,
     ];
 
     pub fn parse(input: &OsStr) -> Option<Self> {
@@ -115,6 +124,9 @@ impl Truss {
             Self::Tabindex => "html.a11y.tabindex",
             Self::NestedInteractive => "html.a11y.nested-interactive",
             Self::TableHeaders => "html.a11y.table-headers",
+            Self::FocusVisible => "css.a11y.focus-visible",
+            Self::ReducedMotion => "css.a11y.reduced-motion",
+            Self::Contrast => "css.a11y.contrast",
         }
     }
 
@@ -140,6 +152,9 @@ impl Truss {
             Self::Tabindex => "No positive tabindex",
             Self::NestedInteractive => "Interactive elements do not nest",
             Self::TableHeaders => "Data tables have header cells with a scope",
+            Self::FocusVisible => "Removed focus outlines are replaced",
+            Self::ReducedMotion => "Motion yields to prefers-reduced-motion",
+            Self::Contrast => "Declared color pairs meet WCAG contrast in every theme",
         }
     }
 
@@ -205,6 +220,15 @@ impl Truss {
             Self::TableHeaders => {
                 "Every table that is not role=\"presentation\" or \"none\" has a th, and every th outside a thead carries a scope (WCAG 1.3.1)."
             }
+            Self::FocusVisible => {
+                "Every rule that removes the focus outline of a focus or interactive selector is matched by a :focus-visible rule that draws an outline or box-shadow for the same selector, or draws one itself (WCAG 2.4.7)."
+            }
+            Self::ReducedMotion => {
+                "Every animation or transition that lasts longer than a millisecond is neutralized under @media (prefers-reduced-motion: reduce), or is declared only under (prefers-reduced-motion: no-preference) (WCAG 2.3.3)."
+            }
+            Self::Contrast => {
+                "Every pair in contrast-pairs reaches 4.5:1 for text or 3:1 for ui, measured between the colors the custom properties resolve to in each theme of contrast-themes (WCAG 1.4.3, 1.4.11)."
+            }
         }
     }
 
@@ -266,6 +290,15 @@ impl Truss {
             Self::TableHeaders => {
                 "Mark the header cells with th and a scope, or mark a layout table with role=\"presentation\"."
             }
+            Self::FocusVisible => {
+                "Add a :focus-visible rule with a visible outline for the same selector, or stop removing the outline."
+            }
+            Self::ReducedMotion => {
+                "Add a prefers-reduced-motion: reduce rule for the selector that sets its animation or transition to none or a zero duration."
+            }
+            Self::Contrast => {
+                "Change one color of the pair in the failing theme, or correct the pair's kind in overtruss-web.json."
+            }
         }
     }
 
@@ -324,6 +357,9 @@ mod tests {
                 "html.a11y.tabindex",
                 "html.a11y.nested-interactive",
                 "html.a11y.table-headers",
+                "css.a11y.focus-visible",
+                "css.a11y.reduced-motion",
+                "css.a11y.contrast",
             ]
         );
         for code in &codes {
@@ -350,7 +386,7 @@ mod tests {
             .into_iter()
             .filter(|truss| truss.is_accessibility())
             .collect();
-        assert_eq!(a11y.len(), 13);
+        assert_eq!(a11y.len(), 16);
         for truss in a11y {
             assert!(!truss.takes_baseline(), "{}", truss.code());
             assert_eq!(truss.reads_documents(), truss.code().starts_with("html."));

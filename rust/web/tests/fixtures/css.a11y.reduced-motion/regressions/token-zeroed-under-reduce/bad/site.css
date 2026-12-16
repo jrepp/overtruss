@@ -1,0 +1,24 @@
+:root {
+  --motion-fast: 0.15s;
+  --motion-ease: ease;
+  --motion-control: color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-slow: 0s;
+  }
+}
+
+.picker-trigger {
+  transition: color var(--motion-fast) var(--motion-ease);
+}
+
+.picker-panel {
+  animation: slide var(--motion-fast) linear;
+}
+
+.picker-item {
+  transition: var(--motion-control);
+}

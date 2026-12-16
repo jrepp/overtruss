@@ -228,6 +228,36 @@
       "mode": "observe",
       "points": [],
       "control": "css"
+    },
+    {
+      "code": "css.a11y.focus-visible",
+      "family": "a11y",
+      "title": "Removed focus outlines are replaced",
+      "rule": "Every rule that removes the focus outline of a focus or interactive selector is matched by a :focus-visible rule that draws an outline or box-shadow for the same selector, or draws one itself (WCAG 2.4.7).",
+      "fix": "Add a :focus-visible rule with a visible outline for the same selector, or stop removing the outline.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "css.a11y.reduced-motion",
+      "family": "a11y",
+      "title": "Motion yields to prefers-reduced-motion",
+      "rule": "Every animation or transition that lasts longer than a millisecond is neutralized under @media (prefers-reduced-motion: reduce), or is declared only under (prefers-reduced-motion: no-preference) (WCAG 2.3.3).",
+      "fix": "Add a prefers-reduced-motion: reduce rule for the selector that sets its animation or transition to none or a zero duration.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "css.a11y.contrast",
+      "family": "a11y",
+      "title": "Declared color pairs meet WCAG contrast in every theme",
+      "rule": "Every pair in contrast-pairs reaches 4.5:1 for text or 3:1 for ui, measured between the colors the custom properties resolve to in each theme of contrast-themes (WCAG 1.4.3, 1.4.11).",
+      "fix": "Change one color of the pair in the failing theme, or correct the pair's kind in overtruss-web.json.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
     }
   ],
   "result": {
@@ -366,6 +396,22 @@
         "status": "not_run",
         "existing_count": 0,
         "detail": "needs a11y-documents in overtruss-web.json"
+      },
+      {
+        "truss_code": "css.a11y.focus-visible",
+        "status": "pass",
+        "existing_count": 0
+      },
+      {
+        "truss_code": "css.a11y.reduced-motion",
+        "status": "pass",
+        "existing_count": 0
+      },
+      {
+        "truss_code": "css.a11y.contrast",
+        "status": "not_run",
+        "existing_count": 0,
+        "detail": "needs contrast-pairs and contrast-themes in overtruss-web.json"
       }
     ],
     "metrics": {
@@ -375,7 +421,7 @@
         {
           "kind": "css",
           "ms": 0,
-          "trusses": 20
+          "trusses": 23
         }
       ]
     }

@@ -54,6 +54,24 @@ cases:
     negative: css.design.grid-ratio/bad
     positive: css.design.grid-ratio/clean
     measurement: 1
+  - truss: css.a11y.contrast
+    kind: structural
+    negative: css.a11y.contrast/bad
+    positive: css.a11y.contrast/clean
+    measurement: 2
+  - truss: css.a11y.focus-visible
+    kind: structural
+    negative: css.a11y.focus-visible/bad
+    positive: css.a11y.focus-visible/clean
+    measurement: 3
+  - truss: css.a11y.reduced-motion
+    kind: structural
+    negative: css.a11y.reduced-motion/bad
+    positive: css.a11y.reduced-motion/clean
+    measurement: 3
+    regressions:
+      - name: token-zeroed-under-reduce
+        count: 3
   - truss: html.a11y.accessible-name
     kind: structural
     negative: html.a11y.accessible-name/bad

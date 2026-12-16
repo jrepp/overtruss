@@ -1,0 +1,12 @@
+:root {
+  --surface: #ffffff;
+  --text: #595959;
+  --border: #8a8a8a;
+}
+
+[data-theme="dark"] {
+  --surface: #121212;
+  --text: var(--text-soft);
+  --text-soft: hsl(0 0% 80%);
+  --border: rgb(138 138 138);
+}

@@ -10,7 +10,9 @@ mod audit;
 mod bundle;
 mod catalog;
 mod config;
+mod contrast;
 mod css;
+mod css_a11y;
 mod embed;
 mod html;
 mod js;
@@ -405,6 +407,8 @@ struct Scans<'a> {
     config: &'a Config,
     tokens: OnceCell<tokens::Scanned>,
     documents: OnceCell<a11y::Scanned>,
+    styles: OnceCell<Result<Vec<css::SlotFinding>, String>>,
+    contrast: OnceCell<Result<Vec<overtruss_core::catalog::Finding>, String>>,
 }
 
 impl<'a> Scans<'a> {
@@ -414,6 +418,8 @@ impl<'a> Scans<'a> {
             config,
             tokens: OnceCell::new(),
             documents: OnceCell::new(),
+            styles: OnceCell::new(),
+            contrast: OnceCell::new(),
         }
     }
 
@@ -440,6 +446,46 @@ impl<'a> Scans<'a> {
                     .chain(open_blocks())
                     .collect();
             }
+            Truss::FocusVisible | Truss::ReducedMotion => {
+                match self.styles.get_or_init(|| {
+                    let themes = self
+                        .config
+                        .contrast
+                        .as_ref()
+                        .map(|contrast| contrast.themes.as_slice())
+                        .unwrap_or_default();
+                    css_a11y::scan(&self.tree.sheets, themes)
+                }) {
+                    Ok(all) => {
+                        verdict.findings = all
+                            .iter()
+                            .filter(|slot| slot.truss == truss)
+                            .map(|slot| slot.finding.clone())
+                            .collect();
+                    }
+                    Err(reason) => verdict.errors.push(reason.clone()),
+                }
+                verdict.errors.extend(open_blocks());
+            }
+            Truss::Contrast => match &self.config.contrast {
+                None => {
+                    verdict.needs =
+                        Some("contrast-pairs and contrast-themes in overtruss-web.json".to_owned());
+                }
+                Some(contrast) => {
+                    match self.contrast.get_or_init(|| {
+                        let mut all = Vec::new();
+                        for (file, source) in &self.tree.sheets {
+                            all.extend(rules::read(source, file)?);
+                        }
+                        contrast::scan(&all, &contrast.pairs, &contrast.themes)
+                    }) {
+                        Ok(findings) => verdict.findings = findings.clone(),
+                        Err(reason) => verdict.errors.push(reason.clone()),
+                    }
+                    verdict.errors.extend(open_blocks());
+                }
+            },
             _ if truss.reads_documents() => {
                 if self.config.a11y_documents.is_none() {
                     verdict.needs = Some("a11y-documents in overtruss-web.json".to_owned());

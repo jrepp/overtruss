@@ -395,7 +395,7 @@ mod tests {
         let text = inventory("example", &runs, &[]);
         assert!(text.contains("truss audit: example"), "{text}");
         assert!(
-            text.contains("20 audited: 2 with findings, 18 clean, 0 not run"),
+            text.contains("23 audited: 2 with findings, 21 clean, 0 not run"),
             "{text}"
         );
         assert!(text.contains("css.design.type-scale"), "{text}");
