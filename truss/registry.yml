@@ -581,8 +581,8 @@ trusses:
   - code: go.resources.http-client-timeouts
     family: resources
     title: HTTP clients declare a timeout
-    rule: Production code does not use http.DefaultClient or construct an http.Client literal without setting Timeout.
-    fix: "Construct `&http.Client{Timeout: 10 * time.Second}` (or inject a configured client) so stalled upstreams cannot hang goroutines indefinitely."
+    rule: Production code does not use http.DefaultClient or construct an http.Client literal with Timeout absent or a compile-time non-positive duration. Aliases, elided pointers and positional fields are measured; dynamic timeout values need separate validation and are not proven safe by this check.
+    fix: "Construct `&http.Client{Timeout: 10 * time.Second}` with a positive duration, or inject a client whose timeout is validated at the boundary. Explicit zero and negative constants do not bound request time."
     mode: observe
     points: [pre-commit, ci]
     control:
