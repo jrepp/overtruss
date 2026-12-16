@@ -1,0 +1,2 @@
+css.a11y.contrast theme.css:1 :root --border on --surface is 2.09:1, below the 3:1 ui minimum
+css.a11y.contrast theme.css:7 [data-theme=dark] --text on --surface is 3.67:1, below the 4.5:1 text minimum

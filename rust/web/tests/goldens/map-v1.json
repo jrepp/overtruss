@@ -98,6 +98,166 @@
       "mode": "observe",
       "points": [],
       "control": "css"
+    },
+    {
+      "code": "html.a11y.document-language",
+      "family": "a11y",
+      "title": "Documents declare their language",
+      "rule": "Every audited document's html element carries a non-empty lang attribute, so a screen reader selects the right pronunciation (WCAG 3.1.1).",
+      "fix": "Add lang to the html element, such as lang=\"en\".",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "html.a11y.document-title",
+      "family": "a11y",
+      "title": "Documents have a title",
+      "rule": "Every audited document has a title element with text, the first thing a screen reader announces and the name of the tab (WCAG 2.4.2).",
+      "fix": "Give the document a title that names the page.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "html.a11y.landmarks",
+      "family": "a11y",
+      "title": "Documents have one main landmark and a working skip link",
+      "rule": "Every audited document has exactly one visible main landmark, and when its first focusable element is an in-page link, the id it names exists (WCAG 1.3.1, 2.4.1).",
+      "fix": "Wrap the page's primary content in one main element, and point the skip link at an id that exists.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "html.a11y.heading-order",
+      "family": "a11y",
+      "title": "Headings form an outline with one h1 and no skipped level",
+      "rule": "Every audited document has exactly one level-1 heading, headings with a name, and no heading more than one level deeper than the one before it (WCAG 1.3.1, 2.4.6).",
+      "fix": "Use one h1, give every heading text, and step down one level at a time.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "html.a11y.accessible-name",
+      "family": "a11y",
+      "title": "Interactive elements have an accessible name",
+      "rule": "Every link, button, summary, form control, element with an interactive role and element in the tab order has a non-empty accessible name, computed by the simplified algorithm in docs/web-and-css.md (WCAG 4.1.2).",
+      "fix": "Add visible text, an aria-label, an aria-labelledby, a label element, an alt or a title that names the control.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "html.a11y.label-in-name",
+      "family": "a11y",
+      "title": "The accessible name contains the visible label",
+      "rule": "Every control whose name comes from aria-label or aria-labelledby contains its visible text, ignoring case and whitespace, so speech input can address it (WCAG 2.5.3).",
+      "fix": "Start the aria-label with the visible text, or drop the aria-label and let the visible text name the control.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "html.a11y.image-alternative",
+      "family": "a11y",
+      "title": "Images and graphics have a text alternative",
+      "rule": "Every img has an alt attribute, and every inline svg is aria-hidden, presentational or an image with a name (WCAG 1.1.1).",
+      "fix": "Add alt (empty when the image is decorative), or hide the svg with aria-hidden or give it role=\"img\" and a name.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "html.a11y.aria-references",
+      "family": "a11y",
+      "title": "ARIA and label references resolve to unique ids",
+      "rule": "Every id named by aria-labelledby, aria-describedby, aria-controls, aria-owns, aria-activedescendant, aria-details, aria-errormessage or label for exists in the document, and no id is used twice (WCAG 4.1.2).",
+      "fix": "Correct the id, add the missing element, or make the duplicated id unique.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "html.a11y.aria-roles",
+      "family": "a11y",
+      "title": "ARIA roles are valid and carry their required states",
+      "rule": "Every role token is a WAI-ARIA 1.2 role, and a role that requires a state carries it: aria-checked, aria-valuenow, aria-expanded, aria-selected or aria-level (WCAG 4.1.2).",
+      "fix": "Correct the role name, or add the state the role requires; prefer a native element that supplies the role.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "html.a11y.focusable-hidden",
+      "family": "a11y",
+      "title": "Nothing focusable hides inside aria-hidden",
+      "rule": "No focusable element is inside an aria-hidden=\"true\" subtree, because a keyboard user would land on a control a screen reader cannot announce (WCAG 4.1.2).",
+      "fix": "Remove aria-hidden, or make the element unfocusable with tabindex=\"-1\", disabled or inert.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "html.a11y.tabindex",
+      "family": "a11y",
+      "title": "No positive tabindex",
+      "rule": "No element has a tabindex above zero, which overrides the document's reading order (WCAG 2.4.3).",
+      "fix": "Use tabindex=\"0\" or \"-1\" and put the elements in the order they should be reached.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "html.a11y.nested-interactive",
+      "family": "a11y",
+      "title": "Interactive elements do not nest",
+      "rule": "No interactive element is inside a link with an href, a button or a summary, where a screen reader cannot reach it separately (WCAG 4.1.2).",
+      "fix": "Move the inner control out of the link or button, or make it plain content.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "html.a11y.table-headers",
+      "family": "a11y",
+      "title": "Data tables have header cells with a scope",
+      "rule": "Every table that is not role=\"presentation\" or \"none\" has a th, and every th outside a thead carries a scope (WCAG 1.3.1).",
+      "fix": "Mark the header cells with th and a scope, or mark a layout table with role=\"presentation\".",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "css.a11y.focus-visible",
+      "family": "a11y",
+      "title": "Removed focus outlines are replaced",
+      "rule": "Every rule that removes the focus outline of a focus or interactive selector is matched by a :focus-visible rule that draws an outline or box-shadow for the same selector, or draws one itself (WCAG 2.4.7).",
+      "fix": "Add a :focus-visible rule with a visible outline for the same selector, or stop removing the outline.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "css.a11y.reduced-motion",
+      "family": "a11y",
+      "title": "Motion yields to prefers-reduced-motion",
+      "rule": "Every animation or transition that lasts longer than a millisecond is neutralized under @media (prefers-reduced-motion: reduce), or is declared only under (prefers-reduced-motion: no-preference) (WCAG 2.3.3).",
+      "fix": "Add a prefers-reduced-motion: reduce rule for the selector that sets its animation or transition to none or a zero duration.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
+    },
+    {
+      "code": "css.a11y.contrast",
+      "family": "a11y",
+      "title": "Declared color pairs meet WCAG contrast in every theme",
+      "rule": "Every pair in contrast-pairs reaches 4.5:1 for text or 3:1 for ui, measured between the colors the custom properties resolve to in each theme of contrast-themes (WCAG 1.4.3, 1.4.11).",
+      "fix": "Change one color of the pair in the failing theme, or correct the pair's kind in overtruss-web.json.",
+      "mode": "observe",
+      "points": [],
+      "control": "css"
     }
   ],
   "result": {
@@ -158,6 +318,100 @@
         "truss_code": "css.design.grid-ratio",
         "status": "pass",
         "existing_count": 0
+      },
+      {
+        "truss_code": "html.a11y.document-language",
+        "status": "not_run",
+        "existing_count": 0,
+        "detail": "needs a11y-documents in overtruss-web.json"
+      },
+      {
+        "truss_code": "html.a11y.document-title",
+        "status": "not_run",
+        "existing_count": 0,
+        "detail": "needs a11y-documents in overtruss-web.json"
+      },
+      {
+        "truss_code": "html.a11y.landmarks",
+        "status": "not_run",
+        "existing_count": 0,
+        "detail": "needs a11y-documents in overtruss-web.json"
+      },
+      {
+        "truss_code": "html.a11y.heading-order",
+        "status": "not_run",
+        "existing_count": 0,
+        "detail": "needs a11y-documents in overtruss-web.json"
+      },
+      {
+        "truss_code": "html.a11y.accessible-name",
+        "status": "not_run",
+        "existing_count": 0,
+        "detail": "needs a11y-documents in overtruss-web.json"
+      },
+      {
+        "truss_code": "html.a11y.label-in-name",
+        "status": "not_run",
+        "existing_count": 0,
+        "detail": "needs a11y-documents in overtruss-web.json"
+      },
+      {
+        "truss_code": "html.a11y.image-alternative",
+        "status": "not_run",
+        "existing_count": 0,
+        "detail": "needs a11y-documents in overtruss-web.json"
+      },
+      {
+        "truss_code": "html.a11y.aria-references",
+        "status": "not_run",
+        "existing_count": 0,
+        "detail": "needs a11y-documents in overtruss-web.json"
+      },
+      {
+        "truss_code": "html.a11y.aria-roles",
+        "status": "not_run",
+        "existing_count": 0,
+        "detail": "needs a11y-documents in overtruss-web.json"
+      },
+      {
+        "truss_code": "html.a11y.focusable-hidden",
+        "status": "not_run",
+        "existing_count": 0,
+        "detail": "needs a11y-documents in overtruss-web.json"
+      },
+      {
+        "truss_code": "html.a11y.tabindex",
+        "status": "not_run",
+        "existing_count": 0,
+        "detail": "needs a11y-documents in overtruss-web.json"
+      },
+      {
+        "truss_code": "html.a11y.nested-interactive",
+        "status": "not_run",
+        "existing_count": 0,
+        "detail": "needs a11y-documents in overtruss-web.json"
+      },
+      {
+        "truss_code": "html.a11y.table-headers",
+        "status": "not_run",
+        "existing_count": 0,
+        "detail": "needs a11y-documents in overtruss-web.json"
+      },
+      {
+        "truss_code": "css.a11y.focus-visible",
+        "status": "pass",
+        "existing_count": 0
+      },
+      {
+        "truss_code": "css.a11y.reduced-motion",
+        "status": "pass",
+        "existing_count": 0
+      },
+      {
+        "truss_code": "css.a11y.contrast",
+        "status": "not_run",
+        "existing_count": 0,
+        "detail": "needs contrast-pairs and contrast-themes in overtruss-web.json"
       }
     ],
     "metrics": {
@@ -167,7 +421,7 @@
         {
           "kind": "css",
           "ms": 0,
-          "trusses": 7
+          "trusses": 23
         }
       ]
     }

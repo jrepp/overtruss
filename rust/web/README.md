@@ -42,6 +42,14 @@ a locked design system can be enforced rather than suggested.
   JSX attribute value. A reference resolves against every audited file, so
   a token can be declared in CSS and used in a component, or the reverse.
 
+- The sixteen `a11y` trusses check screen-reader structure: `html.a11y.*`
+  over the final rendered documents `a11y-documents` names, and
+  `css.a11y.focus-visible`, `css.a11y.reduced-motion` and `css.a11y.contrast`
+  over the stylesheets. They are structural and take no baseline. See
+  [Screen readers and accessibility](../../docs/web-and-css.md#screen-readers-and-accessibility)
+  for each rule, the accessible-name simplification and what static checks
+  cannot prove.
+
 The two font checks are ratchets: both key their findings and both take a
 baseline. The token check is structural — every unresolved reference
 counts, there is no baseline, and a recorded one is invalid input.
@@ -255,7 +263,7 @@ invalid input: `check` exits 2.
 
 ## Audit
 
-`audit` runs all three checks over one walk of the audit root. The JSON
+`audit` runs every check over one walk of the audit root. The JSON
 artifact clusters each truss's findings by directory under `sites`, keeps
 those sites when an outcome is `not run` by a partial parse, reports the
 `ratchet_baseline` entries for the ratchets when the root records one, and

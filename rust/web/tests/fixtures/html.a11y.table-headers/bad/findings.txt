@@ -1,0 +1,2 @@
+html.a11y.table-headers pages/tables.html:11 <table> has no th header cell
+html.a11y.table-headers pages/tables.html:12 <th> outside a thead has no scope

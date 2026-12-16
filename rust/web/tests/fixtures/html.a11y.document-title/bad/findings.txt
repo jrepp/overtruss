@@ -1,0 +1,2 @@
+html.a11y.document-title pages/blank.html:5 title element is empty
+html.a11y.document-title pages/missing.html:2 document has no title element

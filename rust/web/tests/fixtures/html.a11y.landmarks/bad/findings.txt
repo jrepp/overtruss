@@ -1,0 +1,3 @@
+html.a11y.landmarks pages/dead-skip.html:8 skip link href="#nowhere" names no element in the document
+html.a11y.landmarks pages/no-main.html:7 document has no main landmark
+html.a11y.landmarks pages/two-mains.html:13 <main> is a second main landmark; the first is on line 9

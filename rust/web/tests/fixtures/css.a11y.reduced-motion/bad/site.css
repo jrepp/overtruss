@@ -1,0 +1,18 @@
+.fade {
+  transition: opacity 0.3s ease;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+.a,
+.b {
+  transition: transform 200ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a {
+    transition: none;
+  }
+}

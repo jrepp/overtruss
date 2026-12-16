@@ -79,6 +79,30 @@ pub struct RadiusValue {
     pub raw: String,
 }
 
+/// What a contrast pair holds its two colors to: the ratio WCAG 2.2 asks
+/// of text (4.5:1) or of a user interface component (3:1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContrastKind {
+    Text,
+    Ui,
+}
+
+/// One declared pair of custom properties: the foreground drawn over the
+/// background.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContrastPair {
+    pub foreground: String,
+    pub background: String,
+    pub kind: ContrastKind,
+}
+
+/// The contrast declaration: the pairs and the themes to measure them in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Contrast {
+    pub pairs: Vec<ContrastPair>,
+    pub themes: Vec<String>,
+}
+
 /// The declared values a project locks its web styles to.
 #[derive(Debug, Default, PartialEq)]
 pub struct Config {
@@ -109,6 +133,21 @@ pub struct Config {
     /// Optional declared `fr` track ratios for `css.design.grid-ratio`
     /// (e.g. `[1, 1.618]`).
     pub grid_ratios: Option<Vec<f32>>,
+    /// Root-relative path prefixes whose `.html` files are final rendered
+    /// documents, the input of the `html.a11y` checks. When `None`, those
+    /// checks do not run.
+    pub a11y_documents: Option<Vec<String>>,
+    /// The pairs and themes of `css.a11y.contrast`. When `None`, that
+    /// check does not run.
+    pub contrast: Option<Contrast>,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct RawPair {
+    foreground: String,
+    background: String,
+    kind: String,
 }
 
 #[derive(Deserialize, Debug)]
@@ -123,6 +162,82 @@ struct RawConfig {
     color_palette: Option<Vec<String>>,
     border_radii: Option<Vec<serde_json::Value>>,
     grid_ratios: Option<Vec<serde_json::Value>>,
+    a11y_documents: Option<Vec<String>>,
+    contrast_pairs: Option<Vec<RawPair>>,
+    contrast_themes: Option<Vec<String>>,
+}
+
+/// A root-relative path as `exclude` and `a11y-documents` write it.
+fn relative_path(key: &str, index: usize, path: &str) -> Result<(), String> {
+    if path.is_empty() || path.starts_with('/') || path.contains("//") {
+        return Err(format!(
+            "{CONFIG_NAME}: {key}[{index}]: expected a root-relative path such as \"site/dist\", got \"{path}\""
+        ));
+    }
+    Ok(())
+}
+
+fn parse_contrast(
+    pairs: Option<Vec<RawPair>>,
+    themes: Option<Vec<String>>,
+) -> Result<Option<Contrast>, String> {
+    let (pairs, themes) = match (pairs, themes) {
+        (None, None) => return Ok(None),
+        (Some(_), None) => {
+            return Err(format!(
+                "{CONFIG_NAME}: contrast-pairs needs contrast-themes, the selectors whose custom properties it resolves"
+            ));
+        }
+        (None, Some(_)) => {
+            return Err(format!(
+                "{CONFIG_NAME}: contrast-themes needs contrast-pairs, the colors it measures"
+            ));
+        }
+        (Some(pairs), Some(themes)) => (pairs, themes),
+    };
+    if pairs.is_empty() || themes.is_empty() {
+        return Err(format!(
+            "{CONFIG_NAME}: contrast-pairs and contrast-themes each need at least one entry"
+        ));
+    }
+    let mut declared = Vec::with_capacity(pairs.len());
+    for (index, raw) in pairs.into_iter().enumerate() {
+        for (field, name) in [
+            ("foreground", &raw.foreground),
+            ("background", &raw.background),
+        ] {
+            if !name.starts_with("--") || name.len() < 3 {
+                return Err(format!(
+                    "{CONFIG_NAME}: contrast-pairs[{index}].{field}: expected a custom property such as \"--text\", got \"{name}\""
+                ));
+            }
+        }
+        let kind = match raw.kind.as_str() {
+            "text" => ContrastKind::Text,
+            "ui" => ContrastKind::Ui,
+            other => {
+                return Err(format!(
+                    "{CONFIG_NAME}: contrast-pairs[{index}].kind: expected \"text\" or \"ui\", got \"{other}\""
+                ));
+            }
+        };
+        declared.push(ContrastPair {
+            foreground: raw.foreground,
+            background: raw.background,
+            kind,
+        });
+    }
+    for (index, theme) in themes.iter().enumerate() {
+        if theme.trim().is_empty() {
+            return Err(format!(
+                "{CONFIG_NAME}: contrast-themes[{index}]: expected a selector such as \":root\" or \"[data-theme=dark]\""
+            ));
+        }
+    }
+    Ok(Some(Contrast {
+        pairs: declared,
+        themes,
+    }))
 }
 
 impl Config {
@@ -162,14 +277,25 @@ impl Config {
         let mut exclude = Vec::new();
         if let Some(paths) = raw.exclude {
             for (index, path) in paths.into_iter().enumerate() {
-                if path.is_empty() || path.starts_with('/') || path.contains("//") {
-                    return Err(format!(
-                        "{CONFIG_NAME}: exclude[{index}]: expected a root-relative path such as \"site/dist\", got \"{path}\""
-                    ));
-                }
+                relative_path("exclude", index, &path)?;
                 exclude.push(path);
             }
         }
+        let a11y_documents = match raw.a11y_documents {
+            Some(paths) => {
+                if paths.is_empty() {
+                    return Err(format!(
+                        "{CONFIG_NAME}: a11y-documents needs at least one path prefix"
+                    ));
+                }
+                for (index, path) in paths.iter().enumerate() {
+                    relative_path("a11y-documents", index, path)?;
+                }
+                Some(paths)
+            }
+            None => None,
+        };
+        let contrast = parse_contrast(raw.contrast_pairs, raw.contrast_themes)?;
         let spacing_unit = match raw.spacing_unit {
             Some(value) => {
                 let parsed = parse_spacing_unit(&value)
@@ -242,7 +368,20 @@ impl Config {
             color_palette,
             border_radii,
             grid_ratios,
+            a11y_documents,
+            contrast,
         })
+    }
+
+    /// Whether a root-relative path is a final document the `html.a11y`
+    /// checks read: an `.html` file that equals an `a11y-documents` prefix
+    /// or sits beneath one.
+    pub fn is_document(&self, relative: &str) -> bool {
+        relative.ends_with(".html")
+            && self.a11y_documents.iter().flatten().any(|prefix| {
+                relative == prefix
+                    || relative.starts_with(&format!("{}/", prefix.trim_end_matches('/')))
+            })
     }
 
     /// Whether a root-relative path is read: not when it equals an exclude
@@ -825,6 +964,78 @@ mod tests {
         assert!(!config.reads("a/b/file.ts"));
         assert!(config.reads("a/bc/file.ts"));
         assert!(config.reads("src/index.css"));
+    }
+
+    const BASE: &str = r#""font-sizes": ["16px"], "font-weights": [400]"#;
+
+    fn with(extra: &str) -> Result<Config, String> {
+        Config::parse(&format!("{{{BASE}, {extra}}}"))
+    }
+
+    #[test]
+    fn a11y_documents_are_path_prefixes_for_html_files() {
+        let config = with(r#""a11y-documents": ["snapshots", "site/index.html"]"#).unwrap();
+        assert!(config.is_document("snapshots/home.html"));
+        assert!(config.is_document("snapshots/deep/page.html"));
+        assert!(config.is_document("site/index.html"));
+        assert!(!config.is_document("snapshots/home.css"));
+        assert!(!config.is_document("snapshots-old/home.html"));
+        assert!(!config.is_document("site/other.html"));
+        assert!(!parse(&format!("{{{BASE}}}")).is_document("snapshots/home.html"));
+        for bad in [r#"[]"#, r#"[""]"#, r#"["/abs"]"#, r#"["a//b"]"#] {
+            let error = with(&format!(r#""a11y-documents": {bad}"#)).unwrap_err();
+            assert!(error.contains("a11y-documents"), "{bad}: {error}");
+        }
+    }
+
+    #[test]
+    fn contrast_pairs_and_themes_come_together_and_are_validated() {
+        let config = with(
+            r#""contrast-pairs": [{"foreground": "--text", "background": "--bg", "kind": "text"},
+                                  {"foreground": "--line", "background": "--bg", "kind": "ui"}],
+               "contrast-themes": [":root", "[data-theme=dark]"]"#,
+        )
+        .unwrap();
+        let contrast = config.contrast.unwrap();
+        assert_eq!(contrast.pairs.len(), 2);
+        assert_eq!(contrast.pairs[1].kind, ContrastKind::Ui);
+        assert_eq!(contrast.themes, [":root", "[data-theme=dark]"]);
+        assert!(
+            with(r#""contrast-themes": [":root"]"#)
+                .unwrap_err()
+                .contains("needs contrast-pairs")
+        );
+        assert!(
+            with(
+                r#""contrast-pairs": [{"foreground": "--a", "background": "--b", "kind": "text"}]"#
+            )
+            .unwrap_err()
+            .contains("needs contrast-themes")
+        );
+        for (pair, expected) in [
+            (
+                r#"{"foreground": "text", "background": "--b", "kind": "text"}"#,
+                "foreground",
+            ),
+            (
+                r#"{"foreground": "--a", "background": "--b", "kind": "large"}"#,
+                "kind",
+            ),
+            (
+                r#"{"foreground": "--a", "background": "--b"}"#,
+                "missing field",
+            ),
+            (
+                r#"{"foreground": "--a", "background": "--b", "kind": "ui", "ratio": 3}"#,
+                "unknown field",
+            ),
+        ] {
+            let error = with(&format!(
+                r#""contrast-pairs": [{pair}], "contrast-themes": [":root"]"#
+            ))
+            .unwrap_err();
+            assert!(error.contains(expected), "{pair}: {error}");
+        }
     }
 
     #[test]

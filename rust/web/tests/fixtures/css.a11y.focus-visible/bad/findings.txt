@@ -1,0 +1,3 @@
+css.a11y.focus-visible site.css:1 a:focus removes the focus outline and no :focus-visible rule draws one for a
+css.a11y.focus-visible site.css:5 button removes the focus outline and no :focus-visible rule draws one for button
+css.a11y.focus-visible site.css:9 input:focus removes the focus outline and no :focus-visible rule draws one for input

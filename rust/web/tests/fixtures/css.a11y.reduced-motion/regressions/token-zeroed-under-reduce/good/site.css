@@ -1,0 +1,32 @@
+:root {
+  --motion-fast: 0.15s;
+  --motion-base: 0.3s;
+  --motion-ease: ease;
+  --motion-control: color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease);
+  --motion-instant: 0s;
+  --motion-off: var(--motion-instant);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0s;
+    --motion-base: var(--motion-off);
+  }
+}
+
+.picker-trigger {
+  transition: color var(--motion-fast) var(--motion-ease);
+}
+
+.picker-panel {
+  animation: slide var(--motion-base, 0.3s) linear;
+}
+
+.picker-menu {
+  transition: opacity calc(var(--motion-fast) * 2) var(--motion-ease);
+}
+
+.picker-item {
+  transition: var(--motion-control);
+}

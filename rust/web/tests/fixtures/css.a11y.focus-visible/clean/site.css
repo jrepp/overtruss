@@ -1,0 +1,20 @@
+a:focus {
+  outline: none;
+}
+
+a:focus-visible {
+  outline: 2px solid #1a56db;
+}
+
+button:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px #1a56db;
+}
+
+input:not(:focus-visible) {
+  outline: none;
+}
+
+.card {
+  outline: none;
+}

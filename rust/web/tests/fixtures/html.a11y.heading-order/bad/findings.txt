@@ -1,0 +1,4 @@
+html.a11y.heading-order pages/empty.html:11 <h2> has no text
+html.a11y.heading-order pages/no-h1.html:2 document has no level-1 heading
+html.a11y.heading-order pages/skipped.html:11 <h3> is level 3 after level 1; a level is skipped
+html.a11y.heading-order pages/two-h1.html:11 <h1> is a second level-1 heading; the first is on line 10

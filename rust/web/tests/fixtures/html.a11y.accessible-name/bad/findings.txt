@@ -1,0 +1,5 @@
+html.a11y.accessible-name pages/controls.html:11 <button> has no accessible name
+html.a11y.accessible-name pages/controls.html:12 <a> has no accessible name
+html.a11y.accessible-name pages/controls.html:13 <input> has no accessible name
+html.a11y.accessible-name pages/controls.html:14 <select> has no accessible name
+html.a11y.accessible-name pages/controls.html:15 <div> has no accessible name

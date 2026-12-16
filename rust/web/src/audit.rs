@@ -22,6 +22,10 @@ pub struct Run {
     pub findings: Vec<Finding>,
     /// Why the check could not run over the whole root, when it could not.
     pub error: Option<String>,
+    /// The configuration key the check needs when the project gave none. The
+    /// outcome is not run, and the audit still succeeds: the project has not
+    /// asked for this check.
+    pub needs_config: Option<String>,
     /// The truss's baseline, when the audit root records one.
     pub allowance: Option<Allowance>,
 }
@@ -54,7 +58,7 @@ pub fn outcome(run: &Run) -> Outcome {
     }
     Outcome {
         truss_code: run.truss.code().to_owned(),
-        status: if run.error.is_some() {
+        status: if run.error.is_some() || run.needs_config.is_some() {
             Status::NotRun
         } else if run.findings.is_empty() {
             Status::Pass
@@ -70,7 +74,12 @@ pub fn outcome(run: &Run) -> Outcome {
                 files: files.into_iter().map(str::to_owned).collect(),
             })
             .collect(),
-        detail: run.error.clone().unwrap_or_default(),
+        detail: run.error.clone().unwrap_or_else(|| {
+            run.needs_config
+                .as_ref()
+                .map(|key| format!("needs {key}"))
+                .unwrap_or_default()
+        }),
         // An audit counts all of a ratchet's debt, as the Go CLI's does, and
         // says which baseline it read.
         ratchet_baseline: run
@@ -220,6 +229,7 @@ mod tests {
             truss: Truss::TypeScale,
             findings,
             error: None,
+            needs_config: None,
             allowance: None,
         }
     }
@@ -274,6 +284,7 @@ mod tests {
             truss: Truss::TypeScale,
             findings: Vec::new(),
             error: Some("site.css: parse error".to_owned()),
+            needs_config: None,
             allowance: None,
         };
         let outcome = outcome(&run);
@@ -302,6 +313,7 @@ mod tests {
                 }])
                 .collect(),
             error: Some("src/broken.ts: expected ';'.".to_owned()),
+            needs_config: None,
             allowance: None,
         };
         let outcome = outcome(&run);
@@ -326,7 +338,7 @@ mod tests {
         );
         assert_eq!(artifact.schema, "truss-result/v1");
         assert_eq!(artifact.producer.tool, "overtruss-web");
-        assert_eq!(artifact.outcomes.len(), 7);
+        assert_eq!(artifact.outcomes.len(), Truss::ALL.len());
         assert!(artifact.excluded.is_empty());
     }
 
@@ -365,6 +377,7 @@ mod tests {
                 .map(|slot| slot.finding)
                 .collect(),
             error: None,
+            needs_config: None,
             allowance: Some(Allowance {
                 path: "truss/baselines/css.design.type-scale.txt".to_owned(),
                 baseline: Ok(baseline),
@@ -382,7 +395,7 @@ mod tests {
         let text = inventory("example", &runs, &[]);
         assert!(text.contains("truss audit: example"), "{text}");
         assert!(
-            text.contains("7 audited: 2 with findings, 5 clean, 0 not run"),
+            text.contains("23 audited: 2 with findings, 21 clean, 0 not run"),
             "{text}"
         );
         assert!(text.contains("css.design.type-scale"), "{text}");
