@@ -369,13 +369,25 @@ func (b bindings) resolveCommandExecutable(name string) (string, error) {
 	if filepath.IsLocal(name) && strings.ContainsAny(name, `/\`) {
 		candidate := filepath.Join(b.root, filepath.FromSlash(name))
 		if isExecutableFile(candidate) {
-			return candidate, nil
+			return commandExecutablePath(candidate)
 		}
 	}
 	if resolved, ok := lookPathInEnv(name, b.environ); ok {
-		return resolved, nil
+		return commandExecutablePath(resolved)
 	}
 	return "", fmt.Errorf("executable %q not found in repository or on PATH", name)
+}
+
+// commandExecutablePath pins a resolved executable to an absolute path. Every
+// caller runs it with the working directory set to the scanned root, which
+// would otherwise resolve a relative --root, control path, or PATH entry
+// against that root instead of against where it was found.
+func commandExecutablePath(resolved string) (string, error) {
+	abs, err := filepath.Abs(resolved)
+	if err != nil {
+		return "", fmt.Errorf("resolve executable %q: %w", resolved, err)
+	}
+	return abs, nil
 }
 
 func producerAuditArgs(producer, root string) []string {

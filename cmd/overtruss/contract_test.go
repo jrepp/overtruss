@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/jrepp/overtruss/internal/apicontract"
@@ -33,6 +34,32 @@ func nodeContractCLI(t *testing.T) string {
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, string(out))
 	return bin
+}
+
+// TestResolveCommandExecutablePinsRelativePath covers a control found on a
+// relative PATH entry. The caller runs the control with the working directory
+// set to the scanned root, so a relative path would resolve there and fail to
+// exec — the guard is that resolution pins the executable to an absolute path.
+func TestResolveCommandExecutablePinsRelativePath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script stubs require POSIX")
+	}
+	root := t.TempDir()
+	binDir := t.TempDir()
+	writeFakeExecutable(t, filepath.Join(binDir, "relative-control"), "#!/bin/sh\nexit 0\n")
+	cwd, err := os.Getwd()
+	require.NoError(t, err)
+	relativeToCwd, err := filepath.Rel(cwd, binDir)
+	require.NoError(t, err)
+
+	b := newBindingsContext(t.Context(), root, &engine.Registry{}, []string{"PATH=" + relativeToCwd})
+	exe, err := b.resolveCommandExecutable("relative-control")
+	require.NoError(t, err)
+	require.True(t, filepath.IsAbs(exe), "resolved executable %q must be absolute", exe)
+
+	cmd := exec.CommandContext(t.Context(), exe)
+	cmd.Dir = root
+	require.NoError(t, cmd.Run(), "the resolved executable must run from the scanned root")
 }
 
 func TestContractInspectAndCheck(t *testing.T) {
