@@ -11,16 +11,13 @@ mod config;
 mod facts;
 mod tree;
 
-use bundle::AuditedRow;
 use catalog::Truss;
 use config::{CONFIG_NAME, Config};
-use overtruss_core::baseline::{self, Baseline};
-use overtruss_core::catalog::Finding;
-use overtruss_core::result::{
-    Exclusion, Kind, Metrics, Outcome, Point, Producer, RatchetBaseline, Scope, Site, Status,
-    TrussResult, Worker, timestamp,
-};
-use std::collections::{BTreeMap, BTreeSet};
+use overtruss_core::baseline::{self, Allowance, Baseline};
+use overtruss_core::cli;
+use overtruss_core::result::{Metrics, Status, TrussResult, Worker, timestamp};
+use overtruss_core::run::{self, Run};
+use std::collections::BTreeSet;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -29,7 +26,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const TOOL: &str = "overtruss-node";
 const BUNDLE_DEFAULT: &str = ".overtruss/map.json";
-const USAGE: &str = "overtruss-node version | list
+const USAGE: &str = "overtruss-node version | list | llms
 overtruss-node check CODE ROOT | check --all ROOT
 overtruss-node audit [--json] ROOT | map [--data FILE] ROOT
 overtruss-node baseline CODE ROOT [--grow-reason TEXT]";
@@ -50,30 +47,16 @@ fn run(args: &[OsString]) -> Result<ExitCode, String> {
     match words.as_slice() {
         [Some("version" | "--version")] => println!("{TOOL} {version}"),
         [Some("--help" | "-h")] => println!("{USAGE}"),
-        [Some("list")] => {
-            for truss in Truss::ALL {
-                println!("{}  {}", truss.code(), truss.title());
-            }
-        }
+        [Some("llms")] => print!("{}", include_str!("../../../truss/llms.txt")),
+        [Some("list")] => print!("{}", cli::format_list(&Truss::ALL)),
         [Some("check"), Some("--all"), Some(_)] => return check_all(Path::new(&args[2])),
         [Some("check"), Some(_), Some(_)] => return check(&args[1], Path::new(&args[2])),
-        [Some("baseline"), rest @ ..] => {
-            let mut grow_reason = None;
-            let mut positional = Vec::new();
-            let mut words = rest.iter().filter_map(|word| word.as_deref());
-            while let Some(arg) = words.next() {
-                if arg == "--grow-reason" {
-                    grow_reason = Some(words.next().ok_or(USAGE)?);
-                } else if !arg.starts_with('-') {
-                    positional.push(arg);
-                } else {
-                    return Err(USAGE.into());
-                }
-            }
+        [Some("baseline"), ..] => {
+            let (positional, grow_reason) = cli::parse_baseline_args(&args[1..], USAGE)?;
             let [code, root] = positional.as_slice() else {
                 return Err(USAGE.into());
             };
-            return record_baseline(OsStr::new(code), Path::new(root), grow_reason);
+            return record_baseline(OsStr::new(code), Path::new(root), grow_reason.as_deref());
         }
         [Some("audit"), ..] => {
             let mut json = false;
@@ -308,10 +291,24 @@ fn project_name(root: &Path) -> String {
         .unwrap_or_else(|| "project".to_owned())
 }
 
+fn allowance_at(root: &Path, code: &str) -> Option<Allowance> {
+    let path = baseline::path(code);
+    match read_baseline(root, code) {
+        Ok(None) => None,
+        Ok(Some(found)) => Some(Allowance {
+            path,
+            baseline: Ok(found),
+        }),
+        Err(error) => Some(Allowance {
+            path,
+            baseline: Err(error),
+        }),
+    }
+}
+
 struct AuditRun {
     tree: tree::Tree,
-    rows: Vec<AuditedRow>,
-    excluded: Vec<(Truss, String)>,
+    runs: Vec<Run<Truss>>,
     result: TrussResult,
     committed: Option<String>,
 }
@@ -331,68 +328,50 @@ fn collect_audit(root: &Path, version: &str) -> Result<AuditRun, String> {
             tree.errors.join("; ")
         )
     });
-    let mut excluded = Vec::new();
-    let mut rows = Vec::new();
+    let mut runs = Vec::new();
     for truss in Truss::ALL {
         if let Some(reason) = checks::excluded(truss, &config) {
-            excluded.push((truss, reason));
+            runs.push(Run::excluded(truss, reason));
             continue;
         }
-        let findings = match &partial {
+        let outcome = match &partial {
             Some(reason) => Err(reason.clone()),
             None => Ok(checks::run(truss, &tree, &config)),
         };
-        let baseline = read_baseline(root, truss.code()).transpose();
-        rows.push(AuditedRow {
+        runs.push(Run::from_result(
             truss,
-            findings,
-            baseline,
-        });
+            outcome,
+            allowance_at(root, truss.code()),
+        ));
     }
     let total_ms = elapsed(clock);
-    let git = git_meta(root);
-    let (head_commit, tree_dirty, committed) = match git {
-        Some(meta) => (
-            Some(meta.head_commit),
-            Some(meta.tree_dirty),
-            Some(meta.committed),
-        ),
-        None => (None, None, None),
+    let audited_count = runs.iter().filter(|r| r.excluded.is_none()).count();
+    let metrics = Metrics {
+        started_at: timestamp(started.as_secs()),
+        total_ms,
+        workers: vec![Worker {
+            kind: "module-facts".to_owned(),
+            ms: load_ms,
+            trusses: audited_count,
+        }],
     };
-    let result = TrussResult {
-        schema: TrussResult::SCHEMA.to_owned(),
-        registry_digest: None,
-        head_commit,
-        tree_dirty,
-        point: Point::Nightly,
-        kind: Kind::Audit,
-        scope: Scope { whole: true },
-        producer: Producer {
-            tool: TOOL.to_owned(),
-            version: version.to_owned(),
-        },
-        outcomes: rows.iter().map(outcome).collect(),
-        excluded: excluded
-            .iter()
-            .map(|(truss, reason)| Exclusion {
-                truss_code: truss.code().to_owned(),
-                reason: reason.clone(),
-            })
-            .collect(),
-        metrics: Metrics {
-            started_at: timestamp(started.as_secs()),
-            total_ms,
-            workers: vec![Worker {
-                kind: "module-facts".to_owned(),
-                ms: load_ms,
-                trusses: rows.len(),
-            }],
-        },
+    let mut result = run::result(
+        &runs,
+        |finding| Some(finding.module.as_deref().unwrap_or(".")),
+        TOOL,
+        version,
+        &metrics,
+    );
+    let committed = if let Some(meta) = git_meta(root) {
+        result.head_commit = Some(meta.head_commit);
+        result.tree_dirty = Some(meta.tree_dirty);
+        Some(meta.committed)
+    } else {
+        None
     };
     Ok(AuditRun {
         tree,
-        rows,
-        excluded,
+        runs,
         result,
         committed,
     })
@@ -406,9 +385,9 @@ fn audit(root: &Path, json: bool, version: &str) -> Result<ExitCode, String> {
         let text = serde_json::to_string_pretty(&run.result).map_err(|error| error.to_string())?;
         println!("{text}");
     } else {
-        print_inventory(root, &run.tree, &run.rows, &run.excluded);
+        print_inventory(root, &run.tree, &run.runs);
     }
-    Ok(if run.rows.iter().any(|row| row.findings.is_err()) {
+    Ok(if run.runs.iter().any(Run::has_error) {
         ExitCode::from(1)
     } else {
         ExitCode::SUCCESS
@@ -420,8 +399,8 @@ fn audit(root: &Path, json: bool, version: &str) -> Result<ExitCode, String> {
 fn map(root: &Path, data: Option<&Path>, version: &str) -> Result<ExitCode, String> {
     let run = collect_audit(root, version)?;
     let project = project_name(root);
-    let had_errors = run.rows.iter().any(|row| row.findings.is_err());
-    let bundle = bundle::build(&project, &run.tree, &run.rows, run.result, run.committed);
+    let had_errors = run.runs.iter().any(Run::has_error);
+    let bundle = bundle::build(&project, &run.tree, &run.runs, run.result, run.committed);
     let out = data
         .map(Path::to_path_buf)
         .unwrap_or_else(|| root.join(BUNDLE_DEFAULT));
@@ -445,75 +424,14 @@ fn elapsed(clock: Instant) -> u64 {
     u64::try_from(clock.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
-fn outcome(row: &AuditedRow) -> Outcome {
-    let ratchet_baseline = row.baseline.as_ref().map(|found| match found {
-        Ok(base) => RatchetBaseline {
-            entries: Some(base.entries()),
-            error: None,
-        },
-        Err(error) => RatchetBaseline {
-            entries: None,
-            error: Some(error.clone()),
-        },
-    });
-    match &row.findings {
-        Err(reason) => Outcome {
-            truss_code: row.truss.code().to_owned(),
-            status: Status::NotRun,
-            existing_count: 0,
-            sites: Vec::new(),
-            detail: reason.clone(),
-            ratchet_baseline,
-        },
-        Ok(findings) => Outcome {
-            truss_code: row.truss.code().to_owned(),
-            status: if findings.is_empty() {
-                Status::Pass
-            } else {
-                Status::Violation
-            },
-            existing_count: findings.len(),
-            sites: sites(findings)
-                .into_iter()
-                .map(|(label, (count, files))| Site {
-                    label,
-                    count,
-                    files: files.into_iter().collect(),
-                })
-                .collect(),
-            detail: String::new(),
-            ratchet_baseline,
-        },
-    }
-}
-
-/// Findings clustered by the directory that owns each.
-fn sites(findings: &[Finding]) -> BTreeMap<String, (usize, BTreeSet<String>)> {
-    let mut out: BTreeMap<String, (usize, BTreeSet<String>)> = BTreeMap::new();
-    for finding in findings {
-        let label = finding.module.clone().unwrap_or_else(|| ".".to_owned());
-        let site = out.entry(label).or_default();
-        site.0 += 1;
-        site.1.extend(finding.file.clone());
-    }
-    out
-}
-
-fn print_inventory(
-    root: &Path,
-    tree: &tree::Tree,
-    rows: &[AuditedRow],
-    excluded: &[(Truss, String)],
-) {
-    let with = rows
+fn print_inventory(root: &Path, tree: &tree::Tree, runs: &[Run<Truss>]) {
+    let excluded: Vec<_> = runs.iter().filter(|r| r.excluded.is_some()).collect();
+    let audited: Vec<_> = runs.iter().filter(|r| r.excluded.is_none()).collect();
+    let outcomes: Vec<_> = audited
         .iter()
-        .filter(|r| r.findings.as_ref().is_ok_and(|f| !f.is_empty()))
-        .count();
-    let clean = rows
-        .iter()
-        .filter(|r| r.findings.as_ref().is_ok_and(Vec::is_empty))
-        .count();
-    let not_run = rows.iter().filter(|r| r.findings.is_err()).count();
+        .map(|r| run::outcome(r, |finding| Some(finding.module.as_deref().unwrap_or("."))))
+        .collect();
+    let count = |status| outcomes.iter().filter(|o| o.status == status).count();
     println!("truss audit: {}", root.display());
     println!("  registry  built-in catalog, {} trusses", Truss::ALL.len());
     println!(
@@ -521,37 +439,45 @@ fn print_inventory(
         tree.files.len()
     );
     println!(
-        "  result    {} audited: {with} with findings, {clean} clean, {not_run} not run; {} not applicable",
-        rows.len(),
+        "  result    {} audited: {} with findings, {} clean, {} not run; {} not applicable",
+        audited.len(),
+        count(Status::Violation),
+        count(Status::Pass),
+        count(Status::NotRun),
         excluded.len()
     );
-    let mut found: Vec<&AuditedRow> = rows
+    let mut found: Vec<_> = audited
         .iter()
-        .filter(|r| r.findings.as_ref().is_ok_and(|f| !f.is_empty()))
+        .zip(&outcomes)
+        .filter(|(_, o)| o.status == Status::Violation)
         .collect();
-    found.sort_by_key(|r| std::cmp::Reverse(r.findings.as_ref().map_or(0, Vec::len)));
+    found.sort_by_key(|(_, o)| std::cmp::Reverse(o.existing_count));
     if !found.is_empty() {
         println!("\nFINDINGS");
-        for row in found {
-            let Ok(findings) = &row.findings else {
-                continue;
-            };
-            let mode = if matches!(row.baseline, Some(Ok(_))) {
+        for (row, outcome) in found {
+            let mode = if matches!(
+                &row.allowance,
+                Some(Allowance {
+                    baseline: Ok(_),
+                    ..
+                })
+            ) {
                 "ratchet"
             } else {
                 "observe"
             };
             println!(
                 "  {:<5} {:<46} {mode:<8} {}",
-                findings.len(),
+                outcome.existing_count,
                 row.truss.code(),
                 row.truss.title()
             );
-            let mut top: Vec<(String, usize)> = sites(findings)
-                .into_iter()
-                .map(|(label, (count, _))| (label, count))
+            let mut top: Vec<(&str, usize)> = outcome
+                .sites
+                .iter()
+                .map(|s| (s.label.as_str(), s.count))
                 .collect();
-            top.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+            top.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
             let shown: Vec<String> = top
                 .iter()
                 .take(5)
@@ -567,33 +493,42 @@ fn print_inventory(
                     String::new()
                 }
             );
-            println!("        e.g.:  {}", findings[0].text);
+            if let Some(first) = row.findings.first() {
+                println!("        e.g.:  {}", first.text);
+            }
             println!("        fix:   {}", row.truss.fix());
         }
     }
-    let clean_rows: Vec<&AuditedRow> = rows
+    let clean_rows: Vec<_> = audited
         .iter()
-        .filter(|r| r.findings.as_ref().is_ok_and(Vec::is_empty))
+        .zip(&outcomes)
+        .filter(|(_, o)| o.status == Status::Pass)
         .collect();
     if !clean_rows.is_empty() {
         println!("\nCLEAN");
-        for row in clean_rows {
+        for (row, _) in clean_rows {
             println!("  {}", row.truss.code());
         }
     }
-    let failed: Vec<&AuditedRow> = rows.iter().filter(|r| r.findings.is_err()).collect();
+    let failed: Vec<_> = audited
+        .iter()
+        .zip(&outcomes)
+        .filter(|(_, o)| o.status == Status::NotRun)
+        .collect();
     if !failed.is_empty() {
         println!("\nNOT RUN");
-        for row in failed {
-            if let Err(reason) = &row.findings {
-                println!("  {} {reason}", row.truss.code());
-            }
+        for (row, outcome) in failed {
+            println!("  {} {}", row.truss.code(), outcome.detail);
         }
     }
     if !excluded.is_empty() {
         println!("\nNOT APPLICABLE");
-        for (truss, reason) in excluded {
-            println!("  {:<46} {reason}", truss.code());
+        for row in excluded {
+            println!(
+                "  {:<46} {}",
+                row.truss.code(),
+                row.excluded.as_deref().unwrap_or_default()
+            );
         }
     }
     let families: BTreeSet<&str> = Truss::ALL.iter().map(|t| t.family()).collect();

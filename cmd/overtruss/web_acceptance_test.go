@@ -14,9 +14,17 @@ import (
 	"github.com/jrepp/overtruss/internal/engine"
 )
 
-// webAcceptanceCLI is the binary `just web-acceptance` builds with cargo
-// before running this test.
-var webAcceptanceCLI = filepath.Join(repoRoot, "target", "debug", "overtruss-web")
+// webAcceptanceCLI returns the binary `just web-acceptance` builds with cargo
+// before running this test, honoring CARGO_TARGET_DIR when set.
+func webAcceptanceCLI() string {
+	target := os.Getenv("CARGO_TARGET_DIR")
+	if target == "" {
+		target = filepath.Join(repoRoot, "target")
+	} else if !filepath.IsAbs(target) {
+		target = filepath.Join(repoRoot, target)
+	}
+	return filepath.Join(target, "debug", "overtruss-web")
+}
 
 // TestWebAcceptance replays the web acceptance index through the released
 // overtruss-web executable the way TestJVMAcceptance replays the JVM
@@ -28,7 +36,8 @@ func TestWebAcceptance(t *testing.T) {
 		t.Skip("run just web-acceptance")
 	}
 	filter := os.Getenv("OVERTRUSS_REGRESSION_CODE")
-	output, err := exec.Command(webAcceptanceCLI, "list").Output()
+	cli := webAcceptanceCLI()
+	output, err := exec.Command(cli, "list").Output()
 	require.NoError(t, err)
 	var listed []string
 	for _, line := range strings.Split(strings.TrimSpace(string(output)), "\n") {
@@ -85,11 +94,12 @@ func TestWebAcceptance(t *testing.T) {
 // reports the outcome the artifact consumers read.
 func checkWebFixture(t *testing.T, code engine.Code, dir string, want []string) {
 	t.Helper()
+	cli := webAcceptanceCLI()
 	status := "pass"
 	if len(want) > 0 {
 		status = "violation"
 	}
-	stdout, err := exec.Command(webAcceptanceCLI, "check", string(code), dir).Output()
+	stdout, err := exec.Command(cli, "check", string(code), dir).Output()
 	if status == "violation" {
 		var exit *exec.ExitError
 		require.ErrorAs(t, err, &exit, "%s", stdout)
@@ -105,7 +115,7 @@ func checkWebFixture(t *testing.T, code engine.Code, dir string, want []string) 
 	}
 	require.Equal(t, want, findings)
 
-	cmd := exec.Command(webAcceptanceCLI, "audit", "--json", dir)
+	cmd := exec.Command(cli, "audit", "--json", dir)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	raw, err := cmd.Output()

@@ -5,13 +5,11 @@
 use crate::catalog::Truss;
 use crate::config::CONFIG_NAME;
 use crate::tree::{Tree, directory};
-use overtruss_core::baseline::{self, Baseline};
-use overtruss_core::catalog::Finding;
 use overtruss_core::map::{
-    Bundle, Edge, Entry, EntryAllowance, File, MapRun, Noun, Occurrence, Totals, Unit, Vocabulary,
+    Bundle, Edge, Entry, File, MapRun, Noun, Occurrence, Totals, Unit, Vocabulary,
 };
 use overtruss_core::result::TrussResult;
-use overtruss_core::run::Mode;
+use overtruss_core::run::Run;
 use std::collections::{BTreeMap, BTreeSet};
 
 const VOCABULARY: Vocabulary = Vocabulary {
@@ -32,63 +30,21 @@ const VOCABULARY: Vocabulary = Vocabulary {
     },
 };
 
-const CONTROL: &str = "module-facts";
-
-/// One audited truss row handed to the bundle builder.
-pub struct AuditedRow {
-    pub truss: Truss,
-    pub findings: Result<Vec<Finding>, String>,
-    pub baseline: Option<Result<Baseline, String>>,
-}
-
-impl AuditedRow {
-    fn mode(&self) -> Mode {
-        if self.baseline.is_some() {
-            Mode::Ratchet
-        } else {
-            Mode::Observe
-        }
-    }
-
-    fn allowance(&self) -> Option<EntryAllowance> {
-        let recorded = self.baseline.as_ref()?;
-        let path = baseline::path(self.truss.code());
-        let mut entry = EntryAllowance {
-            path,
-            allowed: None,
-            growth: Vec::new(),
-            stale: Vec::new(),
-            error: None,
-        };
-        match (recorded, &self.findings) {
-            (Err(error), _) => entry.error = Some(error.clone()),
-            (Ok(base), Ok(findings)) => {
-                let counts = baseline::counts(findings);
-                entry.allowed = Some(base.total());
-                entry.growth = base.grown(&counts);
-                entry.stale = base.stale(&counts);
-            }
-            (Ok(base), Err(_)) => entry.allowed = Some(base.total()),
-        }
-        Some(entry)
-    }
-}
-
-/// Builds the `overtruss/map/v1` bundle from the loaded tree, audited rows,
+/// Builds the `overtruss/map/v1` bundle from the loaded tree, audited runs,
 /// `truss-result/v1` artifact, and optional git commit timestamp.
 pub fn build(
     project: &str,
     tree: &Tree,
-    rows: &[AuditedRow],
+    runs: &[Run<Truss>],
     result: TrussResult,
     committed: Option<String>,
 ) -> Bundle {
     let mut occurrences = Vec::new();
-    for row in rows {
-        if let Ok(findings) = &row.findings {
-            for finding in findings {
+    for run in runs {
+        if run.excluded.is_none() && run.error.is_none() {
+            for finding in &run.findings {
                 occurrences.push(Occurrence {
-                    truss_code: row.truss.code(),
+                    truss_code: run.truss.code(),
                     path: finding
                         .file
                         .clone()
@@ -130,23 +86,7 @@ pub fn build(
         family: None,
         committed: Some(committed),
     });
-    let catalog = Truss::ALL
-        .iter()
-        .map(|&truss| {
-            let row = rows.iter().find(|r| r.truss == truss);
-            Entry {
-                code: truss.code(),
-                family: truss.family(),
-                title: truss.title(),
-                rule: truss.rule(),
-                fix: truss.fix(),
-                mode: row.map_or(Mode::Observe, AuditedRow::mode),
-                points: [],
-                control: CONTROL,
-                allowance: row.and_then(AuditedRow::allowance),
-            }
-        })
-        .collect();
+    let catalog = runs.iter().map(Entry::from_run).collect();
     Bundle {
         schema: Bundle::SCHEMA,
         language: "javascript",

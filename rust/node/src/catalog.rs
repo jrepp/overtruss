@@ -2,6 +2,7 @@
 //! with the other producers. The codes use the `javascript` language of the
 //! shared catalog; the checker reads TypeScript sources with the same rules.
 
+use overtruss_core::catalog::TrussSpec;
 use std::ffi::OsStr;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -29,11 +30,7 @@ impl Truss {
     }
 
     pub fn words(&self) -> overtruss_core::baseline::Words<'_> {
-        overtruss_core::baseline::Words {
-            code: self.code(),
-            title: self.title(),
-            rule: self.rule(),
-        }
+        overtruss_core::baseline::words(*self)
     }
 
     pub fn code(self) -> &'static str {
@@ -107,6 +104,28 @@ impl Truss {
     /// The second segment of the code.
     pub fn family(self) -> &'static str {
         self.code().split('.').nth(1).unwrap_or_default()
+    }
+}
+
+impl TrussSpec for Truss {
+    fn code(self) -> &'static str {
+        Truss::code(self)
+    }
+
+    fn title(self) -> &'static str {
+        Truss::title(self)
+    }
+
+    fn rule(self) -> &'static str {
+        Truss::rule(self)
+    }
+
+    fn fix(self) -> &'static str {
+        Truss::fix(self)
+    }
+
+    fn control(self) -> &'static str {
+        "module-facts"
     }
 }
 

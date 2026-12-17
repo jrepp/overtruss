@@ -1,6 +1,7 @@
 """Exercise the shared workloads through prebuilt, user-facing audit commands."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -8,9 +9,12 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+TARGET = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
+if not TARGET.is_absolute():
+    TARGET = ROOT / TARGET
 GO = ROOT / "bin/overtruss"
 JVM = ROOT / "java/overtruss-jvm"
-NODE = ROOT / "target/debug/overtruss-node"
+NODE = TARGET / "debug/overtruss-node"
 
 
 def audit(root, language, code, budget, expected, settings=None, invalid=False):

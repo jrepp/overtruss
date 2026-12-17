@@ -3,44 +3,18 @@
 //! `overtruss/map/v1` bundle the pages read
 //! (`truss/schema/map-v1.schema.json`), and the text inventory.
 
-use crate::baseline;
-use crate::catalog::Finding;
+use crate::catalog::{Finding, Run};
 use crate::facts::Facts;
-use crate::map::{
-    Bundle, Edge, Entry, EntryAllowance, File, Noun, Occurrence, Totals, Unit, Vocabulary,
-};
+use crate::map::{Bundle, Edge, Entry, File, Noun, Occurrence, Totals, Unit, Vocabulary};
 use crate::result::{Metrics, Status, TrussResult};
-use crate::run::{self, Run};
+use crate::run;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
 
 /// Resolves a finding to the id of the unit that owns it, for site labels
 /// and occurrence paths.
-fn unit_of<'m>(graph: &'m Graph) -> impl for<'a> Fn(&'a Finding) -> Option<&'m str> + 'm {
+fn unit_of<'a>(graph: &'a Graph) -> impl Fn(&'a Finding) -> Option<&'a str> + 'a {
     |finding| graph.unit_of(finding).map(|unit| unit.id.as_str())
-}
-
-/// A truss's recorded baseline and how the measured keys differ from it.
-fn allowance_of(run: &Run) -> Option<EntryAllowance> {
-    let allowance = run.allowance.as_ref()?;
-    let mut entry = EntryAllowance {
-        path: allowance.path.clone(),
-        allowed: None,
-        growth: Vec::new(),
-        stale: Vec::new(),
-        error: None,
-    };
-    match (&allowance.baseline, &run.outcome) {
-        (Err(error), _) => entry.error = Some(error.clone()),
-        (Ok(recorded), Ok(findings)) => {
-            let counts = baseline::counts(findings);
-            entry.allowed = Some(recorded.total());
-            entry.growth = recorded.grown(&counts);
-            entry.stale = recorded.stale(&counts);
-        }
-        (Ok(recorded), Err(_)) => entry.allowed = Some(recorded.total()),
-    }
-    Some(entry)
 }
 
 /// The terms the pages print for the parts of a Cargo workspace.
@@ -162,7 +136,7 @@ pub(crate) fn bundle(
     let result = run::result(runs, unit_of(&graph), "overtruss-rust", version, metrics);
     let mut occurrences = Vec::new();
     for run in runs {
-        for finding in run.outcome.iter().flatten() {
+        for finding in &run.findings {
             let path = finding.file.clone().or_else(|| {
                 let unit = graph.unit_of(finding)?;
                 Some(unit.files.first()?.path.clone())
@@ -181,23 +155,7 @@ pub(crate) fn bundle(
         registry: "built-in catalog",
         vocabulary: VOCABULARY,
         totals: graph.totals,
-        catalog: runs
-            .iter()
-            .map(|run| {
-                let truss = run.truss;
-                Entry {
-                    code: truss.code(),
-                    family: truss.family(),
-                    title: truss.title(),
-                    rule: truss.rule(),
-                    fix: truss.fix(),
-                    mode: run.mode(),
-                    points: [],
-                    control: truss.control(),
-                    allowance: allowance_of(run),
-                }
-            })
-            .collect(),
+        catalog: runs.iter().map(Entry::from_run).collect(),
         result,
         occurrences,
         units: graph.units.into_values().collect(),
@@ -266,7 +224,7 @@ pub(crate) fn inventory(root: &str, runs: &[Run], facts: Option<&Facts>) -> Stri
         if !sites.is_empty() {
             let _ = writeln!(out, "            where: {}", sites.join(", "));
         }
-        if let Some(first) = run.outcome.iter().flatten().next() {
+        if let Some(first) = run.findings.first() {
             let _ = writeln!(out, "            e.g.:  {first}");
         }
     }

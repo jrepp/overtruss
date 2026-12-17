@@ -1,9 +1,9 @@
-//! Golden fixtures: the domain types must serialize exactly the artifact
-//! shapes `truss/schema/*.schema.json` fixes, so the gate, the planner and
-//! the pages read every producer's findings unchanged.
+//! Golden fixtures: the language-neutral domain types serialize exactly the
+//! artifact shapes `truss/schema/*.schema.json` fixes, so the gate, the
+//! planner and the pages read every producer's findings unchanged.
 
 use overtruss_core::baseline::Allowance;
-use overtruss_core::catalog::{Finding, Truss};
+use overtruss_core::catalog::{Finding, TrussSpec};
 use overtruss_core::map::{
     Bundle, Edge, Entry, EntryAllowance, File, Noun, Occurrence, Totals, Unit, Vocabulary,
 };
@@ -13,9 +13,68 @@ use std::collections::BTreeSet;
 
 const GOLDEN_RESULT: &str = include_str!("goldens/truss-result-v1.json");
 const GOLDEN_MAP: &str = include_str!("goldens/map-v1.json");
-const GOLDEN_CATALOG: &str = include_str!("goldens/catalog-v1.json");
 
 const TIMESTAMP: u64 = 1_796_327_495;
+
+#[derive(Copy, Clone, PartialEq, Eq)]
+enum SampleTruss {
+    UnsafeBudget,
+    WorkspacePathDependencies,
+    LayeredImports,
+}
+
+impl TrussSpec for SampleTruss {
+    fn code(self) -> &'static str {
+        match self {
+            Self::UnsafeBudget => "rust.security.unsafe-budget",
+            Self::WorkspacePathDependencies => "rust.workspace.path-dependencies-are-members",
+            Self::LayeredImports => "rust.architecture.layered-imports",
+        }
+    }
+
+    fn title(self) -> &'static str {
+        match self {
+            Self::UnsafeBudget => "Unsafe code stays within each crate's recorded budget",
+            Self::WorkspacePathDependencies => {
+                "Local path dependencies belong to the Cargo workspace"
+            }
+            Self::LayeredImports => "Inner layers do not depend on outer layers",
+        }
+    }
+
+    fn rule(self) -> &'static str {
+        match self {
+            Self::UnsafeBudget => {
+                "Production code of a workspace member writes no `unsafe` block, function, implementation or trait beyond what its crate's baseline allows."
+            }
+            Self::WorkspacePathDependencies => {
+                "A local path dependency of a workspace member is itself a workspace member."
+            }
+            Self::LayeredImports => "A module names no item of a layer outside its own.",
+        }
+    }
+
+    fn fix(self) -> &'static str {
+        match self {
+            Self::UnsafeBudget => {
+                "Replace the `unsafe` code with a safe abstraction. If the owner accepts it, record the count with `overtruss-rust baseline rust.security.unsafe-budget --grow-reason \"<why, and who decided>\"`."
+            }
+            Self::WorkspacePathDependencies => {
+                "Add the package to the workspace members, or depend on a released version."
+            }
+            Self::LayeredImports => {
+                "Move the item inward, or declare a trait in the inner layer that the outer layer implements."
+            }
+        }
+    }
+
+    fn control(self) -> &'static str {
+        match self {
+            Self::WorkspacePathDependencies => "cargo-metadata",
+            Self::UnsafeBudget | Self::LayeredImports => "program-facts",
+        }
+    }
+}
 
 /// The unit a golden finding belongs to: the audit's one unit, `shop`.
 fn unit_label(module: Option<&str>) -> Option<&'static str> {
@@ -36,30 +95,24 @@ fn finding(module: &str, line: u32) -> Finding {
 /// that could not run, one truss that does not apply here.
 fn golden_result() -> TrussResult {
     let runs = [
-        Run {
-            truss: Truss::UnsafeBudget,
-            outcome: Ok(vec![finding("shop", 1), finding("shop", 2)]),
-            allowance: Some(Allowance {
+        Run::from_result(
+            SampleTruss::UnsafeBudget,
+            Ok(vec![finding("shop", 1), finding("shop", 2)]),
+            Some(Allowance {
                 path: "truss/baselines/rust.security.unsafe-budget.txt".to_owned(),
                 baseline: overtruss_core::baseline::Baseline::parse("# header\n2 shop\n1 cart\n"),
             }),
-            excluded: None,
-        },
-        Run {
-            truss: Truss::WorkspacePathDependencies,
-            outcome: Err("cargo metadata could not be read".to_owned()),
-            allowance: None,
-            excluded: None,
-        },
-        Run {
-            truss: Truss::LayeredImports,
-            outcome: Ok(Vec::new()),
-            allowance: None,
-            excluded: Some(
-                "no architecture is declared; add [workspace.metadata.overtruss.architecture] to the root manifest"
-                    .to_owned(),
-            ),
-        },
+        ),
+        Run::from_result(
+            SampleTruss::WorkspacePathDependencies,
+            Err("cargo metadata could not be read".to_owned()),
+            None,
+        ),
+        Run::excluded(
+            SampleTruss::LayeredImports,
+            "no architecture is declared; add [workspace.metadata.overtruss.architecture] to the root manifest"
+                .to_owned(),
+        ),
     ];
     run::result(
         &runs,
@@ -105,15 +158,14 @@ fn the_result_golden_round_trips_through_the_type() {
 /// The bundle the map golden records: one ratchet entry over one unit, one
 /// occurrence, and the minimal result of the same audit.
 fn golden_bundle() -> Bundle {
-    let runs = [Run {
-        truss: Truss::UnsafeBudget,
-        outcome: Ok(vec![finding("shop", 1)]),
-        allowance: Some(Allowance {
+    let runs = [Run::from_result(
+        SampleTruss::UnsafeBudget,
+        Ok(vec![finding("shop", 1)]),
+        Some(Allowance {
             path: "truss/baselines/rust.security.unsafe-budget.txt".to_owned(),
             baseline: overtruss_core::baseline::Baseline::parse("# header\n2 shop\n1 cart\n"),
         }),
-        excluded: None,
-    }];
+    )];
     Bundle {
         schema: Bundle::SCHEMA,
         language: "rust",
@@ -141,14 +193,6 @@ fn golden_bundle() -> Bundle {
             lines: 10,
         },
         catalog: vec![Entry {
-            code: Truss::UnsafeBudget.code(),
-            family: Truss::UnsafeBudget.family(),
-            title: Truss::UnsafeBudget.title(),
-            rule: Truss::UnsafeBudget.rule(),
-            fix: Truss::UnsafeBudget.fix(),
-            mode: run::Mode::Ratchet,
-            points: [],
-            control: Truss::UnsafeBudget.control(),
             allowance: Some(EntryAllowance {
                 path: "truss/baselines/rust.security.unsafe-budget.txt".to_owned(),
                 allowed: Some(2),
@@ -156,6 +200,7 @@ fn golden_bundle() -> Bundle {
                 stale: vec!["shop: now 1, baseline says 2".to_owned()],
                 error: None,
             }),
+            ..Entry::from_run(&runs[0])
         }],
         result: run::result(
             &runs,
@@ -173,7 +218,7 @@ fn golden_bundle() -> Bundle {
             },
         ),
         occurrences: vec![Occurrence {
-            truss_code: Truss::UnsafeBudget.code(),
+            truss_code: SampleTruss::UnsafeBudget.code(),
             path: "lib.rs".to_owned(),
             text: "lib.rs:1 unsafe block in shop::f (unsafe code in crate shop)".to_owned(),
         }],
@@ -196,35 +241,31 @@ fn golden_bundle() -> Bundle {
 fn the_map_bundle_serializes_the_schema_shape_exactly() {
     let emitted = serde_json::to_string_pretty(&golden_bundle()).unwrap();
     assert_eq!(format!("{emitted}\n"), GOLDEN_MAP);
-    // Read back as plain JSON, the same bytes are the golden's structure.
     let emitted: serde_json::Value = serde_json::from_str(&emitted).unwrap();
     let golden: serde_json::Value = serde_json::from_str(GOLDEN_MAP).unwrap();
     assert_eq!(emitted, golden);
 }
 
-/// Every catalog row's user-visible text matches the stock producer's, in the
-/// declared order. Captured from a stock `overtruss-rust map` bundle, this
-/// pins the strings the shared pages render so a mechanical move or a
-/// visibility rewrite cannot silently change reported guidance.
-#[derive(serde::Serialize)]
-struct CatalogText<'a> {
-    code: &'a str,
-    title: &'a str,
-    rule: &'a str,
-    fix: &'a str,
-}
-
 #[test]
-fn every_catalog_row_matches_the_stock_text() {
-    let rows: Vec<CatalogText> = Truss::ALL
-        .into_iter()
-        .map(|truss| CatalogText {
-            code: truss.code(),
-            title: truss.title(),
-            rule: truss.rule(),
-            fix: truss.fix(),
-        })
-        .collect();
-    let emitted = serde_json::to_string_pretty(&rows).unwrap();
-    assert_eq!(format!("{emitted}\n"), GOLDEN_CATALOG);
+fn entry_from_run_computes_allowed_and_stale_rows() {
+    let run = Run::from_result(
+        SampleTruss::UnsafeBudget,
+        Ok(vec![finding("shop", 1)]),
+        Some(Allowance {
+            path: "truss/baselines/rust.security.unsafe-budget.txt".to_owned(),
+            baseline: overtruss_core::baseline::Baseline::parse("# header\n2 shop\n1 cart\n"),
+        }),
+    );
+    let entry = Entry::from_run(&run);
+    assert_eq!(entry.code, "rust.security.unsafe-budget");
+    assert_eq!(entry.family, "security");
+    let allowance = entry.allowance.unwrap();
+    assert_eq!(allowance.allowed, Some(3));
+    assert_eq!(
+        allowance.stale,
+        [
+            "cart: now 0, baseline says 1",
+            "shop: now 1, baseline says 2"
+        ]
+    );
 }

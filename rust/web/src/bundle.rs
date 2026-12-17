@@ -7,9 +7,8 @@
 
 use crate::audit::Run;
 use crate::config::CONFIG_NAME;
-use overtruss_core::baseline;
 use overtruss_core::map::{
-    Bundle, Edge, Entry, EntryAllowance, File, MapRun, Noun, Occurrence, Totals, Unit, Vocabulary,
+    Bundle, Edge, Entry, File, MapRun, Noun, Occurrence, Totals, Unit, Vocabulary,
 };
 use overtruss_core::result::Metrics;
 use std::collections::{BTreeMap, BTreeSet};
@@ -33,35 +32,6 @@ const VOCABULARY: Vocabulary = Vocabulary {
         incoming: "Used by",
     },
 };
-
-/// The mechanism behind every truss, for display: the css measurement the
-/// audit's metrics record.
-const CONTROL: &str = "css";
-
-/// A truss's recorded baseline and how the measured keys differ from it. A
-/// run that could not run says only what the baseline allows: its partial
-/// count would misstate the difference.
-fn allowance_of(run: &Run) -> Option<EntryAllowance> {
-    let allowance = run.allowance.as_ref()?;
-    let mut entry = EntryAllowance {
-        path: allowance.path.clone(),
-        allowed: None,
-        growth: Vec::new(),
-        stale: Vec::new(),
-        error: None,
-    };
-    let counts = baseline::counts(&run.findings);
-    match (&allowance.baseline, &run.error) {
-        (Err(error), _) => entry.error = Some(error.clone()),
-        (Ok(recorded), None) => {
-            entry.allowed = Some(recorded.total());
-            entry.growth = recorded.grown(&counts);
-            entry.stale = recorded.stale(&counts);
-        }
-        (Ok(recorded), Some(_)) => entry.allowed = Some(recorded.total()),
-    }
-    Some(entry)
-}
 
 /// The directory that holds a path, the label a result site carries: "."
 /// for a root-level file.
@@ -225,23 +195,7 @@ pub(crate) fn bundle(
             files: measured.len(),
             lines: measured.values().sum(),
         },
-        catalog: runs
-            .iter()
-            .map(|run| {
-                let truss = run.truss;
-                Entry {
-                    code: truss.code(),
-                    family: truss.family(),
-                    title: truss.title(),
-                    rule: truss.rule(),
-                    fix: truss.fix(),
-                    mode: run.mode(),
-                    points: [],
-                    control: CONTROL,
-                    allowance: allowance_of(run),
-                }
-            })
-            .collect(),
+        catalog: runs.iter().map(Entry::from_run).collect(),
         result,
         occurrences,
         units: units(measured, sources),

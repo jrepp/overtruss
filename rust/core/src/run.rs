@@ -4,7 +4,7 @@
 //! read its findings without an adapter.
 
 use crate::baseline::Allowance;
-use crate::catalog::{Finding, Truss};
+use crate::catalog::{Finding, TrussSpec};
 use crate::result::{
     Exclusion, Kind, Metrics, Outcome, Point, Producer, RatchetBaseline, Scope, Site, Status,
     TrussResult,
@@ -12,19 +12,64 @@ use crate::result::{
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// One truss and what its check concluded: findings, or why it did not run.
-pub struct Run {
-    pub truss: Truss,
-    pub outcome: Result<Vec<Finding>, String>,
-    /// The truss's baseline, when the workspace records one.
+/// One truss and what its check concluded: findings, optional completion
+/// failure (supporting both whole-check and partial-scan errors), baseline
+/// allowance, or exclusion reason.
+pub struct Run<T> {
+    pub truss: T,
+    pub findings: Vec<Finding>,
+    /// Why the check could not run over the whole target, when it could not.
+    /// Any findings gathered before or beside the error remain visible.
+    pub error: Option<String>,
+    /// Optional configuration key the check needs when the project gave none.
+    /// Leaves the outcome `not_run` without failing the audit.
+    pub needs_config: Option<String>,
+    /// The truss's baseline, when the project records one.
     pub allowance: Option<Allowance>,
-    /// Why the truss does not apply to this workspace, when it does not.
-    /// Such a truss stays in the catalog, has no outcome, and is listed as
-    /// excluded with this reason.
+    /// Why the truss does not apply here, when it does not. Such a truss stays
+    /// in the catalog, has no outcome, and is listed as excluded.
     pub excluded: Option<String>,
 }
 
-impl Run {
+impl<T> Run<T> {
+    /// Builds a run from a fallible check result.
+    pub fn from_result(
+        truss: T,
+        outcome: Result<Vec<Finding>, String>,
+        allowance: Option<Allowance>,
+    ) -> Self {
+        match outcome {
+            Ok(findings) => Self {
+                truss,
+                findings,
+                error: None,
+                needs_config: None,
+                allowance,
+                excluded: None,
+            },
+            Err(reason) => Self {
+                truss,
+                findings: Vec::new(),
+                error: Some(reason),
+                needs_config: None,
+                allowance,
+                excluded: None,
+            },
+        }
+    }
+
+    /// Builds a run for a truss that does not apply to the target project.
+    pub fn excluded(truss: T, reason: String) -> Self {
+        Self {
+            truss,
+            findings: Vec::new(),
+            error: None,
+            needs_config: None,
+            allowance: None,
+            excluded: Some(reason),
+        }
+    }
+
     /// A truss with a recorded baseline is a ratchet; any other is observed.
     pub fn mode(&self) -> Mode {
         if self.allowance.is_some() {
@@ -33,13 +78,14 @@ impl Run {
             Mode::Observe
         }
     }
+
+    pub fn has_error(&self) -> bool {
+        self.error.is_some()
+    }
 }
 
-/// How a truss is enforced. An audit reports and never blocks; `check`
-/// holds a truss with a recorded baseline to its ratchet, where only the
-/// keys above their rows fail, and reports every finding of a truss
-/// without one, failing on them.
-#[derive(Copy, Clone, Serialize)]
+/// How a truss is enforced in standalone native runs.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Mode {
     Observe,
@@ -56,41 +102,42 @@ impl Mode {
 }
 
 /// The outcome of one run: its findings clustered by the unit that owns each
-/// site, or why the check could not run. `unit_of` resolves a finding to the
-/// id of the unit that owns it, in the producer's own terms; the ids live in
-/// the producer's graph, which outlives the call. A finding of no unit
-/// belongs to no site.
-pub fn outcome<'m>(run: &Run, unit_of: impl for<'a> Fn(&'a Finding) -> Option<&'m str>) -> Outcome {
-    let truss_code = run.truss.code();
-    let findings = match &run.outcome {
-        Ok(findings) => findings,
-        Err(reason) => {
-            return Outcome {
-                truss_code: truss_code.to_owned(),
-                status: Status::NotRun,
-                existing_count: 0,
-                sites: Vec::new(),
-                detail: reason.clone(),
-                ratchet_baseline: None,
-            };
-        }
-    };
+/// site, or why the check could not run.
+pub fn outcome<'a, T: TrussSpec>(
+    run: &'a Run<T>,
+    unit_of: impl Fn(&'a Finding) -> Option<&'a str>,
+) -> Outcome {
     let mut sites: BTreeMap<&str, (usize, BTreeSet<&str>)> = BTreeMap::new();
-    for finding in findings {
+    for finding in &run.findings {
         if let Some(label) = unit_of(finding) {
             let site = sites.entry(label).or_default();
             site.0 += 1;
             site.1.extend(finding.file.as_deref());
         }
     }
+    let ratchet_baseline = run
+        .allowance
+        .as_ref()
+        .map(|allowance| match &allowance.baseline {
+            Ok(recorded) => RatchetBaseline {
+                entries: Some(recorded.entries()),
+                error: None,
+            },
+            Err(error) => RatchetBaseline {
+                entries: None,
+                error: Some(error.clone()),
+            },
+        });
     Outcome {
-        truss_code: truss_code.to_owned(),
-        status: if findings.is_empty() {
+        truss_code: run.truss.code().to_owned(),
+        status: if run.error.is_some() || run.needs_config.is_some() {
+            Status::NotRun
+        } else if run.findings.is_empty() {
             Status::Pass
         } else {
             Status::Violation
         },
-        existing_count: findings.len(),
+        existing_count: run.findings.len(),
         sites: sites
             .into_iter()
             .map(|(label, (count, files))| Site {
@@ -99,30 +146,20 @@ pub fn outcome<'m>(run: &Run, unit_of: impl for<'a> Fn(&'a Finding) -> Option<&'
                 files: files.into_iter().map(str::to_owned).collect(),
             })
             .collect(),
-        detail: String::new(),
-        // An audit counts all of a ratchet's debt, as the Go CLI's does, and
-        // says which baseline it read.
-        ratchet_baseline: run
-            .allowance
-            .as_ref()
-            .map(|allowance| match &allowance.baseline {
-                Ok(recorded) => RatchetBaseline {
-                    entries: Some(recorded.entries()),
-                    error: None,
-                },
-                Err(error) => RatchetBaseline {
-                    entries: None,
-                    error: Some(error.clone()),
-                },
-            }),
+        detail: run.error.clone().unwrap_or_else(|| {
+            run.needs_config
+                .as_ref()
+                .map(|key| format!("needs {key}"))
+                .unwrap_or_default()
+        }),
+        ratchet_baseline,
     }
 }
 
-/// The `truss-result/v1` artifact of an audit over `runs`. `tool` names the
-/// producing binary, in the artifact's `producer` field.
-pub fn result<'m>(
-    runs: &[Run],
-    unit_of: impl for<'a> Fn(&'a Finding) -> Option<&'m str>,
+/// The `truss-result/v1` artifact of an audit over `runs`.
+pub fn result<'a, T: TrussSpec>(
+    runs: &'a [Run<T>],
+    unit_of: impl Fn(&'a Finding) -> Option<&'a str>,
     tool: &str,
     version: &str,
     metrics: &Metrics,

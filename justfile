@@ -132,6 +132,8 @@ rust-test:
     OVERTRUSS_REGRESSION_CODE= cargo test --workspace --locked
     cargo run --quiet --locked -p overtruss-rust -- check --all
     cargo run --quiet --locked -p overtruss-rust -- llms | cmp - truss/llms.txt
+    cargo run --quiet --locked -p overtruss-web -- llms | cmp - truss/llms.txt
+    cargo run --quiet --locked -p overtruss-node -- llms | cmp - truss/llms.txt
     cargo run --quiet --locked -p overtruss-node -- check --all .
 
 jvm-tools:
@@ -237,9 +239,5 @@ ci: go-unit truss-acceptance self-check rust-test contract-test journeys vendore
 
 # Hold this repository's own web surface to the web design and accessibility
 # checks: the site, the shared report and manual pages, and the map page.
-web-check: web-tools
-    #!/usr/bin/env bash
-    set -euo pipefail
-    target/debug/overtruss-web list | awk '$1 != "css.a11y.contrast" { print $1 }' | while read -r code; do
-      target/debug/overtruss-web check "$code" .
-    done
+web-check:
+    cargo run --quiet --locked -p overtruss-web -- check --all .

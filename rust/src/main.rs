@@ -1,19 +1,18 @@
 mod arch;
 mod bundle;
 mod cargo;
+mod catalog;
 mod checks;
 mod facts;
 mod workspace;
 
-// The domain model moved to the core crate; the crate-wide paths stay.
-pub(crate) use overtruss_core::{baseline, catalog, map, result, run};
+pub(crate) use overtruss_core::{baseline, cli, map, result, run};
 
 use baseline::{Allowance, Baseline};
 use cargo::Metadata;
-use catalog::{Evidence, Finding, Truss};
+use catalog::{Evidence, Finding, Run, Truss};
 use facts::Facts;
 use result::{Metrics, Worker};
-use run::Run;
 
 use std::env;
 use std::ffi::OsString;
@@ -241,11 +240,7 @@ fn record_baseline(
     let counts = baseline::counts(&findings);
     let text = baseline::record(
         "overtruss-rust",
-        &baseline::Words {
-            code: truss.code(),
-            title: truss.title(),
-            rule: truss.rule(),
-        },
+        &baseline::words(truss),
         &counts,
         previous.as_ref(),
         grow_reason,
@@ -286,18 +281,8 @@ fn audit(manifest: &Path, jobs: usize) -> Result<Audit, String> {
     let runs: Vec<_> = Truss::ALL
         .into_iter()
         .map(|truss| match checks::exclusion(truss, declared) {
-            Some(reason) => Run {
-                truss,
-                outcome: Ok(Vec::new()),
-                allowance: None,
-                excluded: Some(reason),
-            },
-            None => Run {
-                truss,
-                outcome: gathered.findings(truss),
-                allowance: allowance(root, truss),
-                excluded: None,
-            },
+            Some(reason) => Run::excluded(truss, reason),
+            None => Run::from_result(truss, gathered.findings(truss), allowance(root, truss)),
         })
         .collect();
     let applied: Vec<_> = runs
@@ -320,7 +305,7 @@ fn audit(manifest: &Path, jobs: usize) -> Result<Audit, String> {
 /// Debt is the expected content of an inventory; an audit fails only when a
 /// check could not run.
 fn audit_exit(runs: &[Run]) -> ExitCode {
-    if runs.iter().any(|run| run.outcome.is_err()) {
+    if runs.iter().any(Run::has_error) {
         ExitCode::from(1)
     } else {
         ExitCode::SUCCESS
@@ -422,11 +407,7 @@ fn run(args: &[OsString]) -> Result<ExitCode, String> {
         [Some("version" | "--version")] => println!("overtruss-rust {version}"),
         [Some("--help" | "-h")] => println!("{USAGE}"),
         [Some("llms")] => print!("{}", include_str!("../../truss/llms.txt")),
-        [Some("list")] => {
-            for truss in Truss::ALL {
-                println!("{}  {}", truss.code(), truss.title());
-            }
-        }
+        [Some("list")] => print!("{}", cli::format_list(&Truss::ALL)),
         [Some("graph")] => {
             let gathered = gather(&options.manifest, true, options.jobs, |_| Ok(()))?;
             let facts = gathered.facts.ok_or(USAGE)??;
@@ -480,10 +461,7 @@ fn run(args: &[OsString]) -> Result<ExitCode, String> {
             }
             std::fs::write(&file, encode(&bundle)? + "\n")
                 .map_err(|error| format!("writing {}: {error}", file.display()))?;
-            let found = audit
-                .runs
-                .iter()
-                .filter(|run| matches!(&run.outcome, Ok(findings) if !findings.is_empty()));
+            let found = audit.runs.iter().filter(|run| !run.findings.is_empty());
             println!(
                 "overtruss-rust: {} trusses, {} with findings; map bundle written to {}",
                 audit.runs.len(),

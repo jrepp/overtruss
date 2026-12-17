@@ -23,6 +23,7 @@ mod tokens;
 use catalog::Truss;
 use config::{CONFIG_NAME, Config};
 use overtruss_core::baseline::{self, Allowance, Baseline};
+use overtruss_core::cli;
 use overtruss_core::result::Metrics;
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
@@ -32,8 +33,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-const USAGE: &str = "overtruss-web version | list
-overtruss-web check CODE ROOT | audit [--json] ROOT
+const USAGE: &str = "overtruss-web version | list | llms
+overtruss-web check CODE ROOT | check --all ROOT | audit [--json] ROOT
 overtruss-web map [--data FILE] ROOT
 overtruss-web baseline CODE ROOT [--grow-reason TEXT]";
 
@@ -56,39 +57,21 @@ fn run(args: &[OsString]) -> Result<ExitCode, String> {
     match words.as_slice() {
         [Some("version" | "--version")] => println!("overtruss-web {version}"),
         [Some("--help" | "-h")] => println!("{USAGE}"),
-        [Some("list")] => {
-            for truss in Truss::ALL {
-                println!("{}  {}", truss.code(), truss.title());
-            }
+        [Some("llms")] => print!("{}", include_str!("../../../truss/llms.txt")),
+        [Some("list")] => print!("{}", cli::format_list(&Truss::ALL)),
+        [Some("check"), Some("--all"), Some(_)] => {
+            return check_all(Path::new(&args[2]));
         }
         [Some("check"), Some(_), Some(_)] => {
             return check(&args[1], Path::new(&args[2]));
         }
         [Some("check"), ..] => return Err(USAGE.into()),
-        [Some("baseline"), rest @ ..] => {
-            let mut grow_reason: Option<&str> = None;
-            let mut expect_reason = false;
-            let mut positional: Vec<&str> = Vec::new();
-            for arg in rest.iter().filter_map(|word| word.as_deref()) {
-                if expect_reason {
-                    grow_reason = Some(arg);
-                    expect_reason = false;
-                } else if arg == "--grow-reason" {
-                    expect_reason = true;
-                } else if positional.len() < 2 && !arg.starts_with('-') {
-                    positional.push(arg);
-                } else {
-                    return Err(USAGE.into());
-                }
-            }
-            if positional.len() != 2 {
+        [Some("baseline"), ..] => {
+            let (positional, grow_reason) = cli::parse_baseline_args(&args[1..], USAGE)?;
+            let [code, root] = positional.as_slice() else {
                 return Err(USAGE.into());
-            }
-            return record_baseline(
-                OsStr::new(positional[0]),
-                Path::new(positional[1]),
-                grow_reason,
-            );
+            };
+            return record_baseline(OsStr::new(code), Path::new(root), grow_reason.as_deref());
         }
         [Some("audit"), ..] => {
             let mut json = false;
@@ -196,6 +179,73 @@ fn check(code: &OsString, root: &Path) -> Result<ExitCode, String> {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
+    })
+}
+
+/// Runs every applicable web truss over one walk of the audit root. Checks
+/// whose configuration section is absent are skipped.
+fn check_all(root: &Path) -> Result<ExitCode, String> {
+    let config = read_config(root)?;
+    let tree = sources(root, &config)?;
+    if !tree.errors.is_empty() {
+        return Err(tree.errors.join("; "));
+    }
+    let design = scan(&tree.sheets, &config)?;
+    let scans = Scans::new(&tree, &config);
+    let mut had_findings = false;
+    let mut had_errors = false;
+    for truss in Truss::ALL {
+        if !truss.takes_baseline() {
+            read_baseline(root, truss.code())?;
+            let verdict = scans.structural(truss);
+            if verdict.needs.is_some() {
+                continue;
+            }
+            if !verdict.findings.is_empty() {
+                had_findings = true;
+                for finding in &verdict.findings {
+                    println!("{} {finding}", truss.code());
+                }
+            }
+            if !verdict.errors.is_empty() {
+                had_errors = true;
+                for error in &verdict.errors {
+                    eprintln!("overtruss-web: {error}");
+                }
+            }
+            continue;
+        }
+        let findings: Vec<_> = design
+            .iter()
+            .filter(|slot| slot.truss == truss)
+            .map(|slot| slot.finding.clone())
+            .collect();
+        let rows = match read_baseline(root, truss.code())? {
+            None => findings.iter().map(|f| f.text.clone()).collect(),
+            Some(recorded) => {
+                let verdict = recorded.judge(&findings, &baseline::path(truss.code()));
+                for stale in verdict.stale {
+                    eprintln!(
+                        "overtruss-web: {} baseline is stale at {stale}; record the lower count to raise it",
+                        truss.code()
+                    );
+                }
+                verdict.rows
+            }
+        };
+        if !rows.is_empty() {
+            had_findings = true;
+            for row in &rows {
+                println!("{} {row}", truss.code());
+            }
+        }
+    }
+    Ok(if had_errors {
+        ExitCode::from(2)
+    } else if had_findings {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
     })
 }
 
@@ -321,6 +371,7 @@ fn audit_of(root: &Path) -> Result<Audit, String> {
             error,
             needs_config,
             allowance: allowance(root, truss.code()),
+            excluded: None,
         });
     }
     let metrics = Metrics {

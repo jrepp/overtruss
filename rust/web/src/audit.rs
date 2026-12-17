@@ -3,41 +3,27 @@
 //! gate, `overtruss report` and the map bundles read it without an adapter.
 
 use crate::catalog::Truss;
-use overtruss_core::baseline::Allowance;
 use overtruss_core::catalog::Finding;
-use overtruss_core::result::{
-    Exclusion, Kind, Metrics, Outcome, Point, Producer, RatchetBaseline, Scope, Site, Status,
-    TrussResult,
-};
-use overtruss_core::run::Mode;
-use std::collections::{BTreeMap, BTreeSet};
+use overtruss_core::result::{Exclusion, Metrics, Outcome, Status, TrussResult};
+use overtruss_core::run;
 use std::fmt::Write;
 
-/// One truss and what its check concluded over the audit root. A run can
-/// hold findings and an error at once: a file that fails to parse leaves
-/// the outcome not run while the findings of the files that did parse stay
-/// visible, the way the JVM and TypeScript frontends report a partial run.
-pub struct Run {
-    pub truss: Truss,
-    pub findings: Vec<Finding>,
-    /// Why the check could not run over the whole root, when it could not.
-    pub error: Option<String>,
-    /// The configuration key the check needs when the project gave none. The
-    /// outcome is not run, and the audit still succeeds: the project has not
-    /// asked for this check.
-    pub needs_config: Option<String>,
-    /// The truss's baseline, when the audit root records one.
-    pub allowance: Option<Allowance>,
+/// One truss and what its check concluded over the audit root, backed by
+/// the shared core [`run::Run`].
+pub type Run = run::Run<Truss>;
+
+fn directory_unit(finding: &Finding) -> Option<&str> {
+    let file = finding.file.as_deref().unwrap_or_default();
+    Some(match file.rsplit_once('/') {
+        Some((directory, _)) => directory,
+        None => ".",
+    })
 }
 
-impl Run {
-    /// A truss with a recorded baseline is a ratchet; any other is observed.
-    pub fn mode(&self) -> Mode {
-        if self.allowance.is_some() {
-            Mode::Ratchet
-        } else {
-            Mode::Observe
-        }
+fn file_unit(finding: &Finding) -> Option<&str> {
+    match finding.file.as_deref().unwrap_or_default() {
+        "" => Some("."),
+        file => Some(file),
     }
 }
 
@@ -45,68 +31,14 @@ impl Run {
 /// holds them — kept even when the run was partial — or, beside them, why
 /// the check could not run.
 pub fn outcome(run: &Run) -> Outcome {
-    outcome_by(run, |file| match file.rsplit_once('/') {
-        Some((directory, _)) => directory,
-        None => ".",
-    })
-}
-
-/// The outcome of one run with sites clustered by `label_of` over each
-/// finding's root-relative file path.
-pub fn outcome_by<'a>(run: &'a Run, label_of: impl Fn(&'a str) -> &'a str) -> Outcome {
-    let mut sites: BTreeMap<&str, (usize, BTreeSet<&str>)> = BTreeMap::new();
-    for finding in &run.findings {
-        let file = finding.file.as_deref().unwrap_or_default();
-        let label = label_of(file);
-        let site = sites.entry(label).or_default();
-        site.0 += 1;
-        site.1.insert(file);
-    }
-    Outcome {
-        truss_code: run.truss.code().to_owned(),
-        status: if run.error.is_some() || run.needs_config.is_some() {
-            Status::NotRun
-        } else if run.findings.is_empty() {
-            Status::Pass
-        } else {
-            Status::Violation
-        },
-        existing_count: run.findings.len(),
-        sites: sites
-            .into_iter()
-            .map(|(label, (count, files))| Site {
-                label: label.to_owned(),
-                count,
-                files: files.into_iter().map(str::to_owned).collect(),
-            })
-            .collect(),
-        detail: run.error.clone().unwrap_or_else(|| {
-            run.needs_config
-                .as_ref()
-                .map(|key| format!("needs {key}"))
-                .unwrap_or_default()
-        }),
-        // An audit counts all of a ratchet's debt, as the Go CLI's does, and
-        // says which baseline it read.
-        ratchet_baseline: run
-            .allowance
-            .as_ref()
-            .map(|allowance| match &allowance.baseline {
-                Ok(recorded) => RatchetBaseline {
-                    entries: Some(recorded.entries()),
-                    error: None,
-                },
-                Err(error) => RatchetBaseline {
-                    entries: None,
-                    error: Some(error.clone()),
-                },
-            }),
-    }
+    run::outcome(run, directory_unit)
 }
 
 /// The `truss-result/v1` artifact of an audit over `runs`.
 pub fn result(runs: &[Run], skipped: &[String], version: &str, metrics: &Metrics) -> TrussResult {
-    result_by(runs, skipped, version, metrics, outcome)
+    let mut artifact = run::result(runs, directory_unit, "overtruss-web", version, metrics);
+    artifact.excluded = exclusions(runs, skipped);
+    artifact
 }
 
 /// The `truss-result/v1` artifact with sites keyed by file path, matching
@@ -117,34 +49,9 @@ pub fn result_by_file(
     version: &str,
     metrics: &Metrics,
 ) -> TrussResult {
-    result_by(runs, skipped, version, metrics, |run| {
-        outcome_by(run, |file| if file.is_empty() { "." } else { file })
-    })
-}
-
-fn result_by(
-    runs: &[Run],
-    skipped: &[String],
-    version: &str,
-    metrics: &Metrics,
-    to_outcome: impl Fn(&Run) -> Outcome,
-) -> TrussResult {
-    TrussResult {
-        schema: TrussResult::SCHEMA.to_owned(),
-        registry_digest: None,
-        head_commit: None,
-        tree_dirty: None,
-        point: Point::Nightly,
-        kind: Kind::Audit,
-        scope: Scope { whole: true },
-        producer: Producer {
-            tool: "overtruss-web".to_owned(),
-            version: version.to_owned(),
-        },
-        outcomes: runs.iter().map(to_outcome).collect(),
-        excluded: exclusions(runs, skipped),
-        metrics: metrics.clone(),
-    }
+    let mut artifact = run::result(runs, file_unit, "overtruss-web", version, metrics);
+    artifact.excluded = exclusions(runs, skipped);
+    artifact
 }
 
 /// One exclusion per truss when the root holds regions extraction does
@@ -260,6 +167,7 @@ mod tests {
             error: None,
             needs_config: None,
             allowance: None,
+            excluded: None,
         }
     }
 
@@ -315,6 +223,7 @@ mod tests {
             error: Some("site.css: parse error".to_owned()),
             needs_config: None,
             allowance: None,
+            excluded: None,
         };
         let outcome = outcome(&run);
         assert_eq!(outcome.status, Status::NotRun);
@@ -344,6 +253,7 @@ mod tests {
             error: Some("src/broken.ts: expected ';'.".to_owned()),
             needs_config: None,
             allowance: None,
+            excluded: None,
         };
         let outcome = outcome(&run);
         assert_eq!(outcome.status, Status::NotRun);
@@ -407,10 +317,11 @@ mod tests {
                 .collect(),
             error: None,
             needs_config: None,
-            allowance: Some(Allowance {
+            allowance: Some(overtruss_core::baseline::Allowance {
                 path: "truss/baselines/css.design.type-scale.txt".to_owned(),
                 baseline: Ok(baseline),
             }),
+            excluded: None,
         };
         let outcome = outcome(&run);
         let recorded = outcome.ratchet_baseline.unwrap();
@@ -447,7 +358,16 @@ mod tests {
         assert!(text.starts_with("# css.design.type-scale: "), "{text}");
         assert!(text.contains("1 site.css font-size:19px"), "{text}");
         assert!(text.contains("2 site.css font-weight:550"), "{text}");
-        assert_eq!(Baseline::parse(&text).unwrap().total(), 3);
+        let parsed = Baseline::parse(&text).unwrap();
+        let entry = overtruss_core::map::Entry::from_run(&Run::from_result(
+            Truss::TypeScale,
+            Ok(Vec::new()),
+            Some(overtruss_core::baseline::Allowance {
+                path: "b".to_owned(),
+                baseline: Ok(parsed),
+            }),
+        ));
+        assert_eq!(entry.allowance.unwrap().allowed, Some(3));
     }
 
     fn baseline_text(truss: Truss, counts: &Counts) -> String {
@@ -553,6 +473,14 @@ mod tests {
         );
         // The recorded file parses again and holds the debt.
         let reread = Baseline::parse(&recorded).unwrap();
-        assert_eq!(reread.total(), 2);
+        let entry = overtruss_core::map::Entry::from_run(&Run::from_result(
+            Truss::TypeScale,
+            Ok(Vec::new()),
+            Some(overtruss_core::baseline::Allowance {
+                path: "b".to_owned(),
+                baseline: Ok(reread),
+            }),
+        ));
+        assert_eq!(entry.allowance.unwrap().allowed, Some(2));
     }
 }

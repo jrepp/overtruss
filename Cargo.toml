@@ -54,6 +54,7 @@ units = [
 name = "model"
 units = [
   "overtruss_rust::arch",
+  "overtruss_rust::catalog",
   "overtruss_core",
   "overtruss_web::catalog",
   "overtruss_web::config",
