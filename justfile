@@ -1,16 +1,21 @@
 build:
     go build -o bin/overtruss ./cmd/overtruss
+    go build -o bin/gomove ./cmd/gomove
 
 format-catalog:
     node site/scripts/catalog-format.mjs
 
-# Install the Go CLI from this checkout into ~/.local/bin.
-install:
-    GOBIN="$HOME/.local/bin" go install ./cmd/overtruss
+# Install every OverTruss CLI from this checkout into ~/.local/bin.
+install: install-go install-rust install-web install-node
+
+# Install the Go CLIs (overtruss and gomove) from this checkout into ~/.local/bin.
+install-go:
+    GOBIN="$HOME/.local/bin" go install ./cmd/overtruss ./cmd/gomove
 
 # Install a tagged version (e.g. v1.2.3-rc.1) into ~/.local/bin for preview.
 install-at version:
     GOBIN="$HOME/.local/bin" go install github.com/jrepp/overtruss/cmd/overtruss@{{version}}
+    GOBIN="$HOME/.local/bin" go install github.com/jrepp/overtruss/cmd/gomove@{{version}}
 
 # Install a candidate and preview it against a target repository root.
 preview version root:
@@ -22,25 +27,35 @@ preview version root:
 version-check version:
     go run ./cmd/versioncheck {{version}}
 
-# Install the experimental Rust CLI into the same directory.
+# Install the experimental Rust CLI into ~/.local/bin.
 install-rust:
-    cargo install --locked --path rust --root "$HOME/.local"
+    cargo install --force --locked --target-dir target --path rust --root "$HOME/.local"
 
-# Install the experimental Node.js CLI into the same directory.
+# Install the experimental web CLI into ~/.local/bin.
+install-web:
+    cargo install --force --locked --target-dir target --path rust/web --root "$HOME/.local"
+
+# Install the experimental Node.js CLI into ~/.local/bin.
 install-node:
-    cargo install --locked --path rust/node --root "$HOME/.local"
+    cargo install --force --locked --target-dir target --path rust/node --root "$HOME/.local"
 
-# Install a released or candidate Rust CLI binary (e.g. v1.2.3-rc.1) for this host.
+# Install released or candidate Rust CLI binaries (e.g. v1.2.3-rc.1) for this host.
 install-rust-at version:
     #!/usr/bin/env bash
     set -euo pipefail
-    archive="overtruss-rust-$(rustc -vV | sed -n 's/^host: //p').tar.gz"
+    host="$(rustc -vV | sed -n 's/^host: //p')"
     work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
-    gh release download {{version}} --repo jrepp/overtruss --dir "$work" --pattern "$archive" --pattern SHA256SUMS
+    gh release download {{version}} --repo jrepp/overtruss --dir "$work" --pattern "overtruss-*-$host.tar.gz" --pattern SHA256SUMS
+    test -f "$work/overtruss-rust-$host.tar.gz"
     (cd "$work" && shasum -a 256 --ignore-missing --check SHA256SUMS)
     mkdir -p "$HOME/.local/bin"
-    tar -xzf "$work/$archive" -C "$HOME/.local/bin" overtruss-rust
-    "$HOME/.local/bin/overtruss-rust" version
+    for bin in overtruss-rust overtruss-web overtruss-node; do
+      archive="$work/$bin-$host.tar.gz"
+      if [[ -f "$archive" ]]; then
+        tar -xzf "$archive" -C "$HOME/.local/bin" "$bin"
+        "$HOME/.local/bin/$bin" version
+      fi
+    done
 
 # Install a Rust candidate and run every native check against a Cargo workspace.
 preview-rust version manifest:

@@ -49,7 +49,7 @@ review the resulting diff. [Target format, moves and verification](docs/architec
 
 ## Install locally
 
-From an OverTruss checkout, run `just install` to build or update `~/.local/bin/overtruss`. For the experimental `overtruss-rust` CLI, run `just install-rust`.
+From an OverTruss checkout, run `just install` to build or update every CLI in `~/.local/bin`: `overtruss`, `gomove`, `overtruss-rust`, `overtruss-web`, and `overtruss-node`. To install a single component, run `just install-go`, `just install-rust`, `just install-web`, or `just install-node`.
 
 If `~/.local/bin` is missing from your `PATH`, add this line to your shell profile and reload it:
 

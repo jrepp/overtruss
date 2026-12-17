@@ -7,6 +7,12 @@ publish = false
 description = "Native structural checks for Node.js projects: JavaScript and TypeScript modules"
 repository = "https://github.com/jrepp/overtruss"
 
+# Release archives are named for cargo-binstall.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }.tar.gz"
+pkg-fmt = "tgz"
+bin-dir = "{ bin }{ binary-ext }"
+
 [dependencies]
 overtruss-core = { path = "../core" }
 serde = { version = "1", features = ["derive"] }
