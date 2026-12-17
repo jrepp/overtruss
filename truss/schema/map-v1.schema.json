@@ -22,7 +22,7 @@
       "const": "overtruss/map/v1"
     },
     "language": {
-      "description": "The first segment of every truss code in this bundle.",
+      "description": "The primary language or ecosystem identifier of this bundle (such as go, rust, css, javascript, or java).",
       "type": "string",
       "pattern": "^[a-z][a-z0-9]*$"
     },

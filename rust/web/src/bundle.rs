@@ -13,8 +13,6 @@ use overtruss_core::map::{
 };
 use overtruss_core::result::Metrics;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
-use std::process::Command;
 
 /// The terms the pages print for the parts of an audit root, in the audit's
 /// own words.
@@ -134,14 +132,14 @@ fn relative_imports(source: &str) -> Vec<String> {
 
 /// The bundle's units: one per measured file, grouped by its directory,
 /// with resolved relative import edges between audited files.
-fn units(root: &Path, measured: &BTreeMap<String, usize>) -> Vec<Unit> {
+fn units(measured: &BTreeMap<String, usize>, sources: &BTreeMap<String, String>) -> Vec<Unit> {
     measured
         .iter()
         .map(|(path, lines)| {
             let mut depends_on = BTreeSet::new();
             let base_dir = directory_of(path);
-            if let Ok(source) = std::fs::read_to_string(root.join(path)) {
-                for spec in relative_imports(&source) {
+            if let Some(source) = sources.get(path) {
+                for spec in relative_imports(source) {
                     let normalized = normalize_rel(&base_dir, &spec);
                     for candidate in [
                         normalized.clone(),
@@ -172,53 +170,22 @@ fn units(root: &Path, measured: &BTreeMap<String, usize>) -> Vec<Unit> {
         .collect()
 }
 
-struct GitMeta {
-    head_commit: String,
-    committed: String,
-    tree_dirty: bool,
-}
-
-fn git_meta(root: &Path) -> Option<GitMeta> {
-    let head = Command::new("git")
-        .args(["rev-parse", "HEAD"])
-        .current_dir(root)
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-        .filter(|s| !s.is_empty())?;
-    let committed = Command::new("git")
-        .args(["show", "-s", "--format=%cI", "HEAD"])
-        .current_dir(root)
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-        .filter(|s| !s.is_empty())?;
-    let tree_dirty = Command::new("git")
-        .args(["status", "--porcelain"])
-        .current_dir(root)
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| !String::from_utf8_lossy(&o.stdout).trim().is_empty())
-        .unwrap_or(false);
-    Some(GitMeta {
-        head_commit: head,
-        committed,
-        tree_dirty,
-    })
+pub(crate) struct GitMeta {
+    pub head_commit: String,
+    pub committed: String,
+    pub tree_dirty: bool,
 }
 
 /// The `overtruss/map/v1` bundle of an audit: the same runs and result the
 /// audit emits, the catalog with each ratchet's recorded allowance, one
 /// occurrence per finding, and one unit per measured file.
 pub(crate) fn bundle(
-    root: &Path,
     project: &str,
     runs: &[Run],
     skipped: &[String],
     measured: &BTreeMap<String, usize>,
+    sources: &BTreeMap<String, String>,
+    git: Option<GitMeta>,
     version: &str,
     metrics: &Metrics,
 ) -> Bundle {
@@ -237,8 +204,8 @@ pub(crate) fn bundle(
             });
         }
     }
-    let mut result = crate::audit::result(runs, skipped, version, metrics);
-    let run = if let Some(git) = git_meta(root) {
+    let mut result = crate::audit::result_by_file(runs, skipped, version, metrics);
+    let run = if let Some(git) = git {
         result.head_commit = Some(git.head_commit);
         result.tree_dirty = Some(git.tree_dirty);
         Some(MapRun {
@@ -277,7 +244,7 @@ pub(crate) fn bundle(
             .collect(),
         result,
         occurrences,
-        units: units(root, measured),
+        units: units(measured, sources),
         coverage_note: "overtruss-web does not read a coverage profile yet",
         run,
     }

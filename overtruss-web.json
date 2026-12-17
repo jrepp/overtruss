@@ -18,8 +18,13 @@
     700,
     900
   ],
+  "a11y-documents": [
+    "truss/manual.html"
+  ],
   "exclude": [
     "site/dist",
-    "rust/web/tests/fixtures"
+    "rust/web/tests/fixtures",
+    "rust/node/tests/fixtures",
+    "internal/apicontract/testdata"
   ]
 }

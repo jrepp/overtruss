@@ -19,6 +19,12 @@ export const resultShape = ajv.getSchema(
 
 const repeated = (values) => values.filter((value, at) => values.indexOf(value) !== at);
 
+const ecosystemPrefixes = {
+  css: ["css", "html"],
+  java: ["java", "kotlin"],
+  javascript: ["javascript", "typescript"],
+};
+
 // violations returns one sentence per broken rule; an empty list conforms.
 export function violations(bundle) {
   if (!shape(bundle)) {
@@ -28,12 +34,15 @@ export function violations(bundle) {
   const codes = bundle.catalog.map((truss) => truss.code);
   const units = bundle.units.map((unit) => unit.id);
   const files = bundle.units.flatMap((unit) => unit.files.map((file) => file.path));
+  const allowedLanguages = ecosystemPrefixes[bundle.language] ?? [bundle.language];
   for (const code of repeated(codes)) found.push(`catalog repeats ${code}`);
   for (const id of repeated(units)) found.push(`units repeat ${id}`);
   for (const path of repeated(files)) found.push(`file ${path} belongs to more than one unit`);
   for (const truss of bundle.catalog) {
     const [language, family] = truss.code.split(".");
-    if (language !== bundle.language) found.push(`${truss.code} is not a ${bundle.language} code`);
+    if (!allowedLanguages.includes(language)) {
+      found.push(`${truss.code} is not a ${bundle.language} code`);
+    }
     if (family !== truss.family) found.push(`${truss.code} is filed under family ${truss.family}`);
   }
   for (const unit of bundle.units) {

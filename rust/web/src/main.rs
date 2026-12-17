@@ -29,7 +29,7 @@ use std::collections::BTreeMap;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "overtruss-web version | list
@@ -247,6 +247,9 @@ struct Audit {
     /// root-relative path: the standalone stylesheets and scripts, and the
     /// host files whose embedded blocks they read.
     measured: BTreeMap<String, usize>,
+    /// Raw source text of every measured file, retained so `map` resolves
+    /// relative imports without reading the file system a second time.
+    sources: BTreeMap<String, String>,
     metrics: Metrics,
 }
 
@@ -329,14 +332,15 @@ fn audit_of(root: &Path) -> Result<Audit, String> {
             trusses: Truss::ALL.len(),
         }],
     };
-    let measured = match loaded {
-        Ok((_, tree)) => tree.lines,
-        Err(_) => BTreeMap::new(),
+    let (measured, sources) = match loaded {
+        Ok((_, tree)) => (tree.lines, tree.raw),
+        Err(_) => (BTreeMap::new(), BTreeMap::new()),
     };
     Ok(Audit {
         runs,
         skipped,
         measured,
+        sources,
         metrics,
     })
 }
@@ -350,11 +354,12 @@ fn audit_of(root: &Path) -> Result<Audit, String> {
 fn map(root: &Path, data: Option<&str>, version: &str) -> Result<ExitCode, String> {
     let audit = audit_of(root)?;
     let bundle = bundle::bundle(
-        root,
         &project_name(root),
         &audit.runs,
         &audit.skipped,
         &audit.measured,
+        &audit.sources,
+        git_meta(root),
         version,
         &audit.metrics,
     );
@@ -389,6 +394,38 @@ fn project_name(root: &Path) -> String {
         .map(|name| name.to_string_lossy().into_owned())
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| root.display().to_string())
+}
+
+fn git_meta(root: &Path) -> Option<bundle::GitMeta> {
+    let head = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(root)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .filter(|s| !s.is_empty())?;
+    let committed = Command::new("git")
+        .args(["show", "-s", "--format=%cI", "HEAD"])
+        .current_dir(root)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .filter(|s| !s.is_empty())?;
+    let tree_dirty = Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(root)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| !String::from_utf8_lossy(&o.stdout).trim().is_empty())
+        .unwrap_or(false);
+    Some(bundle::GitMeta {
+        head_commit: head,
+        committed,
+        tree_dirty,
+    })
 }
 
 /// What one structural truss concluded over the tree: its findings, the
@@ -640,6 +677,8 @@ struct Tree {
     /// lands here only when a scanner reads it: a stylesheet or script
     /// outright, or a host file holding at least one readable block.
     lines: BTreeMap<String, usize>,
+    /// Raw source text of every measured file, keyed by path.
+    raw: BTreeMap<String, String>,
     errors: Vec<String>,
     /// Notes for the regions extraction did not scan, each already naming
     /// its host file and line.
@@ -665,6 +704,7 @@ fn sources(root: &Path, config: &Config) -> Result<Tree, String> {
     tree.sheets.retain(|(file, _)| config.reads(file));
     tree.scripts.retain(|(file, _)| config.reads(file));
     tree.lines.retain(|file, _| config.reads(file));
+    tree.raw.retain(|file, _| config.reads(file));
     tree.skipped
         .retain(|note| config.reads(note.split_once(':').map(|(file, _)| file).unwrap_or(note)));
     tree.sheets.sort_by(|a, b| a.0.cmp(&b.0));
@@ -677,6 +717,7 @@ fn sources(root: &Path, config: &Config) -> Result<Tree, String> {
     tree.documents.sort_by(|a, b| a.0.cmp(&b.0));
     for (file, source) in &tree.documents {
         tree.lines.insert(file.clone(), source.lines().count());
+        tree.raw.insert(file.clone(), source.clone());
     }
     Ok(tree)
 }
@@ -711,11 +752,13 @@ fn collect(base: &Path, dir: &Path, tree: &mut Tree) -> Result<(), String> {
             "css" => {
                 let source = read(&path)?;
                 tree.lines.insert(relative.clone(), source.lines().count());
+                tree.raw.insert(relative.clone(), source.clone());
                 tree.sheets.push((relative, source));
             }
             "ts" | "tsx" | "js" | "jsx" => {
                 let source = read(&path)?;
                 tree.lines.insert(relative.clone(), source.lines().count());
+                tree.raw.insert(relative.clone(), source.clone());
                 tree.scripts.push((relative, source));
             }
             "astro" | "html" => {
@@ -747,6 +790,7 @@ fn embedded(file: &str, source: &str, tree: &mut Tree) {
     // blocks; its line count is the file's own, not the blocks'.
     if !extracted.blocks.is_empty() {
         tree.lines.insert(file.to_owned(), source.lines().count());
+        tree.raw.insert(file.to_owned(), source.to_owned());
     }
     for block in &extracted.blocks {
         let padded = block.padded();

@@ -45,13 +45,19 @@ impl Run {
 /// holds them — kept even when the run was partial — or, beside them, why
 /// the check could not run.
 pub fn outcome(run: &Run) -> Outcome {
+    outcome_by(run, |file| match file.rsplit_once('/') {
+        Some((directory, _)) => directory,
+        None => ".",
+    })
+}
+
+/// The outcome of one run with sites clustered by `label_of` over each
+/// finding's root-relative file path.
+pub fn outcome_by<'a>(run: &'a Run, label_of: impl Fn(&'a str) -> &'a str) -> Outcome {
     let mut sites: BTreeMap<&str, (usize, BTreeSet<&str>)> = BTreeMap::new();
     for finding in &run.findings {
         let file = finding.file.as_deref().unwrap_or_default();
-        let label = match file.rsplit_once('/') {
-            Some((directory, _)) => directory,
-            None => ".",
-        };
+        let label = label_of(file);
         let site = sites.entry(label).or_default();
         site.0 += 1;
         site.1.insert(file);
@@ -100,6 +106,29 @@ pub fn outcome(run: &Run) -> Outcome {
 
 /// The `truss-result/v1` artifact of an audit over `runs`.
 pub fn result(runs: &[Run], skipped: &[String], version: &str, metrics: &Metrics) -> TrussResult {
+    result_by(runs, skipped, version, metrics, outcome)
+}
+
+/// The `truss-result/v1` artifact with sites keyed by file path, matching
+/// the file-level unit IDs in an `overtruss/map/v1` bundle.
+pub fn result_by_file(
+    runs: &[Run],
+    skipped: &[String],
+    version: &str,
+    metrics: &Metrics,
+) -> TrussResult {
+    result_by(runs, skipped, version, metrics, |run| {
+        outcome_by(run, |file| if file.is_empty() { "." } else { file })
+    })
+}
+
+fn result_by(
+    runs: &[Run],
+    skipped: &[String],
+    version: &str,
+    metrics: &Metrics,
+    to_outcome: impl Fn(&Run) -> Outcome,
+) -> TrussResult {
     TrussResult {
         schema: TrussResult::SCHEMA.to_owned(),
         registry_digest: None,
@@ -112,7 +141,7 @@ pub fn result(runs: &[Run], skipped: &[String], version: &str, metrics: &Metrics
             tool: "overtruss-web".to_owned(),
             version: version.to_owned(),
         },
-        outcomes: runs.iter().map(outcome).collect(),
+        outcomes: runs.iter().map(to_outcome).collect(),
         excluded: exclusions(runs, skipped),
         metrics: metrics.clone(),
     }

@@ -91,8 +91,20 @@ jobs:
       - run: rustup component add rustfmt clippy rust-src
       - run: just contract-test
 
+  web:
+    name: Web / native checks and acceptance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: extractions/setup-just@v4
+      - run: just web-check
+      - run: just web-acceptance
+
   publish:
-    needs: [go, rust, site, contract, language-imports]
+    needs: [go, rust, site, contract, language-imports, web]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
       contents: read

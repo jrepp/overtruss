@@ -84,9 +84,11 @@ regression code:
       go.*) OVERTRUSS_ACCEPTANCE=1 go test -count=1 -v ./cmd/overtruss -run '^Test(TrussAcceptance|AcceptanceIndexCoversEveryTruss)$' ;;
       rust.*) cargo test --locked -p overtruss-rust --test acceptance -- acceptance_index_covers_every_truss truss_acceptance ;;
       java.*|kotlin.*) just jvm-acceptance "$1" ;;
-      css.*) just web-acceptance "$1" ;;
+      css.*|html.*) just web-acceptance "$1" ;;
       javascript.*) cargo test --locked -p overtruss-node --test fixtures ;;
-      *) echo "expected a Go, Rust, Java, Kotlin, CSS or JavaScript truss code" >&2; exit 2 ;;
+      typescript.contract.*|contract.*) go test -count=1 -v ./cmd/overtruss -run '^TestAPIContractWorkedAcceptance$' ;;
+      typescript.*) python3 -B -m unittest test-support/test_language_imports.py -k test_module_import_policy ;;
+      *) echo "expected a Go, Rust, Java, Kotlin, CSS, HTML, JavaScript, TypeScript or Contract truss code" >&2; exit 2 ;;
     esac
 
 [positional-arguments]
@@ -130,6 +132,7 @@ rust-test:
     OVERTRUSS_REGRESSION_CODE= cargo test --workspace --locked
     cargo run --quiet --locked -p overtruss-rust -- check --all
     cargo run --quiet --locked -p overtruss-rust -- llms | cmp - truss/llms.txt
+    cargo run --quiet --locked -p overtruss-node -- check --all .
 
 jvm-tools:
     mvn -q -f java/pom.xml package
@@ -226,14 +229,17 @@ contract-test: site-test
     go run ./cmd/overtruss map --out "$work/map.html" --data "$work/go.json" >/dev/null || [[ $? -eq 1 ]]
     cargo run --quiet --locked -p overtruss-rust -- map --data "$work/rust.json" >/dev/null || [[ $? -eq 1 ]]
     cargo run --quiet --locked -p overtruss-node -- map --data "$work/node.json" . >/dev/null || [[ $? -eq 1 ]]
-    node site/test/contract.mjs "$work/go.json" "$work/rust.json" "$work/node.json"
+    cargo run --quiet --locked -p overtruss-web -- map --data "$work/web.json" . >/dev/null || [[ $? -eq 1 ]]
+    node site/test/contract.mjs "$work/go.json" "$work/rust.json" "$work/node.json" "$work/web.json"
 
 [parallel]
 ci: go-unit truss-acceptance self-check rust-test contract-test journeys vendored-consumer design-check language-imports web-check web-acceptance
 
-# Hold this repository's own web surface to the web design checks: the
-# site, the shared report and manual pages, and the generated map page.
-web-check:
-    cargo run --quiet --locked -p overtruss-web -- check css.design.type-scale .
-    cargo run --quiet --locked -p overtruss-web -- check css.design.type-weight-set .
-    cargo run --quiet --locked -p overtruss-web -- check css.design.tokens-defined .
+# Hold this repository's own web surface to the web design and accessibility
+# checks: the site, the shared report and manual pages, and the map page.
+web-check: web-tools
+    #!/usr/bin/env bash
+    set -euo pipefail
+    target/debug/overtruss-web list | awk '$1 != "css.a11y.contrast" { print $1 }' | while read -r code; do
+      target/debug/overtruss-web check "$code" .
+    done
