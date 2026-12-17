@@ -1,5 +1,5 @@
 import unittest
-from check import dependents
+from check import dependents, findings_payload
 
 
 class ImpactTest(unittest.TestCase):
@@ -15,3 +15,11 @@ class ImpactTest(unittest.TestCase):
         self.assertEqual(dependents(graph, "other"), [])
         with self.assertRaises(ValueError):
             dependents(graph, "missing")
+
+    def test_findings_v1_payload(self):
+        clean = findings_payload("shared", ["api", "worker"], 2)
+        self.assertEqual(clean, {"schema": "overtruss/findings/v1", "findings": []})
+        over = findings_payload("shared", ["api", "app", "worker"], 1)
+        self.assertEqual(over["schema"], "overtruss/findings/v1")
+        self.assertEqual(over["findings"][0]["key"], "shared")
+        self.assertEqual(over["findings"][0]["weight"], 2)

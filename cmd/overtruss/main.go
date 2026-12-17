@@ -305,7 +305,7 @@ func (f *runFlags) loadRegistry() (registrySource, error) {
 	src, err := resolveRegistry(f.registry, f.inRoot)
 	if err == nil {
 		for _, check := range src.reg.Trusses {
-			if !strings.HasPrefix(string(check.ID), "go.") {
+			if check.Control.Tool != engine.ToolCommand && !strings.HasPrefix(string(check.ID), "go.") {
 				return registrySource{}, fmt.Errorf("%s: this executable runs Go trusses", check.ID)
 			}
 		}

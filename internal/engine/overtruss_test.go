@@ -996,3 +996,72 @@ func TestPlanValidatesExclusionsWithoutDroppingUnrelatedGroups(t *testing.T) {
 		})
 	}
 }
+
+func TestCommandControlValidationAndReportParsing(t *testing.T) {
+	validYAML := `schema: truss-registry/v1
+trusses:
+  - code: go.architecture.import-impact
+    family: architecture
+    title: Bounded package fan-in
+    rule: Core package has bounded transitive importers.
+    fix: Split shared dependencies.
+    mode: block
+    points: [ci]
+    waiver_role: review
+    control:
+      tool: command
+      command: [python3, scripts/check.py, shared, --max-dependents, "2", --findings]
+      input: go-import-graph/v1
+      timeout_seconds: 15
+`
+	reg, err := ParseRegistry([]byte(validYAML))
+	require.NoError(t, err)
+	require.Equal(t, "it runs a repository-owned command", reg.Trusses[0].RepositoryBound())
+	specs, err := BuildCheckPlan(reg, PointCI, KindEnforce)
+	require.NoError(t, err)
+	require.Len(t, specs, 1)
+	require.Equal(t, WorkerCommand, specs[0].Kind)
+
+	for _, bad := range []string{
+		`schema: truss-registry/v1
+trusses:
+  - code: go.architecture.import-impact
+    family: architecture
+    title: t
+    rule: r
+    mode: observe
+    points: [ci]
+    control: {tool: command}`,
+		`schema: truss-registry/v1
+trusses:
+  - code: go.architecture.import-impact
+    family: architecture
+    title: t
+    rule: r
+    mode: observe
+    points: [ci]
+    control: {tool: command, command: [echo], input: unknown-v1}`,
+		`schema: truss-registry/v1
+trusses:
+  - code: go.architecture.import-impact
+    family: architecture
+    title: t
+    rule: r
+    mode: observe
+    points: [ci]
+    control: {tool: scan, check: panics, command: [echo]}`,
+	} {
+		_, err := ParseRegistry([]byte(bad))
+		require.Error(t, err)
+	}
+
+	findings, err := ParseCommandReport([]byte(`{"schema":"overtruss/findings/v1","findings":[{"key":"shared","file":"shared/s.go","line":3,"weight":2,"message":"too many dependents"}]}`))
+	require.NoError(t, err)
+	require.Len(t, findings, 1)
+	require.Equal(t, 2, findings[0].Weight)
+
+	_, err = ParseCommandReport([]byte(`{"schema":"wrong/v1","findings":[]}`))
+	require.Error(t, err)
+	_, err = ParseCommandReport([]byte(`not json`))
+	require.Error(t, err)
+}

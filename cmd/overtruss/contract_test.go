@@ -190,3 +190,87 @@ export async function bypass(base: string) {
 	require.Equal(t, "GET", bundle.Observations[1].Method)
 	require.Equal(t, "/api/sessions/{param}", bundle.Observations[1].Path)
 }
+
+func TestCommandControlEndToEndAndFailClosed(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 is not on PATH")
+	}
+	absRepo, err := filepath.Abs(repoRoot)
+	require.NoError(t, err)
+	impactScript := filepath.Join(absRepo, "examples", "import-impact", "check.py")
+
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, moduleManifestFile), []byte("module example.test/impact\n\ngo 1.27.0\n"), 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "shared"), 0o750))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "a"), 0o750))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "b"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "shared/s.go"), []byte("package shared\nconst V = 1\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "a/a.go"), []byte("package a\nimport \"example.test/impact/shared\"\nconst X = shared.V\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "b/b.go"), []byte("package b\nimport \"example.test/impact/shared\"\nconst Y = shared.V\n"), 0o600))
+
+	reg := &engine.Registry{
+		Schema: engine.RegistrySchema,
+		Trusses: []engine.Truss{
+			{
+				ID:         "custom.architecture.import-impact",
+				Family:     "architecture",
+				Title:      "Bounded package dependents",
+				Rule:       "shared has at most 1 dependent package.",
+				Fix:        "Decouple callers.",
+				Mode:       engine.ModeBlock,
+				Points:     []engine.Point{engine.PointCI},
+				WaiverRole: "review",
+				Control: engine.Control{
+					Tool:    engine.ToolCommand,
+					Command: []string{"python3", impactScript, "shared", "--max-dependents", "1", "--findings"},
+					Input:   engine.CommandInputGoGraph,
+				},
+			},
+			{
+				ID:         "custom.architecture.bad-json",
+				Family:     "architecture",
+				Title:      "Malformed command output",
+				Rule:       "Fails closed.",
+				Mode:       engine.ModeBlock,
+				Points:     []engine.Point{engine.PointCI},
+				WaiverRole: "review",
+				Control: engine.Control{
+					Tool:    engine.ToolCommand,
+					Command: []string{"python3", "-c", "print('not-json')"},
+				},
+			},
+			{
+				ID:         "custom.architecture.exit-two",
+				Family:     "architecture",
+				Title:      "Command runtime error",
+				Rule:       "Fails closed.",
+				Mode:       engine.ModeBlock,
+				Points:     []engine.Point{engine.PointCI},
+				WaiverRole: "review",
+				Control: engine.Control{
+					Tool:    engine.ToolCommand,
+					Command: []string{"python3", "-c", "import sys; sys.exit(2)"},
+				},
+			},
+		},
+	}
+
+	b := newBindings(root, reg)
+	outcomes, err := workerRunner(b)(t.Context(), engine.WorkerSpec{
+		Kind:    engine.WorkerCommand,
+		Run:     engine.KindEnforce,
+		Trusses: []engine.Code{"custom.architecture.import-impact", "custom.architecture.bad-json", "custom.architecture.exit-two"},
+	}, engine.Scope{Whole: true})
+	require.NoError(t, err)
+	require.Len(t, outcomes, 3)
+
+	require.Equal(t, engine.StatusViolation, outcomes[0].Status)
+	require.Equal(t, 1, outcomes[0].NewCount)
+	require.Contains(t, outcomes[0].Detail, "2 dependent package(s) exceed limit 1")
+
+	require.Equal(t, engine.StatusNotRun, outcomes[1].Status)
+	require.Equal(t, engine.DecisionHold, decide(reg, engine.PointCI, engine.KindEnforce, outcomes[1]).Decision)
+
+	require.Equal(t, engine.StatusNotRun, outcomes[2].Status)
+	require.Equal(t, engine.DecisionHold, decide(reg, engine.PointCI, engine.KindEnforce, outcomes[2]).Decision)
+}

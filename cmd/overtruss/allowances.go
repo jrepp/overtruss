@@ -471,7 +471,11 @@ func reportPolicyChanges(report *allowanceComparison, before, after engine.Truss
 	if before.Rule != after.Rule {
 		report.ApprovalRequired = append(report.ApprovalRequired, policyChange{Code: before.ID, Reason: "enforced rule changed"})
 	}
-	if before.Control.Tool != after.Control.Tool || before.Control.Check != after.Control.Check || !slices.Equal(before.Control.Linters, after.Control.Linters) {
+	if before.Control.Tool != after.Control.Tool ||
+		before.Control.Check != after.Control.Check ||
+		!slices.Equal(before.Control.Linters, after.Control.Linters) ||
+		!slices.Equal(before.Control.Command, after.Control.Command) ||
+		before.Control.Input != after.Control.Input {
 		report.ApprovalRequired = append(report.ApprovalRequired, policyChange{Code: before.ID, Reason: "enforcement control changed"})
 	}
 	if before.Control.Target > after.Control.Target {

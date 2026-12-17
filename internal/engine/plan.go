@@ -283,7 +283,7 @@ func incompleteScopeError(p *Truss, out TrussOutcome, runScope Scope, action str
 }
 
 func ratchetable(p *Truss) bool {
-	return p.Control.Tool == ToolScan || p.Control.Tool == ToolGolangciLint || p.Control.Tool == ToolGoAnalysis || p.Control.Tool == ToolCoverage
+	return p.Control.Tool == ToolScan || p.Control.Tool == ToolGolangciLint || p.Control.Tool == ToolGoAnalysis || p.Control.Tool == ToolCoverage || p.Control.Tool == ToolCommand
 }
 
 // promoteGroup proposes the registry diff for an observe truss whose audit

@@ -1,18 +1,26 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jrepp/overtruss/internal/apicontract"
 	"github.com/jrepp/overtruss/internal/engine"
 )
+
+const defaultCommandTimeoutSeconds = 60
 
 const contractPolicyDefault = "truss/contracts.yml"
 
@@ -264,4 +272,108 @@ func contractResultArtifact(eval apicontract.Evaluation) engine.Result {
 		Producer: engine.Producer{Tool: "overtruss", Version: producerVersion()},
 		Outcomes: outcomes,
 	}
+}
+
+func (b bindings) commandTallies(ctx context.Context, trusses []engine.Code) (map[engine.Code]tally, error) {
+	tallies := make(map[engine.Code]tally, len(trusses))
+	var graphBytes []byte
+	loadGraph := func() ([]byte, error) {
+		if graphBytes != nil {
+			return graphBytes, nil
+		}
+		tree, err := b.tree()
+		if err != nil {
+			return nil, err
+		}
+		if tree.Module == "" {
+			return nil, errors.New("go-import-graph/v1 requires a Go module root")
+		}
+		data, err := json.Marshal(tree.DependencyGraph())
+		if err != nil {
+			return nil, fmt.Errorf("encode go-import-graph/v1: %w", err)
+		}
+		graphBytes = data
+		return graphBytes, nil
+	}
+	for _, id := range trusses {
+		p := trussByID(b.reg, id)
+		tallies[id] = b.runSingleCommand(ctx, p.Control, loadGraph)
+	}
+	return tallies, nil
+}
+
+func (b bindings) runSingleCommand(ctx context.Context, ctrl engine.Control, loadGraph func() ([]byte, error)) tally {
+	argv := ctrl.Command
+	if len(argv) == 0 || strings.TrimSpace(argv[0]) == "" {
+		return tally{unavailable: errors.New("command control has an empty command")}
+	}
+	exe, err := b.resolveCommandExecutable(argv[0])
+	if err != nil {
+		return tally{unavailable: err}
+	}
+	var stdin []byte
+	if ctrl.Input == engine.CommandInputGoGraph {
+		stdin, err = loadGraph()
+		if err != nil {
+			return tally{unavailable: err}
+		}
+	}
+	timeoutSeconds := ctrl.TimeoutSeconds
+	if timeoutSeconds <= 0 {
+		timeoutSeconds = defaultCommandTimeoutSeconds
+	}
+	runCtx, cancel := context.WithTimeout(ctx, time.Duration(timeoutSeconds)*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(runCtx, "overtruss-command")
+	cmd.Path = exe
+	cmd.Args = slices.Clone(argv)
+	cmd.Err = nil
+	cmd.Dir = b.root
+	cmd.Env = b.environ
+	if len(stdin) > 0 {
+		cmd.Stdin = bytes.NewReader(stdin)
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if runErr := cmd.Run(); runErr != nil {
+		if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+			return tally{unavailable: fmt.Errorf("command %s timed out after %ds", argv[0], timeoutSeconds)}
+		}
+		var exitErr *exec.ExitError
+		if !errors.As(runErr, &exitErr) || exitErr.ExitCode() != 1 {
+			return tally{unavailable: fmt.Errorf("command %s: %w: %s", argv[0], runErr, toolFailure(stderr.String()))}
+		}
+	}
+	reported, err := engine.ParseCommandReport(stdout.Bytes())
+	if err != nil {
+		return tally{unavailable: fmt.Errorf("command %s output: %w", argv[0], err)}
+	}
+	var out tally
+	for _, f := range reported {
+		file := filepath.ToSlash(f.File)
+		key := f.Key
+		if key == "" {
+			key = file
+		}
+		lineText := fmt.Sprintf("%s %s", file, f.Message)
+		if f.Line > 0 {
+			lineText = fmt.Sprintf("%s:%d %s", file, f.Line, f.Message)
+		}
+		out.addN(key, file, lineText, max(1, f.Weight))
+	}
+	return out
+}
+
+func (b bindings) resolveCommandExecutable(name string) (string, error) {
+	if filepath.IsLocal(name) && strings.ContainsAny(name, `/\`) {
+		candidate := filepath.Join(b.root, filepath.FromSlash(name))
+		if isExecutableFile(candidate) {
+			return candidate, nil
+		}
+	}
+	if resolved, ok := lookPathInEnv(name, b.environ); ok {
+		return resolved, nil
+	}
+	return "", fmt.Errorf("executable %q not found in repository or on PATH", name)
 }

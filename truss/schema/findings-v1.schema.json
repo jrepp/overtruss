@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jrepp.github.io/overtruss/schema/findings-v1.schema.json",
+  "title": "overtruss/findings/v1",
+  "description": "Structured findings emitted on stdout by a repository-owned `tool: command` check worker.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "findings"
+  ],
+  "properties": {
+    "schema": {
+      "const": "overtruss/findings/v1"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    }
+  },
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "message"
+      ],
+      "properties": {
+        "key": {
+          "description": "Optional baseline key. Defaults to `file` when omitted.",
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "description": "Repository-relative path or package directory owning the finding.",
+          "type": "string",
+          "minLength": 1
+        },
+        "line": {
+          "description": "Optional 1-based source line number.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "weight": {
+          "description": "Optional debt weight counted under `key` (minimum 1, default 1).",
+          "type": "integer",
+          "minimum": 1
+        },
+        "message": {
+          "description": "Human-readable description of the violation.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

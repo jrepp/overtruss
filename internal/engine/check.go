@@ -47,6 +47,7 @@ const (
 	WorkerQuery    WorkerKind = "codeql"        // deep queries (planned)
 	WorkerReview   WorkerKind = "review-gate"   // recorded verdicts at the head
 	WorkerCoverage WorkerKind = "coverage"      // one coverage profile, all targets
+	WorkerCommand  WorkerKind = "command"       // repository-owned command controls
 )
 
 // workerForTool maps a registry control tool to its check worker.
@@ -64,6 +65,8 @@ func workerForTool(t Tool) (WorkerKind, bool) {
 		return WorkerReview, true
 	case ToolCoverage:
 		return WorkerCoverage, true
+	case ToolCommand:
+		return WorkerCommand, true
 	}
 	return "", false
 }
