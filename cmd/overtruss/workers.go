@@ -225,6 +225,8 @@ func workerRunner(b bindings) engine.CheckRunner {
 				return nil, err
 			}
 			return b.judgeAll(spec, tallies), nil
+		case engine.WorkerProducer:
+			return b.runProducerWorker(ctx, spec)
 		case engine.WorkerQuery:
 			return nil, errors.New("CodeQL query worker is not implemented")
 		default:
@@ -503,6 +505,8 @@ func (b bindings) wholeTallies(ctx context.Context, ids []engine.Code) (map[engi
 			tallies, err = b.coverTallies(trusses)
 		case engine.ToolCommand:
 			tallies, err = b.commandTallies(ctx, trusses)
+		case engine.ToolProducer:
+			tallies, err = b.producerTallies(ctx, trusses)
 		case engine.ToolGolangciLint:
 			selected := b.selectLintControls(ctx, trusses)
 			if len(selected.missing) > 0 {

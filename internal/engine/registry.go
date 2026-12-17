@@ -90,12 +90,22 @@ const (
 	ToolCodeQL       Tool = "codeql"        // query engine (planned)
 	ToolCoverage     Tool = "coverage"      // a coverage profile against a target
 	ToolCommand      Tool = "command"       // repository-owned command emitting overtruss/findings/v1
+	ToolProducer     Tool = "producer"      // sibling language CLI (overtruss-rust, overtruss-web, overtruss-node, overtruss-jvm)
 )
 
 // Valid reports whether t is one of the defined tools.
 func (t Tool) Valid() bool {
 	switch t {
-	case ToolGolangciLint, ToolScan, ToolReviewGate, ToolGoAnalysis, ToolCodeQL, ToolCoverage, ToolCommand:
+	case ToolGolangciLint, ToolScan, ToolReviewGate, ToolGoAnalysis, ToolCodeQL, ToolCoverage, ToolCommand, ToolProducer:
+		return true
+	}
+	return false
+}
+
+// ValidProducer reports whether name is a supported language producer executable.
+func ValidProducer(name string) bool {
+	switch name {
+	case "overtruss-rust", "overtruss-web", "overtruss-node", "overtruss-jvm":
 		return true
 	}
 	return false
@@ -211,6 +221,9 @@ func (p Truss) RepositoryBound() string {
 	}
 	if p.Control.Tool == ToolCommand {
 		return "it runs a repository-owned command"
+	}
+	if p.Control.Tool == ToolProducer {
+		return "it delegates to an external language producer"
 	}
 	if len(p.Control.Include) > 0 {
 		return "its scope names paths of the repository that owns the registry"
@@ -388,23 +401,11 @@ func validateControl(p *Truss, label string) []error {
 			errs = append(errs, fmt.Errorf("%s: %s control needs a check; mark the truss planned until one exists", label, p.Control.Tool))
 		case p.Control.Tool == ToolCommand && (len(p.Control.Command) == 0 || strings.TrimSpace(p.Control.Command[0]) == ""):
 			errs = append(errs, fmt.Errorf("%s: command control needs a non-empty command argv", label))
+		case p.Control.Tool == ToolProducer && !ValidProducer(p.Control.Check):
+			errs = append(errs, fmt.Errorf("%s: producer control needs check set to overtruss-rust, overtruss-web, overtruss-node or overtruss-jvm", label))
 		}
 	}
-	if p.Control.Tool != ToolCommand {
-		if len(p.Control.Command) > 0 || p.Control.Input != CommandInputEmpty || p.Control.TimeoutSeconds != 0 {
-			errs = append(errs, fmt.Errorf("%s: only a command control takes command, input or timeout_seconds", label))
-		}
-	} else {
-		if p.Control.Check != "" {
-			errs = append(errs, fmt.Errorf("%s: command control takes command argv, not check", label))
-		}
-		if !p.Control.Input.Valid() {
-			errs = append(errs, fmt.Errorf("%s: unknown command input %q", label, p.Control.Input))
-		}
-		if p.Control.TimeoutSeconds < 0 {
-			errs = append(errs, fmt.Errorf("%s: timeout_seconds must not be negative", label))
-		}
-	}
+	errs = append(errs, validateCommandFields(p, label)...)
 	switch {
 	case p.Control.Tool == ToolCoverage && (p.Control.Target < 1 || p.Control.Target > 100):
 		errs = append(errs, fmt.Errorf("%s: coverage control needs a target between 1 and 100 percent", label))
@@ -415,6 +416,26 @@ func validateControl(p *Truss, label string) []error {
 		errs = append(errs, fmt.Errorf("%s: only a scan control takes include paths", label))
 	}
 	errs = append(errs, validateControlLimits(p, label)...)
+	return errs
+}
+
+func validateCommandFields(p *Truss, label string) []error {
+	if p.Control.Tool != ToolCommand {
+		if len(p.Control.Command) > 0 || p.Control.Input != CommandInputEmpty || p.Control.TimeoutSeconds != 0 {
+			return []error{fmt.Errorf("%s: only a command control takes command, input or timeout_seconds", label)}
+		}
+		return nil
+	}
+	var errs []error
+	if p.Control.Check != "" {
+		errs = append(errs, fmt.Errorf("%s: command control takes command argv, not check", label))
+	}
+	if !p.Control.Input.Valid() {
+		errs = append(errs, fmt.Errorf("%s: unknown command input %q", label, p.Control.Input))
+	}
+	if p.Control.TimeoutSeconds < 0 {
+		errs = append(errs, fmt.Errorf("%s: timeout_seconds must not be negative", label))
+	}
 	return errs
 }
 

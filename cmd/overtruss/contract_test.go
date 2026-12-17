@@ -274,3 +274,77 @@ func TestCommandControlEndToEndAndFailClosed(t *testing.T) {
 	require.Equal(t, engine.StatusNotRun, outcomes[2].Status)
 	require.Equal(t, engine.DecisionHold, decide(reg, engine.PointCI, engine.KindEnforce, outcomes[2]).Decision)
 }
+
+func TestProducerWorkerAndPolyglotAudit(t *testing.T) {
+	nodeCLI := nodeContractCLI(t)
+	binDir := filepath.Dir(nodeCLI)
+
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, moduleManifestFile), []byte("module example.test/poly\n\ngo 1.27.0\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "main.go"), []byte("package main\nfunc main() {}\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "package.json"), []byte(`{"name":"poly"}`), 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "src"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "src/bad.ts"), []byte("export function f() { try { work(); } catch {} }\n"), 0o600))
+
+	reg := &engine.Registry{
+		Schema: engine.RegistrySchema,
+		Trusses: []engine.Truss{
+			{
+				ID:         "javascript.errors.empty-catch",
+				Family:     "errors",
+				Title:      "Caught errors are handled",
+				Rule:       "Catch blocks hold at least one statement.",
+				Mode:       engine.ModeBlock,
+				Points:     []engine.Point{engine.PointCI},
+				WaiverRole: "review",
+				Control:    engine.Control{Tool: engine.ToolProducer, Check: "overtruss-node"},
+			},
+			{
+				ID:     "javascript.architecture.acyclic-modules",
+				Family: "architecture",
+				Title:  "Acyclic modules",
+				Rule:   "No import cycles.",
+				Mode:   engine.ModeObserve,
+				Points: []engine.Point{engine.PointNightly},
+				Control: engine.Control{
+					Tool:  engine.ToolProducer,
+					Check: "overtruss-node",
+				},
+			},
+		},
+	}
+
+	env := append(os.Environ(), "PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	b := newBindingsContext(t.Context(), root, reg, env)
+
+	enforceOut, err := workerRunner(b)(t.Context(), engine.WorkerSpec{
+		Kind:    engine.WorkerProducer,
+		Run:     engine.KindEnforce,
+		Trusses: []engine.Code{"javascript.errors.empty-catch"},
+	}, engine.Scope{Whole: true})
+	require.NoError(t, err)
+	require.Len(t, enforceOut, 1)
+	require.Equal(t, engine.StatusViolation, enforceOut[0].Status)
+	require.Equal(t, 1, enforceOut[0].NewCount)
+
+	auditOut, err := workerRunner(b)(t.Context(), engine.WorkerSpec{
+		Kind:    engine.WorkerProducer,
+		Run:     engine.KindAudit,
+		Trusses: []engine.Code{"javascript.errors.empty-catch", "javascript.architecture.acyclic-modules"},
+	}, engine.Scope{Whole: true})
+	require.NoError(t, err)
+	require.Len(t, auditOut, 2)
+	require.Equal(t, engine.StatusViolation, auditOut[0].Status)
+	require.Equal(t, engine.StatusPass, auditOut[1].Status)
+
+	var stdout, stderr bytes.Buffer
+	code := auditCmdWithConfig(t.Context(), &stdout, &stderr, []string{"--polyglot", "--json", "--root", root}, processConfig{environ: env})
+	require.Equal(t, 0, code, stderr.String())
+	var report struct {
+		Schema string       `json:"schema"`
+		Inputs []auditInput `json:"inputs"`
+	}
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &report))
+	require.Equal(t, "overtruss/audit-report/v1", report.Schema)
+	require.Len(t, report.Inputs, 2)
+}

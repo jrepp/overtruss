@@ -493,6 +493,62 @@ run "$bin" map --root "$mine" --bundle "$rustbundle" --family naming
 expect_exit "an unknown family is refused" 2
 expect_grep "the refusal names the families" "families are"
 
+echo "== journey 9c: polyglot producer gating and discovery =="
+poly="$tmp/polyglot"
+fakebin="$tmp/fakebin"
+mkdir -p "$poly/truss" "$fakebin" || exit 2
+cat >"$fakebin/overtruss-node" <<'SH'
+#!/bin/sh
+if [ "$1" = "audit" ]; then
+  printf '{"schema":"truss-result/v1","kind":"audit","point":"nightly","scope":{"whole":true},"producer":{"tool":"overtruss-node","version":"v0.2.0"},"outcomes":[{"truss_code":"javascript.errors.empty-catch","status":"violation","existing_count":1,"sites":[{"label":"src","count":1,"files":["src/a.ts"]}]}]}\n'
+  exit 0
+fi
+if [ "$1" = "check" ]; then
+  printf 'javascript.errors.empty-catch src/a.ts:1: catch block is empty\n'
+  exit 1
+fi
+exit 2
+SH
+chmod +x "$fakebin/overtruss-node" || exit 2
+cat >"$poly/go.mod" <<'MOD'
+module example.test/poly
+
+go 1.27.0
+MOD
+cat >"$poly/main.go" <<'GO'
+package main
+
+func main() {}
+GO
+cat >"$poly/package.json" <<'JSON'
+{"name": "poly"}
+JSON
+cat >"$poly/truss/registry.yml" <<'YAML'
+schema: truss-registry/v1
+trusses:
+  - code: javascript.errors.empty-catch
+    family: errors
+    title: Caught errors are handled
+    rule: Catch blocks hold at least one statement.
+    fix: Handle or rethrow the error.
+    mode: block
+    points: [ci]
+    waiver_role: review
+    control:
+      tool: producer
+      check: overtruss-node
+YAML
+git -C "$poly" init -q && git -C "$poly" config user.email test@example.com && git -C "$poly" config user.name test || exit 2
+git -C "$poly" add . && git -C "$poly" commit -q -m "init polyglot" || exit 2
+out="$(PATH="$fakebin:$PATH" "$bin" check --root "$poly" --point ci --strict --out "$tmp/poly-result.json" . 2>&1)"
+rc=$?
+[ "$rc" -eq 1 ] && ok "producer block truss holds on violation (exit 1)" || fail "producer block truss holds on violation (got $rc)"
+expect_grep "producer verdict cites javascript truss" "javascript.errors.empty-catch *block *hold"
+out="$(PATH="$fakebin:$PATH" "$bin" audit --polyglot --root "$poly" 2>&1)"
+rc=$?
+[ "$rc" -eq 0 ] && ok "polyglot audit discovers go and node inputs (exit 0)" || fail "polyglot audit discovers go and node inputs (got $rc)"
+expect_grep "polyglot audit combines both producers" "OverTruss audit report · 2 inputs"
+
 echo "== journey 10: the script left the source tree alone =="
 out="$(snapshot)"
 if [ "$out" = "$before" ]; then

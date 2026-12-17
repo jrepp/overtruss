@@ -305,7 +305,7 @@ func (f *runFlags) loadRegistry() (registrySource, error) {
 	src, err := resolveRegistry(f.registry, f.inRoot)
 	if err == nil {
 		for _, check := range src.reg.Trusses {
-			if check.Control.Tool != engine.ToolCommand && !strings.HasPrefix(string(check.ID), "go.") {
+			if check.Control.Tool != engine.ToolCommand && check.Control.Tool != engine.ToolProducer && !strings.HasPrefix(string(check.ID), "go.") {
 				return registrySource{}, fmt.Errorf("%s: this executable runs Go trusses", check.ID)
 			}
 		}
@@ -426,8 +426,12 @@ func checkCmdWithConfig(ctx context.Context, args []string, config processConfig
 		fmt.Fprintf(os.Stderr, "overtruss: %d changed file(s) in other Go modules are not covered (first: %s); the artifact lists them\n", n, scope.Skipped[0])
 	}
 	if scopeEmpty(scope) && pt != engine.PointReview {
-		fmt.Printf("overtruss: point=%s no governed Go change since %.12s; nothing to check\n", pt, scope.DiffBase)
-		return 0
+		if len(scope.Files) > 0 && hasNonGoEnforcedTruss(reg, pt) {
+			scope.Whole = true
+		} else {
+			fmt.Printf("overtruss: point=%s no governed Go change since %.12s; nothing to check\n", pt, scope.DiffBase)
+			return 0
+		}
 	}
 	fmt.Printf("overtruss: point=%s scope=%s\n", pt, describeScope(scope))
 
@@ -542,6 +546,16 @@ func workerSummary(timings []engine.WorkerTiming) string {
 	}
 	sort.Strings(parts)
 	return strings.Join(parts, ", ")
+}
+
+func hasNonGoEnforcedTruss(reg *engine.Registry, pt engine.Point) bool {
+	for i := range reg.Trusses {
+		p := &reg.Trusses[i]
+		if p.EnforcedAt(pt) && (p.Control.Tool == engine.ToolProducer || p.Control.Tool == engine.ToolCommand) {
+			return true
+		}
+	}
+	return false
 }
 
 func isEnforcing(pt engine.Point) bool {

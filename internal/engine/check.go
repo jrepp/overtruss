@@ -48,6 +48,7 @@ const (
 	WorkerReview   WorkerKind = "review-gate"   // recorded verdicts at the head
 	WorkerCoverage WorkerKind = "coverage"      // one coverage profile, all targets
 	WorkerCommand  WorkerKind = "command"       // repository-owned command controls
+	WorkerProducer WorkerKind = "producer"      // sibling language producer CLIs
 )
 
 // workerForTool maps a registry control tool to its check worker.
@@ -67,6 +68,8 @@ func workerForTool(t Tool) (WorkerKind, bool) {
 		return WorkerCoverage, true
 	case ToolCommand:
 		return WorkerCommand, true
+	case ToolProducer:
+		return WorkerProducer, true
 	}
 	return "", false
 }

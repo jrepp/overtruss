@@ -40,7 +40,7 @@ func TestChecksAreKnownAndOwnedOnce(t *testing.T) {
 			require.Truef(t, scan.Known(p.Control.Check), "%s: %q is not a scan check (known: %v)", p.ID, p.Control.Check, scan.Checks())
 		case engine.ToolGoAnalysis:
 			require.Truef(t, reach.Known(p.Control.Check) || typed.Known(p.Control.Check), "%s: %q is not a typed check (known: %v)", p.ID, p.Control.Check, typed.Checks())
-		case engine.ToolGolangciLint, engine.ToolReviewGate, engine.ToolCodeQL, engine.ToolCoverage, engine.ToolCommand:
+		case engine.ToolGolangciLint, engine.ToolReviewGate, engine.ToolCodeQL, engine.ToolCoverage, engine.ToolCommand, engine.ToolProducer:
 			continue
 		default:
 			require.FailNowf(t, "unknown control tool", "%s: %q", p.ID, p.Control.Tool)

@@ -293,7 +293,13 @@ func depguardRules(file string) (map[string]any, error) {
 			} `yaml:"settings" toml:"settings"`
 		} `yaml:"linters" toml:"linters"`
 	}
-	data, err := os.ReadFile(filepath.Clean(file))
+	clean := filepath.Clean(file)
+	dirRoot, err := os.OpenRoot(filepath.Dir(clean))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = dirRoot.Close() }()
+	data, err := dirRoot.ReadFile(filepath.Base(clean))
 	if err != nil {
 		return nil, err
 	}

@@ -377,3 +377,162 @@ func (b bindings) resolveCommandExecutable(name string) (string, error) {
 	}
 	return "", fmt.Errorf("executable %q not found in repository or on PATH", name)
 }
+
+func producerAuditArgs(producer, root string) []string {
+	if producer == "overtruss-rust" {
+		return []string{producer, "audit", "--json", "--manifest-path", filepath.Join(root, cargoManifestFile)}
+	}
+	return []string{producer, "audit", "--json", root}
+}
+
+func producerCheckArgs(producer string, id engine.Code, root string) []string {
+	if producer == "overtruss-rust" {
+		return []string{producer, "check", string(id), "--manifest-path", filepath.Join(root, cargoManifestFile)}
+	}
+	return []string{producer, "check", string(id), root}
+}
+
+func (b bindings) execProducerAudit(ctx context.Context, producer string) (engine.Result, []byte, error) {
+	exe, err := b.resolveCommandExecutable(producer)
+	if err != nil {
+		return engine.Result{}, nil, err
+	}
+	argv := producerAuditArgs(producer, b.root)
+	cmd := exec.CommandContext(ctx, "overtruss-producer")
+	cmd.Path = exe
+	cmd.Args = argv
+	cmd.Err = nil
+	cmd.Dir = b.root
+	cmd.Env = b.environ
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if runErr := cmd.Run(); runErr != nil {
+		var exitErr *exec.ExitError
+		if !errors.As(runErr, &exitErr) || exitErr.ExitCode() != 1 || stdout.Len() == 0 {
+			return engine.Result{}, nil, fmt.Errorf("%s: %w: %s", producer, runErr, toolFailure(stderr.String()))
+		}
+	}
+	var res engine.Result
+	if err := json.Unmarshal(stdout.Bytes(), &res); err != nil {
+		return engine.Result{}, nil, fmt.Errorf("%s audit output: %w", producer, err)
+	}
+	if res.Schema != engine.ResultSchema {
+		return engine.Result{}, nil, fmt.Errorf("%s audit schema %q, want %q", producer, res.Schema, engine.ResultSchema)
+	}
+	return res, stdout.Bytes(), nil
+}
+
+func (b bindings) runProducerWorker(ctx context.Context, spec engine.WorkerSpec) ([]engine.TrussOutcome, error) {
+	audits := map[string]engine.Result{}
+	auditErrs := map[string]error{}
+	getAudit := func(producer string) (engine.Result, error) {
+		if err, seen := auditErrs[producer]; seen {
+			return engine.Result{}, err
+		}
+		if res, ok := audits[producer]; ok {
+			return res, nil
+		}
+		res, _, err := b.execProducerAudit(ctx, producer)
+		if err != nil {
+			auditErrs[producer] = err
+			return engine.Result{}, err
+		}
+		audits[producer] = res
+		return res, nil
+	}
+
+	outcomes := make([]engine.TrussOutcome, 0, len(spec.Trusses))
+	for _, id := range spec.Trusses {
+		p := trussByID(b.reg, id)
+		producer := p.Control.Check
+		if spec.Run == engine.KindEnforce && (p.Mode == engine.ModeBlock || p.Mode == engine.ModeRatchet) {
+			outcomes = append(outcomes, b.runProducerEnforceCheck(ctx, producer, id))
+			continue
+		}
+		res, err := getAudit(producer)
+		if err != nil {
+			outcomes = append(outcomes, engine.TrussOutcome{TrussCode: id, Status: engine.StatusNotRun, Detail: err.Error()})
+			continue
+		}
+		outcomes = append(outcomes, mapProducerAuditOutcome(res, id))
+	}
+	return outcomes, nil
+}
+
+func mapProducerAuditOutcome(res engine.Result, id engine.Code) engine.TrussOutcome {
+	for _, o := range res.Outcomes {
+		if o.TrussCode == id {
+			return o
+		}
+	}
+	for _, ex := range res.Excluded {
+		if ex.TrussCode == id {
+			return engine.TrussOutcome{TrussCode: id, Status: engine.StatusNotRun, Detail: ex.Reason}
+		}
+	}
+	return engine.TrussOutcome{TrussCode: id, Status: engine.StatusNotRun, Detail: fmt.Sprintf("producer %s reported no outcome for %s", res.Producer.Tool, id)}
+}
+
+func (b bindings) runProducerEnforceCheck(ctx context.Context, producer string, id engine.Code) engine.TrussOutcome {
+	exe, err := b.resolveCommandExecutable(producer)
+	if err != nil {
+		return engine.TrussOutcome{TrussCode: id, Status: engine.StatusNotRun, Detail: err.Error()}
+	}
+	cmd := exec.CommandContext(ctx, "overtruss-producer")
+	cmd.Path = exe
+	cmd.Args = producerCheckArgs(producer, id, b.root)
+	cmd.Err = nil
+	cmd.Dir = b.root
+	cmd.Env = b.environ
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if runErr := cmd.Run(); runErr != nil {
+		var exitErr *exec.ExitError
+		if !errors.As(runErr, &exitErr) || exitErr.ExitCode() != 1 {
+			return engine.TrussOutcome{TrussCode: id, Status: engine.StatusNotRun, Detail: fmt.Sprintf("%s: %v: %s", producer, runErr, toolFailure(stderr.String()))}
+		}
+		lines := parseProducerFindingLines(stdout.String(), id)
+		n := max(1, len(lines))
+		sample := ""
+		if len(lines) > 0 {
+			sample = strings.Join(lines[:min(baselineExampleLimit, len(lines))], "; ")
+		}
+		return engine.TrussOutcome{TrussCode: id, Status: engine.StatusViolation, NewCount: n, Detail: sample}
+	}
+	return engine.TrussOutcome{TrussCode: id, Status: engine.StatusPass}
+}
+
+func parseProducerFindingLines(raw string, id engine.Code) []string {
+	prefix := string(id) + " "
+	var out []string
+	for line := range strings.SplitSeq(strings.TrimSpace(raw), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		out = append(out, strings.TrimPrefix(line, prefix))
+	}
+	return out
+}
+
+func (b bindings) producerTallies(ctx context.Context, trusses []engine.Code) (map[engine.Code]tally, error) {
+	tallies := make(map[engine.Code]tally, len(trusses))
+	for _, id := range trusses {
+		p := trussByID(b.reg, id)
+		out := b.runProducerEnforceCheck(ctx, p.Control.Check, id)
+		if out.Status == engine.StatusNotRun {
+			tallies[id] = tally{unavailable: errors.New(out.Detail)}
+			continue
+		}
+		var t tally
+		if out.Status == engine.StatusViolation {
+			for line := range strings.SplitSeq(out.Detail, "; ") {
+				if line != "" {
+					t.add(line, ".", line)
+				}
+			}
+		}
+		tallies[id] = t
+	}
+	return tallies, nil
+}

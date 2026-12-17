@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -35,6 +36,7 @@ func auditCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args []st
 	var rf runFlags
 	rf.register(fs, "", config)
 	asJSON := fs.Bool("json", false, "print the truss-result artifact as JSON instead of the report")
+	polyglot := fs.Bool("polyglot", false, "discover and run installed language producers across the root")
 	sampleCount := fs.Int("sample", 0, "sample N eligible commits for a change-locality report")
 	sampleSeed := fs.Int64("sample-seed", 1, "reproducible random seed for history sampling")
 	sampleOut := fs.String("sample-out", "", "write detailed change-locality report to this path (relative to --root)")
@@ -44,6 +46,13 @@ func auditCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args []st
 	if *sampleCount < 0 || (*sampleCount == 0 && *sampleOut != "") || (*sampleCount > 0 && *asJSON) {
 		say(stderr, "overtruss: --sample must be positive with --sample-out; --sample cannot be combined with --json\n")
 		return exitCommandError
+	}
+	if *polyglot {
+		if *sampleCount > 0 || fs.NArg() > 0 {
+			say(stderr, "overtruss: --polyglot audits the whole root and cannot be combined with paths or --sample\n")
+			return exitCommandError
+		}
+		return polyglotAuditCmd(ctx, stdout, stderr, rf, *asJSON)
 	}
 	var sample localitySample
 	if *sampleCount > 0 {
@@ -107,25 +116,32 @@ func auditCmdWithConfig(ctx context.Context, stdout, stderr io.Writer, args []st
 		}
 	}
 	if *sampleCount > 0 {
-		var detail strings.Builder
-		writeLocalitySample(&detail, sample, true)
-		var output strings.Builder
-		if *sampleOut != "" {
-			if err := os.WriteFile(rf.inRoot(*sampleOut), []byte(detail.String()), privateFileMode); err != nil {
-				say(stderr, "overtruss: write sample report: %v\n", err)
-				return exitCommandError
-			}
-			writeLocalitySample(&output, sample, false)
-			say(&output, "  detailed report: %s\n", reportField(*sampleOut))
-		} else {
-			output.WriteString(detail.String())
-		}
-		if _, err := io.WriteString(stdout, output.String()); err != nil {
-			say(stderr, "overtruss: write sample report: %v\n", err)
-			return exitCommandError
+		if code := writeAuditSample(stdout, stderr, rf, *sampleOut, sample); code != 0 {
+			return code
 		}
 	}
 	return auditExit(res)
+}
+
+func writeAuditSample(stdout, stderr io.Writer, rf runFlags, sampleOut string, sample localitySample) int {
+	var detail strings.Builder
+	writeLocalitySample(&detail, sample, true)
+	var output strings.Builder
+	if sampleOut != "" {
+		if err := os.WriteFile(rf.inRoot(sampleOut), []byte(detail.String()), privateFileMode); err != nil {
+			say(stderr, "overtruss: write sample report: %v\n", err)
+			return exitCommandError
+		}
+		writeLocalitySample(&output, sample, false)
+		say(&output, "  detailed report: %s\n", reportField(sampleOut))
+	} else {
+		output.WriteString(detail.String())
+	}
+	if _, err := io.WriteString(stdout, output.String()); err != nil {
+		say(stderr, "overtruss: write sample report: %v\n", err)
+		return exitCommandError
+	}
+	return 0
 }
 
 func auditExit(res *engine.Result) int {
@@ -224,6 +240,68 @@ func repositoryBound(reg *engine.Registry) map[engine.Code]string {
 		}
 	}
 	return bound
+}
+
+func polyglotAuditCmd(ctx context.Context, stdout, stderr io.Writer, rf runFlags, asJSON bool) int {
+	src, err := rf.loadRegistry()
+	if err != nil {
+		return fail(err)
+	}
+	b := rf.bindings(ctx, src.reg)
+	var inputs []auditInput
+	exit := 0
+	if !noGoModuleAt(rf.root) {
+		res, runErr := runAudit(ctx, stderr, rf, src, engine.Scope{Whole: true}, b)
+		if res == nil {
+			return fail(runErr)
+		}
+		raw, marshalErr := json.Marshal(res)
+		if marshalErr != nil {
+			return fail(marshalErr)
+		}
+		inputs = append(inputs, auditInput{Source: "go", Audit: raw, result: *res})
+		if auditExit(res) != 0 {
+			exit = 1
+		}
+	}
+	for _, candidate := range []struct {
+		marker   string
+		producer string
+		label    string
+	}{
+		{cargoManifestFile, "overtruss-rust", "rust"},
+		{"overtruss-web.json", "overtruss-web", "web"},
+		{"overtruss-node.json", "overtruss-node", "node"},
+		{"package.json", "overtruss-node", "node"},
+	} {
+		if _, statErr := os.Stat(filepath.Join(rf.root, candidate.marker)); statErr != nil {
+			continue
+		}
+		alreadyRan := false
+		for _, existing := range inputs {
+			if existing.Source == candidate.label {
+				alreadyRan = true
+				break
+			}
+		}
+		if alreadyRan {
+			continue
+		}
+		res, raw, prodErr := b.execProducerAudit(ctx, candidate.producer)
+		if prodErr != nil {
+			say(stderr, "overtruss: skipping %s (%v)\n", candidate.producer, prodErr)
+			continue
+		}
+		inputs = append(inputs, auditInput{Source: candidate.label, Audit: raw, result: res})
+		if auditExit(&res) != 0 {
+			exit = 1
+		}
+	}
+	if len(inputs) == 0 {
+		say(stderr, "overtruss: no supported project manifests or installed producers found at %s\n", rf.root)
+		return exitCommandError
+	}
+	return emitCombinedReport(stdout, asJSON, inputs, exit)
 }
 
 type sampledCommit struct {
