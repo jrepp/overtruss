@@ -27,8 +27,9 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 const TOOL: &str = "overtruss-node";
 const BUNDLE_DEFAULT: &str = ".overtruss/map.json";
 const USAGE: &str = "overtruss-node version | list | llms
-overtruss-node check CODE ROOT | check --all ROOT
+overtruss-node check CODE ROOT [POLICY.json] | check --all ROOT
 overtruss-node audit [--json] ROOT | map [--data FILE] ROOT
+overtruss-node contract-extract ROOT [--service NAME]
 overtruss-node baseline CODE ROOT [--grow-reason TEXT]";
 
 fn main() -> ExitCode {
@@ -50,7 +51,26 @@ fn run(args: &[OsString]) -> Result<ExitCode, String> {
         [Some("llms")] => print!("{}", include_str!("../../../truss/llms.txt")),
         [Some("list")] => print!("{}", cli::format_list(&Truss::ALL)),
         [Some("check"), Some("--all"), Some(_)] => return check_all(Path::new(&args[2])),
-        [Some("check"), Some(_), Some(_)] => return check(&args[1], Path::new(&args[2])),
+        [Some("check"), Some(_), Some(_)] => return check(&args[1], Path::new(&args[2]), None),
+        [Some("check"), Some(_), Some(_), Some(_)] => {
+            return check(&args[1], Path::new(&args[2]), Some(Path::new(&args[3])));
+        }
+        [Some("contract-extract"), ..] => {
+            let mut root: Option<PathBuf> = None;
+            let mut service: Option<String> = None;
+            let mut iter = args[1..].iter();
+            while let Some(arg) = iter.next() {
+                if arg == "--service" {
+                    let s = iter.next().and_then(|v| v.to_str()).ok_or(USAGE)?;
+                    service = Some(s.to_owned());
+                } else if root.is_none() && arg.to_str().is_some_and(|w| !w.starts_with('-')) {
+                    root = Some(PathBuf::from(arg));
+                } else {
+                    return Err(USAGE.into());
+                }
+            }
+            return contract_extract(&root.ok_or(USAGE)?, service.as_deref());
+        }
         [Some("baseline"), ..] => {
             let (positional, grow_reason) = cli::parse_baseline_args(&args[1..], USAGE)?;
             let [code, root] = positional.as_slice() else {
@@ -119,9 +139,19 @@ fn parse_truss(code: &OsStr) -> Result<Truss, String> {
 /// Exit 0 is clean, 1 is findings, 2 is invalid input: a bad config or
 /// baseline, a source that does not parse, or a truss with no declaration
 /// to check against.
-fn check(code: &OsString, root: &Path) -> Result<ExitCode, String> {
+fn check(code: &OsString, root: &Path, policy_file: Option<&Path>) -> Result<ExitCode, String> {
     let truss = parse_truss(code)?;
-    let config = read_config(root)?;
+    let config = match policy_file {
+        Some(path) => {
+            if truss != Truss::RestrictedNamedImports {
+                return Err(USAGE.into());
+            }
+            let text = std::fs::read_to_string(path)
+                .map_err(|error| format!("{}: {error}", path.display()))?;
+            Config::parse_restricted_policy(&text)?
+        }
+        None => read_config(root)?,
+    };
     if let Some(reason) = checks::excluded(truss, &config) {
         return Err(format!("{} cannot run: {reason}", truss.code()));
     }
@@ -422,6 +452,21 @@ fn map(root: &Path, data: Option<&Path>, version: &str) -> Result<ExitCode, Stri
 
 fn elapsed(clock: Instant) -> u64 {
     u64::try_from(clock.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+fn contract_extract(root: &Path, service: Option<&str>) -> Result<ExitCode, String> {
+    let config = read_config(root)?;
+    let tree = tree::load(root, &config)?;
+    if !tree.errors.is_empty() {
+        for error in &tree.errors {
+            eprintln!("{TOOL}: {error}");
+        }
+        return Ok(ExitCode::from(2));
+    }
+    let out = bundle::contract_observations(&tree, service);
+    let text = serde_json::to_string_pretty(&out).map_err(|error| error.to_string())?;
+    println!("{text}");
+    Ok(ExitCode::SUCCESS)
 }
 
 fn print_inventory(root: &Path, tree: &tree::Tree, runs: &[Run<Truss>]) {

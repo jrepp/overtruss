@@ -3,6 +3,7 @@
 //! or process effects) so it belongs in the `rules` layer alongside `checks`.
 
 use crate::catalog::Truss;
+use crate::checks::is_non_prod;
 use crate::config::CONFIG_NAME;
 use crate::tree::{Tree, directory};
 use overtruss_core::map::{
@@ -10,7 +11,68 @@ use overtruss_core::map::{
 };
 use overtruss_core::result::TrussResult;
 use overtruss_core::run::Run;
+use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Serialize)]
+pub struct ContractBundle {
+    pub schema: &'static str,
+    pub observations: Vec<ContractObservation>,
+}
+
+#[derive(Serialize)]
+pub struct ContractObservation {
+    pub language: &'static str,
+    pub file: String,
+    pub line: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub service: Option<String>,
+    pub transport: String,
+    pub method: String,
+    pub path: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub dynamic: bool,
+}
+
+/// Extracts `overtruss/api-contract/v1` caller observations from the tree,
+/// skipping test, spec, and storybook files.
+pub fn contract_observations(tree: &Tree, service: Option<&str>) -> ContractBundle {
+    let svc = service
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let mut observations = Vec::new();
+    for (file, facts) in &tree.files {
+        if is_non_prod(file) {
+            continue;
+        }
+        let language = if file.ends_with(".js")
+            || file.ends_with(".mjs")
+            || file.ends_with(".cjs")
+            || file.ends_with(".jsx")
+        {
+            "javascript"
+        } else {
+            "typescript"
+        };
+        for call in &facts.boundary_calls {
+            observations.push(ContractObservation {
+                language,
+                file: file.clone(),
+                line: call.line,
+                service: svc.clone(),
+                transport: call.transport.clone(),
+                method: call.method.clone(),
+                path: call.path.clone(),
+                dynamic: call.dynamic,
+            });
+        }
+    }
+    ContractBundle {
+        schema: "overtruss/api-contract/v1",
+        observations,
+    }
+}
 
 const VOCABULARY: Vocabulary = Vocabulary {
     language: "javascript",

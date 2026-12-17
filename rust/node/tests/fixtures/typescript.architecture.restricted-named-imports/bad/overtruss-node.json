@@ -1,0 +1,11 @@
+{
+  "restricted-imports": [
+    {
+      "files": ["**/*.{js,ts,tsx}"],
+      "except": ["src/adapter.ts"],
+      "module": "storage",
+      "name": "open",
+      "reason": "Use src/adapter.ts."
+    }
+  ]
+}

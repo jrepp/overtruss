@@ -6,12 +6,43 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/jrepp/overtruss/internal/apicontract"
 	"github.com/jrepp/overtruss/internal/engine"
 	"github.com/stretchr/testify/require"
 )
+
+var buildNodeCLIOnce = sync.OnceValues(func() (string, error) {
+	target := os.Getenv("CARGO_TARGET_DIR")
+	if target == "" {
+		target = filepath.Join(repoRoot, "target")
+	} else if !filepath.IsAbs(target) {
+		target = filepath.Join(repoRoot, target)
+	}
+	bin := filepath.Join(target, "debug", "overtruss-node")
+	if _, err := os.Stat(bin); err == nil {
+		return bin, nil
+	}
+	cmd := exec.Command("cargo", "build", "--quiet", "--locked", "-p", "overtruss-node")
+	cmd.Dir = repoRoot
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", &os.PathError{Op: "cargo build overtruss-node", Path: string(out), Err: err}
+	}
+	return bin, nil
+})
+
+func nodeContractCLI(t *testing.T) string {
+	t.Helper()
+	if _, err := exec.LookPath("cargo"); err != nil {
+		t.Skip("cargo is not on PATH")
+	}
+	bin, err := buildNodeCLIOnce()
+	require.NoError(t, err)
+	return bin
+}
 
 func TestContractInspectAndCheck(t *testing.T) {
 	dir := t.TempDir()
@@ -127,15 +158,7 @@ interactions:
 }
 
 func TestTypeScriptContractExtractorEndToEnd(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("node is not on PATH")
-	}
-	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
-	require.NoError(t, err)
-	cliPath := filepath.Join(repoRoot, "typescript", "cli.mjs")
-	if _, err := os.Stat(filepath.Join(repoRoot, "typescript", "node_modules")); err != nil {
-		t.Skip("typescript dependencies not installed")
-	}
+	nodeCLI := nodeContractCLI(t)
 
 	webDir := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(webDir, "packages/platform-api/src"), 0o750))
@@ -151,7 +174,7 @@ export async function bypass(base: string) {
 }
 `), 0o600))
 
-	cmd := exec.Command("node", cliPath, "contract-extract", webDir, "--service", "agent")
+	cmd := exec.Command(nodeCLI, "contract-extract", webDir, "--service", "agent")
 	raw, err := cmd.CombinedOutput()
 	require.NoError(t, err, string(raw))
 

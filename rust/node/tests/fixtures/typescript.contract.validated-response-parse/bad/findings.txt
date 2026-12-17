@@ -1,0 +1,1 @@
+typescript.contract.validated-response-parse src/client.ts:6: response .json() is cast with a type assertion without runtime schema validation; parse with a boundary validator (e.g. schema.parse(await res.json()))

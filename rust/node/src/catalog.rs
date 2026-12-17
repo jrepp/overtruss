@@ -13,16 +13,20 @@ pub enum Truss {
     ParameterLimit,
     EmptyCatch,
     ReadAtEntrypoints,
+    RestrictedNamedImports,
+    ValidatedResponseParse,
 }
 
 impl Truss {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::AcyclicModules,
         Self::FileSizeLimit,
         Self::LayeredImports,
         Self::ParameterLimit,
         Self::EmptyCatch,
         Self::ReadAtEntrypoints,
+        Self::RestrictedNamedImports,
+        Self::ValidatedResponseParse,
     ];
 
     pub fn parse(input: &OsStr) -> Option<Self> {
@@ -41,6 +45,8 @@ impl Truss {
             Self::ParameterLimit => "javascript.complexity.parameter-limit",
             Self::EmptyCatch => "javascript.errors.empty-catch",
             Self::ReadAtEntrypoints => "javascript.configuration.read-at-entrypoints",
+            Self::RestrictedNamedImports => "typescript.architecture.restricted-named-imports",
+            Self::ValidatedResponseParse => "typescript.contract.validated-response-parse",
         }
     }
 
@@ -52,6 +58,12 @@ impl Truss {
             Self::ParameterLimit => "Functions take a bounded number of parameters",
             Self::EmptyCatch => "Caught errors are handled or recorded",
             Self::ReadAtEntrypoints => "Environment is read at declared entrypoints",
+            Self::RestrictedNamedImports => {
+                "Restricted module symbols are imported only by their adapter"
+            }
+            Self::ValidatedResponseParse => {
+                "HTTP JSON responses are parsed through a runtime validator"
+            }
         }
     }
 
@@ -75,6 +87,12 @@ impl Truss {
             Self::ReadAtEntrypoints => {
                 "Only files under the entrypoints in overtruss-node.json read process.env; other modules take configuration as arguments. Test files are left out."
             }
+            Self::RestrictedNamedImports => {
+                "Symbols declared in restricted-imports are not imported or re-exported outside their exempted adapter files."
+            }
+            Self::ValidatedResponseParse => {
+                "No production module casts a .json() response with a TypeScript type assertion without validating it at runtime."
+            }
         }
     }
 
@@ -97,6 +115,12 @@ impl Truss {
             }
             Self::ReadAtEntrypoints => {
                 "Read the variable in an entrypoint and pass the value in, or add the file to entrypoints in overtruss-node.json."
+            }
+            Self::RestrictedNamedImports => {
+                "Import the sanctioned adapter instead of the restricted upstream symbol."
+            }
+            Self::ValidatedResponseParse => {
+                "Pass await res.json() through a runtime schema validator instead of casting with `as T`."
             }
         }
     }
@@ -137,7 +161,9 @@ mod tests {
     fn every_truss_parses_from_its_code() {
         for truss in Truss::ALL {
             assert_eq!(Truss::parse(OsStr::new(truss.code())), Some(truss));
-            assert!(truss.code().starts_with("javascript."));
+            assert!(
+                truss.code().starts_with("javascript.") || truss.code().starts_with("typescript.")
+            );
         }
     }
 }

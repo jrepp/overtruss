@@ -85,9 +85,8 @@ regression code:
       rust.*) cargo test --locked -p overtruss-rust --test acceptance -- acceptance_index_covers_every_truss truss_acceptance ;;
       java.*|kotlin.*) just jvm-acceptance "$1" ;;
       css.*|html.*) just web-acceptance "$1" ;;
-      javascript.*) cargo test --locked -p overtruss-node --test fixtures ;;
-      typescript.contract.*|contract.*) go test -count=1 -v ./cmd/overtruss -run '^TestAPIContractWorkedAcceptance$' ;;
-      typescript.*) python3 -B -m unittest test-support/test_language_imports.py -k test_module_import_policy ;;
+      javascript.*|typescript.*) cargo test --locked -p overtruss-node --test fixtures ;;
+      contract.*) go test -count=1 -v ./cmd/overtruss -run '^TestAPIContractWorkedAcceptance$' ;;
       *) echo "expected a Go, Rust, Java, Kotlin, CSS, HTML, JavaScript, TypeScript or Contract truss code" >&2; exit 2 ;;
     esac
 

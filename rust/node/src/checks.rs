@@ -3,7 +3,7 @@
 //! system or an AST.
 
 use crate::catalog::Truss;
-use crate::config::{Config, under};
+use crate::config::{Config, matches_pattern, under};
 use crate::facts::ImportKind;
 use crate::tree::{Tree, directory, is_test};
 use overtruss_core::catalog::Finding;
@@ -18,6 +18,10 @@ pub fn excluded(truss: Truss, config: &Config) -> Option<String> {
         Truss::ReadAtEntrypoints if config.entrypoints.is_none() => {
             Some("no entrypoints are declared; add entrypoints to overtruss-node.json".to_owned())
         }
+        Truss::RestrictedNamedImports if config.restricted_imports.is_none() => Some(
+            "no restricted imports are declared; add restricted-imports to overtruss-node.json"
+                .to_owned(),
+        ),
         _ => None,
     }
 }
@@ -30,6 +34,8 @@ pub fn run(truss: Truss, tree: &Tree, config: &Config) -> Vec<Finding> {
         Truss::ParameterLimit => parameter_limit(tree, config),
         Truss::EmptyCatch => empty_catch(tree, config),
         Truss::ReadAtEntrypoints => read_at_entrypoints(tree, config),
+        Truss::RestrictedNamedImports => restricted_named_imports(tree, config),
+        Truss::ValidatedResponseParse => validated_response_parse(tree),
     };
     findings.sort();
     findings
@@ -114,6 +120,59 @@ fn read_at_entrypoints(tree: &Tree, config: &Config) -> Vec<Finding> {
                 file,
                 *line,
                 "reads process.env outside the declared entrypoints".to_owned(),
+            ));
+        }
+    }
+    out
+}
+
+/// Whether a path is a non-production file skipped by API-contract rules
+/// (`.test.`, `.spec.`, `.stories.`, or test/storybook directories).
+pub fn is_non_prod(path: &str) -> bool {
+    is_test(path)
+        || path.contains(".stories.")
+        || path
+            .split('/')
+            .rev()
+            .skip(1)
+            .any(|segment| segment == "storybook")
+}
+
+fn restricted_named_imports(tree: &Tree, config: &Config) -> Vec<Finding> {
+    let rules = config.restricted_imports.as_deref().unwrap_or_default();
+    let mut out = Vec::new();
+    for (file, facts) in &tree.files {
+        for rule in rules {
+            if !rule.files.iter().any(|pat| matches_pattern(file, pat))
+                || rule.except.iter().any(|pat| matches_pattern(file, pat))
+            {
+                continue;
+            }
+            for import in &facts.imports {
+                if import.specifier == rule.module && import.bindings.accesses(&rule.name) {
+                    out.push(finding(
+                        file,
+                        import.line,
+                        format!("{}#{} — {}", rule.module, rule.name, rule.reason),
+                    ));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn validated_response_parse(tree: &Tree) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for (file, facts) in &tree.files {
+        if is_non_prod(file) {
+            continue;
+        }
+        for &line in &facts.unvalidated_json_casts {
+            out.push(finding(
+                file,
+                line,
+                "response .json() is cast with a type assertion without runtime schema validation; parse with a boundary validator (e.g. schema.parse(await res.json()))".to_owned(),
             ));
         }
     }
