@@ -34,10 +34,25 @@ type nativeIndex struct {
 }
 
 func acceptanceIndexRel(language string) string {
-	if language == "javascript" {
+	switch language {
+	case "javascript", "typescript":
 		return "rust/node/acceptance.yml"
+	case "css", "html":
+		return "rust/web/acceptance.yml"
+	default:
+		return language + "/acceptance.yml"
 	}
-	return language + "/acceptance.yml"
+}
+
+func acceptanceIndexLanguage(language string) string {
+	switch language {
+	case "typescript":
+		return "javascript"
+	case "html":
+		return "css"
+	default:
+		return language
+	}
 }
 
 func fixtureRoot(language string) (string, error) {
@@ -46,8 +61,10 @@ func fixtureRoot(language string) (string, error) {
 		return "go/testdata/acceptance", nil
 	case "rust", "java", "kotlin":
 		return language + "/tests/fixtures", nil
-	case "javascript":
+	case "javascript", "typescript":
 		return "rust/node/tests/fixtures", nil
+	case "css", "html":
+		return "rust/web/tests/fixtures", nil
 	default:
 		return "", fmt.Errorf("%s has no native acceptance-index runner yet; add a language adapter first", language)
 	}
@@ -59,7 +76,7 @@ func acceptanceKinds(language string) []string {
 		return []string{"lint", "scan", "typed", "review", "coverage"}
 	case "rust":
 		return []string{"manifest", "program"}
-	case "javascript":
+	case "javascript", "typescript", "css", "html":
 		return []string{"ratchet", "structural"}
 	default:
 		return []string{"syntax", "typed"}
@@ -88,7 +105,7 @@ func checkAcceptance(root, language string, code nativeCode) (string, string, er
 	if err := yaml.Unmarshal(data, &index); err != nil {
 		return "", "", err
 	}
-	if index.Schema != "truss-acceptance/v1" || index.Language != language {
+	if index.Schema != "truss-acceptance/v1" || index.Language != acceptanceIndexLanguage(language) {
 		return "", "", errors.New("acceptance index schema or language mismatch")
 	}
 	var matches []nativeCase
@@ -273,6 +290,12 @@ func starterFiles(language string) map[string]string {
 		return map[string]string{"Example.java": "// TODO: replace with acceptance evidence.\nclass Example {}\n"}
 	case "javascript":
 		return map[string]string{"src/example.js": "// TODO: replace with acceptance evidence.\nexport function example() {}\n"}
+	case "typescript":
+		return map[string]string{"src/example.ts": "// TODO: replace with acceptance evidence.\nexport function example(): void {}\n"}
+	case "css":
+		return map[string]string{"site.css": "/* TODO: replace with acceptance evidence. */\n"}
+	case "html":
+		return map[string]string{"index.html": "<!doctype html>\n<html lang=\"en\"><head><title>Example</title></head><body><main><h1>Example</h1></main></body></html>\n"}
 	default:
 		return map[string]string{"Example.kt": "// TODO: replace with acceptance evidence.\nclass Example\n"}
 	}

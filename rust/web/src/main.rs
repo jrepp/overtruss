@@ -23,17 +23,18 @@ mod tokens;
 use catalog::Truss;
 use config::{CONFIG_NAME, Config};
 use overtruss_core::baseline::{self, Allowance, Baseline};
+use overtruss_core::cli;
 use overtruss_core::result::Metrics;
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-const USAGE: &str = "overtruss-web version | list
-overtruss-web check CODE ROOT | audit [--json] ROOT
+const USAGE: &str = "overtruss-web version | list | llms
+overtruss-web check CODE ROOT | check --all ROOT | audit [--json] ROOT
 overtruss-web map [--data FILE] ROOT
 overtruss-web baseline CODE ROOT [--grow-reason TEXT]";
 
@@ -56,39 +57,21 @@ fn run(args: &[OsString]) -> Result<ExitCode, String> {
     match words.as_slice() {
         [Some("version" | "--version")] => println!("overtruss-web {version}"),
         [Some("--help" | "-h")] => println!("{USAGE}"),
-        [Some("list")] => {
-            for truss in Truss::ALL {
-                println!("{}  {}", truss.code(), truss.title());
-            }
+        [Some("llms")] => print!("{}", include_str!("../../../truss/llms.txt")),
+        [Some("list")] => print!("{}", cli::format_list(&Truss::ALL)),
+        [Some("check"), Some("--all"), Some(_)] => {
+            return check_all(Path::new(&args[2]));
         }
         [Some("check"), Some(_), Some(_)] => {
             return check(&args[1], Path::new(&args[2]));
         }
         [Some("check"), ..] => return Err(USAGE.into()),
-        [Some("baseline"), rest @ ..] => {
-            let mut grow_reason: Option<&str> = None;
-            let mut expect_reason = false;
-            let mut positional: Vec<&str> = Vec::new();
-            for arg in rest.iter().filter_map(|word| word.as_deref()) {
-                if expect_reason {
-                    grow_reason = Some(arg);
-                    expect_reason = false;
-                } else if arg == "--grow-reason" {
-                    expect_reason = true;
-                } else if positional.len() < 2 && !arg.starts_with('-') {
-                    positional.push(arg);
-                } else {
-                    return Err(USAGE.into());
-                }
-            }
-            if positional.len() != 2 {
+        [Some("baseline"), ..] => {
+            let (positional, grow_reason) = cli::parse_baseline_args(&args[1..], USAGE)?;
+            let [code, root] = positional.as_slice() else {
                 return Err(USAGE.into());
-            }
-            return record_baseline(
-                OsStr::new(positional[0]),
-                Path::new(positional[1]),
-                grow_reason,
-            );
+            };
+            return record_baseline(OsStr::new(code), Path::new(root), grow_reason.as_deref());
         }
         [Some("audit"), ..] => {
             let mut json = false;
@@ -199,6 +182,73 @@ fn check(code: &OsString, root: &Path) -> Result<ExitCode, String> {
     })
 }
 
+/// Runs every applicable web truss over one walk of the audit root. Checks
+/// whose configuration section is absent are skipped.
+fn check_all(root: &Path) -> Result<ExitCode, String> {
+    let config = read_config(root)?;
+    let tree = sources(root, &config)?;
+    if !tree.errors.is_empty() {
+        return Err(tree.errors.join("; "));
+    }
+    let design = scan(&tree.sheets, &config)?;
+    let scans = Scans::new(&tree, &config);
+    let mut had_findings = false;
+    let mut had_errors = false;
+    for truss in Truss::ALL {
+        if !truss.takes_baseline() {
+            read_baseline(root, truss.code())?;
+            let verdict = scans.structural(truss);
+            if verdict.needs.is_some() {
+                continue;
+            }
+            if !verdict.findings.is_empty() {
+                had_findings = true;
+                for finding in &verdict.findings {
+                    println!("{} {finding}", truss.code());
+                }
+            }
+            if !verdict.errors.is_empty() {
+                had_errors = true;
+                for error in &verdict.errors {
+                    eprintln!("overtruss-web: {error}");
+                }
+            }
+            continue;
+        }
+        let findings: Vec<_> = design
+            .iter()
+            .filter(|slot| slot.truss == truss)
+            .map(|slot| slot.finding.clone())
+            .collect();
+        let rows = match read_baseline(root, truss.code())? {
+            None => findings.iter().map(|f| f.text.clone()).collect(),
+            Some(recorded) => {
+                let verdict = recorded.judge(&findings, &baseline::path(truss.code()));
+                for stale in verdict.stale {
+                    eprintln!(
+                        "overtruss-web: {} baseline is stale at {stale}; record the lower count to raise it",
+                        truss.code()
+                    );
+                }
+                verdict.rows
+            }
+        };
+        if !rows.is_empty() {
+            had_findings = true;
+            for row in &rows {
+                println!("{} {row}", truss.code());
+            }
+        }
+    }
+    Ok(if had_errors {
+        ExitCode::from(2)
+    } else if had_findings {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
 /// A whole-root audit: every implemented check over the stylesheets and
 /// scripts of the audit root, standalone and embedded alike. Debt is the
 /// expected content of an inventory, so the audit exits 1 only when a
@@ -247,6 +297,9 @@ struct Audit {
     /// root-relative path: the standalone stylesheets and scripts, and the
     /// host files whose embedded blocks they read.
     measured: BTreeMap<String, usize>,
+    /// Raw source text of every measured file, retained so `map` resolves
+    /// relative imports without reading the file system a second time.
+    sources: BTreeMap<String, String>,
     metrics: Metrics,
 }
 
@@ -318,6 +371,7 @@ fn audit_of(root: &Path) -> Result<Audit, String> {
             error,
             needs_config,
             allowance: allowance(root, truss.code()),
+            excluded: None,
         });
     }
     let metrics = Metrics {
@@ -329,14 +383,15 @@ fn audit_of(root: &Path) -> Result<Audit, String> {
             trusses: Truss::ALL.len(),
         }],
     };
-    let measured = match loaded {
-        Ok((_, tree)) => tree.lines,
-        Err(_) => BTreeMap::new(),
+    let (measured, sources) = match loaded {
+        Ok((_, tree)) => (tree.lines, tree.raw),
+        Err(_) => (BTreeMap::new(), BTreeMap::new()),
     };
     Ok(Audit {
         runs,
         skipped,
         measured,
+        sources,
         metrics,
     })
 }
@@ -350,11 +405,12 @@ fn audit_of(root: &Path) -> Result<Audit, String> {
 fn map(root: &Path, data: Option<&str>, version: &str) -> Result<ExitCode, String> {
     let audit = audit_of(root)?;
     let bundle = bundle::bundle(
-        root,
         &project_name(root),
         &audit.runs,
         &audit.skipped,
         &audit.measured,
+        &audit.sources,
+        git_meta(root),
         version,
         &audit.metrics,
     );
@@ -389,6 +445,38 @@ fn project_name(root: &Path) -> String {
         .map(|name| name.to_string_lossy().into_owned())
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| root.display().to_string())
+}
+
+fn git_meta(root: &Path) -> Option<bundle::GitMeta> {
+    let head = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(root)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .filter(|s| !s.is_empty())?;
+    let committed = Command::new("git")
+        .args(["show", "-s", "--format=%cI", "HEAD"])
+        .current_dir(root)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .filter(|s| !s.is_empty())?;
+    let tree_dirty = Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(root)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| !String::from_utf8_lossy(&o.stdout).trim().is_empty())
+        .unwrap_or(false);
+    Some(bundle::GitMeta {
+        head_commit: head,
+        committed,
+        tree_dirty,
+    })
 }
 
 /// What one structural truss concluded over the tree: its findings, the
@@ -640,6 +728,8 @@ struct Tree {
     /// lands here only when a scanner reads it: a stylesheet or script
     /// outright, or a host file holding at least one readable block.
     lines: BTreeMap<String, usize>,
+    /// Raw source text of every measured file, keyed by path.
+    raw: BTreeMap<String, String>,
     errors: Vec<String>,
     /// Notes for the regions extraction did not scan, each already naming
     /// its host file and line.
@@ -665,6 +755,7 @@ fn sources(root: &Path, config: &Config) -> Result<Tree, String> {
     tree.sheets.retain(|(file, _)| config.reads(file));
     tree.scripts.retain(|(file, _)| config.reads(file));
     tree.lines.retain(|file, _| config.reads(file));
+    tree.raw.retain(|file, _| config.reads(file));
     tree.skipped
         .retain(|note| config.reads(note.split_once(':').map(|(file, _)| file).unwrap_or(note)));
     tree.sheets.sort_by(|a, b| a.0.cmp(&b.0));
@@ -677,6 +768,7 @@ fn sources(root: &Path, config: &Config) -> Result<Tree, String> {
     tree.documents.sort_by(|a, b| a.0.cmp(&b.0));
     for (file, source) in &tree.documents {
         tree.lines.insert(file.clone(), source.lines().count());
+        tree.raw.insert(file.clone(), source.clone());
     }
     Ok(tree)
 }
@@ -711,11 +803,13 @@ fn collect(base: &Path, dir: &Path, tree: &mut Tree) -> Result<(), String> {
             "css" => {
                 let source = read(&path)?;
                 tree.lines.insert(relative.clone(), source.lines().count());
+                tree.raw.insert(relative.clone(), source.clone());
                 tree.sheets.push((relative, source));
             }
             "ts" | "tsx" | "js" | "jsx" => {
                 let source = read(&path)?;
                 tree.lines.insert(relative.clone(), source.lines().count());
+                tree.raw.insert(relative.clone(), source.clone());
                 tree.scripts.push((relative, source));
             }
             "astro" | "html" => {
@@ -747,6 +841,7 @@ fn embedded(file: &str, source: &str, tree: &mut Tree) {
     // blocks; its line count is the file's own, not the blocks'.
     if !extracted.blocks.is_empty() {
         tree.lines.insert(file.to_owned(), source.lines().count());
+        tree.raw.insert(file.to_owned(), source.to_owned());
     }
     for block in &extracted.blocks {
         let padded = block.padded();

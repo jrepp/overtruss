@@ -14,16 +14,10 @@ import (
 )
 
 func TestAPIContractWorkedAcceptance(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("node is not on PATH")
-	}
-	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	nodeCLI := nodeContractCLI(t)
+	absRoot, err := filepath.Abs(repoRoot)
 	require.NoError(t, err)
-	tsCLI := filepath.Join(repoRoot, "typescript", "cli.mjs")
-	if _, err := os.Stat(filepath.Join(repoRoot, "typescript", "node_modules")); err != nil {
-		t.Skip("typescript dependencies not installed")
-	}
-	fixtureRoot := filepath.Join(repoRoot, "internal", "apicontract", "testdata", "acceptance")
+	fixtureRoot := filepath.Join(absRoot, "internal", "apicontract", "testdata", "acceptance")
 
 	runCase := func(t *testing.T, name string) (int, engine.Result, int) {
 		t.Helper()
@@ -39,13 +33,13 @@ func TestAPIContractWorkedAcceptance(t *testing.T) {
 		provFile := filepath.Join(t.TempDir(), "provider.json")
 		require.NoError(t, os.WriteFile(provFile, out.Bytes(), 0o600))
 
-		extractCmd := exec.Command("node", tsCLI, "contract-extract", filepath.Join(caseDir, "web"), "--service", "agent")
+		extractCmd := exec.Command(nodeCLI, "contract-extract", filepath.Join(caseDir, "web"), "--service", "agent")
 		obsBytes, extractErr := extractCmd.CombinedOutput()
 		require.NoError(t, extractErr, string(obsBytes))
 		obsFile := filepath.Join(t.TempDir(), "observations.json")
 		require.NoError(t, os.WriteFile(obsFile, obsBytes, 0o600))
 
-		tsValidateCmd := exec.Command("node", tsCLI, "check", "typescript.contract.validated-response-parse", filepath.Join(caseDir, "web"))
+		tsValidateCmd := exec.Command(nodeCLI, "check", "typescript.contract.validated-response-parse", filepath.Join(caseDir, "web"))
 		tsOut, tsErr := tsValidateCmd.CombinedOutput()
 		tsExit := 0
 		if tsErr != nil {

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jrepp/overtruss/go/reach"
+	"github.com/jrepp/overtruss/go/typed"
 	"github.com/jrepp/overtruss/internal/engine"
 )
 
@@ -60,4 +61,38 @@ func TestTypedWorkerMeasuresModuleWithoutReachabilityRoots(t *testing.T) {
 			require.ErrorIs(t, err, reach.ErrNoProgram)
 		})
 	}
+}
+
+func TestTypedAndReachShareSinglePackageLoad(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, moduleManifestFile), []byte("module example.test/sharedload\n\ngo 1.27.0\n"), privateFileMode))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "main.go"), []byte("package main\n\nimport \"time\"\n\nfunc main() {\n\t_ = time.Now()\n}\n\nfunc dead() {}\n"), privateFileMode))
+
+	reg := loadRepoRegistry(t)
+	b := newBindings(root, reg)
+	var described []*typed.Package
+	b.describe = func(pkgs []*typed.Package) { described = pkgs }
+	codes := []engine.Code{
+		"go.determinism.injected-clock",
+		"go.reachability.unreachable-code",
+	}
+	outcomes, err := workerRunner(b)(t.Context(), engine.WorkerSpec{
+		Kind:    engine.WorkerAnalysis,
+		Run:     engine.KindAudit,
+		Trusses: codes,
+	}, engine.Scope{Whole: true})
+	require.NoError(t, err)
+	require.Equal(t, 1, b.reach.loadCalls)
+	require.Len(t, described, 1)
+	require.Len(t, outcomes, 2)
+	require.Equal(t, 1, outcomes[0].ExistingCount)
+	require.Equal(t, 1, outcomes[1].ExistingCount)
+
+	directPkgs, err := typed.Load(t.Context(), root, []string{wholeModulePattern})
+	require.NoError(t, err)
+	directFindings, err := typed.Run(directPkgs, typed.Checks())
+	require.NoError(t, err)
+	sharedFindings, err := typed.Run(described, typed.Checks())
+	require.NoError(t, err)
+	require.Equal(t, directFindings, sharedFindings)
 }

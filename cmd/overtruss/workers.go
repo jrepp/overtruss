@@ -8,11 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path"
@@ -27,7 +22,6 @@ import (
 	"github.com/jrepp/overtruss/go/scan"
 	"github.com/jrepp/overtruss/go/typed"
 	"github.com/jrepp/overtruss/internal/engine"
-	"github.com/jrepp/overtruss/internal/reviewverdict"
 )
 
 // typecheckLinter is golangci-lint's always-on pseudo-linter: it reports
@@ -78,19 +72,37 @@ func newBindingsContext(ctx context.Context, root string, reg *engine.Registry, 
 }
 
 // reachOnce runs the reachability analysis of a repository at most once,
-// under the context of whichever truss asks first.
+// under the context of whichever truss asks first, and retains the loaded
+// syntax and type graph so whole-module typed checks reuse it without a
+// second package load.
 type reachOnce struct {
-	once   sync.Once
-	report reach.Report
-	err    error
+	loadOnce    sync.Once
+	analyzeOnce sync.Once
+	loadCalls   int
+	loaded      *reach.Loaded
+	loadErr     error
+	report      reach.Report
+	err         error
+}
+
+func (r *reachOnce) load(ctx context.Context, root string) (*reach.Loaded, error) {
+	r.loadOnce.Do(func() {
+		r.loadCalls++
+		var patterns []string
+		if patterns, r.loadErr = reach.Patterns(ctx, root); r.loadErr == nil {
+			r.loaded, r.loadErr = reach.Load(ctx, root, patterns)
+		}
+	})
+	return r.loaded, r.loadErr
 }
 
 func (r *reachOnce) get(ctx context.Context, root string) (reach.Report, error) {
-	r.once.Do(func() {
-		var patterns []string
-		if patterns, r.err = reach.Patterns(ctx, root); r.err == nil {
-			r.report, r.err = reach.Analyze(ctx, root, patterns, reach.Options{})
-		}
+	loaded, err := r.load(ctx, root)
+	if err != nil {
+		return reach.Report{}, err
+	}
+	r.analyzeOnce.Do(func() {
+		r.report, r.err = loaded.Analyze(reach.Options{})
 	})
 	return r.report, r.err
 }
@@ -207,6 +219,10 @@ func workerRunner(b bindings) engine.CheckRunner {
 			return b.judgeAll(spec, tallies), nil
 		case engine.WorkerReview:
 			return runReview(b, spec)
+		case engine.WorkerCommand:
+			return b.judgeAll(spec, b.commandTallies(ctx, spec.Trusses)), nil
+		case engine.WorkerProducer:
+			return b.runProducerWorker(ctx, spec)
 		case engine.WorkerQuery:
 			return nil, errors.New("CodeQL query worker is not implemented")
 		default:
@@ -226,44 +242,6 @@ func coverageScopeNotRunReason(scope engine.CoverageScope) string {
 		return "coverage profile matched no main-module packages; profile entries are outside the module"
 	}
 	return "coverage profile matched no main-module packages and did not establish complete scope"
-}
-
-// lintIssue is one golangci-lint finding.
-type lintIssue struct {
-	FromLinter string `json:"FromLinter"`
-	Text       string `json:"Text"`
-	Pos        struct {
-		Filename string `json:"Filename"`
-		Line     int    `json:"Line"`
-	} `json:"Pos"`
-}
-
-// lintOutput is the subset of golangci-lint's JSON output the worker reads.
-type lintOutput struct {
-	Issues []lintIssue `json:"Issues"`
-	Report struct {
-		Error string `json:"Error"`
-	} `json:"Report"`
-}
-
-// lintArgs builds the golangci-lint invocation. The linter set comes from
-// the registry, not from the lint config's enable list, so observe and
-// ratchet trusses can run without making the plain lint job zero-tolerance
-// for them. Linter settings and exclusions still come from the config. The
-// issue caps are lifted: a truncated count is a wrong count.
-func lintArgs(linters, targets []string) []string {
-	enable := make([]string, 0, len(linters))
-	for _, l := range linters {
-		if l != typecheckLinter {
-			enable = append(enable, l)
-		}
-	}
-	args := []string{"run",
-		"--output.json.path", "stdout", "--output.text.path", "stderr",
-		"--enable-only", strings.Join(enable, ","),
-		"--max-issues-per-linter", "0", "--max-same-issues", "0", "--uniq-by-line=false",
-		"--allow-parallel-runners", "--timeout", "30m"}
-	return append(args, targets...)
 }
 
 func scopeTargets(scope engine.Scope) []string {
@@ -310,73 +288,6 @@ func lintIssues(ctx context.Context, root string, environ, linters, targets []st
 	return parsed.Issues, nil
 }
 
-// lintTallies attributes findings to the assigned trusses. A finding no
-// truss governs is an error: an unattributed finding is a check that ran
-// without a rule, and dropping it would let, for one, a compile error read
-// as a clean run. Findings governed by a truss not live at this point are
-// intentionally excluded from this run's tally.
-func lintTallies(b bindings, trusses []engine.Code, issues []lintIssue) (map[engine.Code]tally, error) {
-	assigned := make(map[engine.Code]bool, len(trusses))
-	for _, id := range trusses {
-		assigned[id] = true
-	}
-	tallies := make(map[engine.Code]tally, len(trusses))
-	var ungoverned []string
-	for _, issue := range issues {
-		file := filepath.ToSlash(issue.Pos.Filename)
-		where := fmt.Sprintf("%s:%d", file, issue.Pos.Line)
-		id, ok := b.claims.Attribute(issue.FromLinter, issue.Text)
-		if !ok {
-			if len(ungoverned) < ungovernedIssueLimit {
-				ungoverned = append(ungoverned, fmt.Sprintf("%s %s %s", issue.FromLinter, where, issue.Text))
-			}
-			continue
-		}
-		if !assigned[id] {
-			continue
-		}
-		t := tallies[id]
-		t.add(engine.Fingerprint(file, issue.FromLinter, issue.Text), file, where+" "+issue.Text)
-		tallies[id] = t
-	}
-	if len(ungoverned) > 0 {
-		return nil, fmt.Errorf("findings no truss governs: %s", strings.Join(ungoverned, "; "))
-	}
-	return tallies, nil
-}
-
-// lintOutcomes builds one outcome per assigned truss from one
-// golangci-lint run. When a package does not compile, only the compile-error
-// truss ran; every other linter is recorded as not run.
-func lintOutcomes(b bindings, spec engine.WorkerSpec, issues []lintIssue) ([]engine.TrussOutcome, error) {
-	tallies, err := lintTallies(b, spec.Trusses, issues)
-	if err != nil {
-		return nil, err
-	}
-	uncompiled := compileErrors(issues)
-	owner, _ := b.claims.Attribute(typecheckLinter, "")
-	outcomes := make([]engine.TrussOutcome, 0, len(spec.Trusses))
-	for _, id := range spec.Trusses {
-		if uncompiled != "" && id != owner {
-			outcomes = append(outcomes, engine.TrussOutcome{TrussCode: id, Status: engine.StatusNotRun,
-				Detail: "not evaluated: the scope does not compile: " + uncompiled})
-			continue
-		}
-		outcomes = append(outcomes, b.judge(spec.Run, id, tallies[id]))
-	}
-	return outcomes, nil
-}
-
-// compileErrors returns the first compile error among the findings, or "".
-func compileErrors(issues []lintIssue) string {
-	for _, issue := range issues {
-		if issue.FromLinter == typecheckLinter {
-			return fmt.Sprintf("%s:%d %s", issue.Pos.Filename, issue.Pos.Line, tail(issue.Text, compileErrorLimit))
-		}
-	}
-	return ""
-}
-
 // scanTallies is the scan worker: one scan of the tree answers every
 // assigned truss. The scan covers the whole repository whatever the run's
 // scope, because a count is only comparable with a baseline of the same
@@ -411,12 +322,12 @@ func (b bindings) scanTallies(trusses []engine.Code) (map[engine.Code]tally, err
 		for _, key := range keys[:min(baselineExampleLimit, len(keys))] {
 			t.samples = append(t.samples, fmt.Sprintf("%s (%d)", key, counts[key]))
 		}
-		switch p.Control.Check {
-		case scan.CheckImportEdges, scan.CheckLayerEdges:
+		switch scan.SiteAggregation(p.Control.Check) {
+		case scan.SitePathCount:
 			for _, finding := range t.lines {
 				t.sites[finding.Path]++
 			}
-		case "package-files":
+		case scan.SitePathTotal:
 			for _, finding := range t.lines {
 				t.sites[finding.Path] = counts[finding.Path]
 			}
@@ -454,7 +365,7 @@ func (b bindings) typedTallies(ctx context.Context, trusses []engine.Code, targe
 	if len(typedIDs) == 0 {
 		return tallies, nil
 	}
-	pkgs, err := typed.Load(ctx, b.root, targets)
+	pkgs, err := b.loadTypedPackages(ctx, targets)
 	if err != nil {
 		return nil, err
 	}
@@ -474,6 +385,28 @@ func (b bindings) typedTallies(ctx context.Context, trusses []engine.Code, targe
 		}
 	}
 	return tallies, nil
+}
+
+func (b bindings) loadTypedPackages(ctx context.Context, targets []string) ([]*typed.Package, error) {
+	if len(targets) == 1 && targets[0] == wholeModulePattern && b.reach != nil && b.reach.loaded != nil {
+		products, err := b.reach.loaded.ProductPackages()
+		if err == nil {
+			pkgs := make([]*typed.Package, 0, len(products))
+			for _, p := range products {
+				pkgs = append(pkgs, &typed.Package{
+					ImportPath: p.ImportPath,
+					Dir:        p.Dir,
+					Fset:       p.Fset,
+					Files:      p.Files,
+					Types:      p.Types,
+					Info:       p.Info,
+					Module:     p.Module,
+				})
+			}
+			return pkgs, nil
+		}
+	}
+	return typed.Load(ctx, b.root, targets)
 }
 
 // reachTally answers one of the reachability checks from the shared
@@ -502,128 +435,6 @@ func (b bindings) reachTally(ctx context.Context, check string) (tally, error) {
 	return t, nil
 }
 
-// coverageDefault is where a test run is expected to leave its profile.
-const coverageDefault = ".overtruss/cover.out"
-
-// errNoProfile reports that no test run left a coverage profile to read.
-var errNoProfile = errors.New("no coverage profile")
-
-// coverageCommand is how a profile is produced.
-func coverageCommand(file string) string {
-	return "go test -coverprofile=" + file + " ./..."
-}
-
-// notRun reports every truss as not run, for one stated cause.
-func notRun(trusses []engine.Code, cause string) []engine.TrussOutcome {
-	out := make([]engine.TrussOutcome, 0, len(trusses))
-	for _, id := range trusses {
-		out = append(out, engine.TrussOutcome{TrussCode: id, Status: engine.StatusNotRun, Detail: cause})
-	}
-	return out
-}
-
-// coverTallies is the coverage worker: one profile answers every assigned
-// truss. The gate runs no tests; it reads what the test run recorded. A
-// package below a truss's target counts its shortfall in percentage
-// points, keyed by package directory, so a ratchet holds a package to the
-// coverage it had and a new package to the target.
-func (b bindings) coverTallies(trusses []engine.Code) (map[engine.Code]tally, error) {
-	stats, profilePackages, err := b.readCoverage()
-	if err != nil {
-		return nil, err
-	}
-	return b.coverTalliesFromStats(trusses, nil, stats, profilePackages), nil
-}
-
-func (b bindings) readCoverage() (map[string]coverage.Stat, []string, error) {
-	file := filepath.FromSlash(b.coverage)
-	if !filepath.IsAbs(file) {
-		file = filepath.Join(b.root, file)
-	}
-	fh, err := os.Open(filepath.Clean(file))
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil, fmt.Errorf("%w at %s; write one with `%s`", errNoProfile, b.coverage, coverageCommand(b.coverage))
-		}
-		return nil, nil, fmt.Errorf("open coverage profile %s: %w", b.coverage, err)
-	}
-	defer func() { _ = fh.Close() }()
-	stats, err := coverage.Parse(fh)
-	if err != nil {
-		return nil, nil, fmt.Errorf("%s: %w", b.coverage, err)
-	}
-	profilePackages := make([]string, 0, len(stats))
-	for pkg := range stats {
-		profilePackages = append(profilePackages, pkg)
-	}
-	sort.Strings(profilePackages)
-	return stats, profilePackages, nil
-}
-
-func (b bindings) coverTalliesFromStats(trusses []engine.Code, selected map[string]bool, stats map[string]coverage.Stat, profilePackages []string) map[engine.Code]tally {
-	module := scan.ModulePath(b.root)
-	dirOf := func(pkg string) string {
-		switch {
-		case module != "" && pkg == module:
-			return "."
-		case module != "" && strings.HasPrefix(pkg, module+"/"):
-			return strings.TrimPrefix(pkg, module+"/")
-		}
-		return pkg
-	}
-	tallies := make(map[engine.Code]tally, len(trusses))
-	for _, id := range trusses {
-		target := trussByID(b.reg, id).Control.Target
-		t := tally{counts: map[string]int{}, sites: map[string]int{}, coveragePackages: profilePackages}
-		counted := stats
-		if selected != nil {
-			counted = make(map[string]coverage.Stat, len(selected))
-			for pkg, stat := range stats {
-				if selected[pkg] {
-					counted[pkg] = stat
-				}
-			}
-		}
-		t.coverageDirs = make(map[string]struct{}, len(counted))
-		for pkg := range counted {
-			t.coverageDirs[dirOf(pkg)] = struct{}{}
-		}
-		short := coverage.Shortfalls(counted, target)
-		pkgs := make([]string, 0, len(short))
-		for pkg := range short {
-			pkgs = append(pkgs, pkg)
-		}
-		sort.Slice(pkgs, func(i, j int) bool {
-			if short[pkgs[i]] != short[pkgs[j]] {
-				return short[pkgs[i]] > short[pkgs[j]]
-			}
-			return pkgs[i] < pkgs[j]
-		})
-		for _, pkg := range pkgs {
-			dir, s := dirOf(pkg), stats[pkg]
-			t.counts[dir], t.sites[dir] = short[pkg], short[pkg]
-			line := fmt.Sprintf("%s: %d%% of %d statements covered, target %d%%", dir, s.Percent(), s.Total, target)
-			t.lines = append(t.lines, scan.Finding{Path: dir, Text: line})
-			if len(t.samples) < baselineExampleLimit {
-				t.samples = append(t.samples, line)
-			}
-		}
-		tallies[id] = t
-	}
-	return tallies
-}
-
-type goListPackage struct {
-	ImportPath string
-	Dir        string
-	Match      []string
-	GoFiles    []string
-	CgoFiles   []string
-	Module     *struct {
-		Main bool
-	}
-}
-
 // coverageEvidence compares profile package paths with active module packages.
 // Missing declaration-only packages do not make an otherwise complete profile
 // partial because they have no executable statements for coverage to measure.
@@ -636,117 +447,33 @@ func (b bindings) coverageEvidence(ctx context.Context, profilePackages []string
 // packages outside the requested set irrelevant; whole-module evidence also
 // rejects such packages as outside the module.
 func (b bindings) coverageEvidenceForTargets(ctx context.Context, profilePackages, targets []string, scoped bool) engine.CoverageScope {
-	evidence := engine.CoverageScope{}
-	if scoped {
-		evidence.Targets = append([]string(nil), targets...)
-	}
-	known := make(map[string]bool, len(profilePackages))
-	for _, pkg := range profilePackages {
-		known[pkg] = true
-	}
-
 	args := append([]string{"list", "-buildvcs=false", "-json", "--"}, targets...)
 	// #nosec G204 -- target patterns are root-relative package scopes from scopeTargets, not executable names.
 	cmd := exec.CommandContext(ctx, "go", args...)
 	cmd.Dir = b.root
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err := cmd.Run()
-	if err != nil {
-		evidence.Detail = fmt.Sprintf("package inventory unavailable: go %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
-		return evidence
+	if err := cmd.Run(); err != nil {
+		var scope engine.CoverageScope
+		if scoped {
+			scope.Targets = append([]string(nil), targets...)
+		}
+		scope.Detail = fmt.Sprintf("package inventory unavailable: go %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+		return scope
 	}
-	decoder := json.NewDecoder(&stdout)
-	var packages []goListPackage
-	for {
-		var pkg goListPackage
-		if err := decoder.Decode(&pkg); err != nil {
-			if errors.Is(err, io.EOF) {
-				break
-			}
-			evidence.Detail = fmt.Sprintf("package inventory unavailable: decode go list output: %v", err)
-			return evidence
-		}
-		packages = append(packages, pkg)
+	represented := make(map[string]coverage.Stat, len(profilePackages))
+	for _, pkg := range profilePackages {
+		represented[pkg] = coverage.Stat{}
 	}
-	if scoped {
-		matched := make(map[string]bool, len(targets))
-		for _, pkg := range packages {
-			for _, pattern := range pkg.Match {
-				matched[normalizeGoPattern(pattern)] = true
-			}
-		}
-		var unmatched []string
-		for _, pattern := range targets {
-			if !matched[normalizeGoPattern(pattern)] {
-				unmatched = append(unmatched, pattern)
-			}
-		}
-		if len(unmatched) > 0 {
-			evidence.Detail = "package inventory unavailable: patterns matched no packages: " + strings.Join(unmatched, ", ")
-			return evidence
-		}
+	inv := coverage.EvaluateInventory(&stdout, represented, targets, scoped)
+	return engine.CoverageScope{
+		Targets:       inv.Targets,
+		Packages:      inv.Packages,
+		Missing:       inv.Missing,
+		OutsideModule: inv.OutsideModule,
+		Complete:      inv.Complete,
+		Detail:        inv.Detail,
 	}
-	modulePackages := make([]goListPackage, 0, len(packages))
-	for _, pkg := range packages {
-		if pkg.Module != nil && pkg.Module.Main {
-			modulePackages = append(modulePackages, pkg)
-		}
-	}
-	if len(modulePackages) == 0 {
-		evidence.Detail = "package inventory unavailable: go list found no packages in the selected main-module scope"
-		return evidence
-	}
-	moduleImports := make(map[string]bool, len(modulePackages))
-	for _, pkg := range modulePackages {
-		moduleImports[pkg.ImportPath] = true
-		if known[pkg.ImportPath] {
-			evidence.Packages = append(evidence.Packages, pkg.ImportPath)
-			continue
-		}
-		if packageHasCoverageStatements(pkg) {
-			evidence.Missing = append(evidence.Missing, pkg.ImportPath)
-		}
-	}
-	if !scoped {
-		for pkg := range known {
-			if !moduleImports[pkg] {
-				evidence.OutsideModule = append(evidence.OutsideModule, pkg)
-			}
-		}
-	}
-	sort.Strings(evidence.Packages)
-	sort.Strings(evidence.Missing)
-	sort.Strings(evidence.OutsideModule)
-	evidence.Complete = len(evidence.Missing) == 0 && len(evidence.OutsideModule) == 0
-	return evidence
-}
-
-func normalizeGoPattern(pattern string) string {
-	return path.Clean(filepath.ToSlash(pattern))
-}
-
-// packageHasCoverageStatements treats parse uncertainty as executable code;
-// it must not let an incomplete inventory establish coverage completeness.
-func packageHasCoverageStatements(pkg goListPackage) bool {
-	files := append(append([]string(nil), pkg.GoFiles...), pkg.CgoFiles...)
-	for _, name := range files {
-		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(pkg.Dir, name), nil, 0)
-		if err != nil {
-			return true
-		}
-		for node := range ast.Preorder(file) {
-			switch node := node.(type) {
-			case *ast.FuncDecl:
-				if node.Body != nil {
-					return true
-				}
-			case *ast.FuncLit:
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // wholeTallies counts the named trusses over the whole module with their
@@ -772,6 +499,10 @@ func (b bindings) wholeTallies(ctx context.Context, ids []engine.Code) (map[engi
 			tallies, err = b.typedTallies(ctx, trusses, whole)
 		case engine.ToolCoverage:
 			tallies, err = b.coverTallies(trusses)
+		case engine.ToolCommand:
+			tallies = b.commandTallies(ctx, trusses)
+		case engine.ToolProducer:
+			tallies = b.producerTallies(ctx, trusses)
 		case engine.ToolGolangciLint:
 			selected := b.selectLintControls(ctx, trusses)
 			if len(selected.missing) > 0 {
@@ -839,98 +570,4 @@ func readBaseline(root, rel string) (engine.Baseline, error) {
 	}
 	defer func() { _ = fh.Close() }()
 	return engine.ParseBaseline(fh)
-}
-
-// runReview is the review worker: it decides review trusses from recorded
-// verdicts at the exact head (RFC-015). Without verdicts it reports not_run,
-// which the gate reads as needs_review — never as a pass.
-func runReview(b bindings, spec engine.WorkerSpec) ([]engine.TrussOutcome, error) {
-	status, detail := engine.StatusNotRun, "no review verdicts presented (--verdicts)"
-	if b.review.VerdictsPath != "" {
-		verdicts, err := readVerdicts(b.review.VerdictsPath)
-		if err != nil {
-			return nil, err
-		}
-		status, detail = reviewStatus(verdicts, b.review)
-	}
-	outcomes := make([]engine.TrussOutcome, 0, len(spec.Trusses))
-	for _, id := range spec.Trusses {
-		outcomes = append(outcomes, engine.TrussOutcome{TrussCode: id, Status: status, Detail: detail})
-	}
-	return outcomes, nil
-}
-
-func readVerdicts(file string) ([]reviewverdict.Verdict, error) {
-	data, err := os.ReadFile(filepath.Clean(file))
-	if err != nil {
-		return nil, fmt.Errorf("review verdicts: %w", err)
-	}
-	var verdicts []reviewverdict.Verdict
-	if err := json.Unmarshal(data, &verdicts); err != nil {
-		return nil, fmt.Errorf("review verdicts %s: %w", file, err)
-	}
-	for i, v := range verdicts {
-		if err := reviewverdict.Validate(v); err != nil {
-			return nil, fmt.Errorf("review verdicts %s: record %d: %w", file, i, err)
-		}
-	}
-	return verdicts, nil
-}
-
-// reviewStatus maps the RFC-015 merge block onto an outcome status.
-func reviewStatus(verdicts []reviewverdict.Verdict, in reviewInputs) (engine.OutcomeStatus, string) {
-	if reviewverdict.MergeUnlocked(verdicts, in.System, in.PR, in.Head) {
-		return engine.StatusPass, fmt.Sprintf("gate verdict unlocks %s#%s at %.12s", in.System, in.PR, in.Head)
-	}
-	for _, v := range verdicts {
-		if v.System == in.System && v.PR == in.PR && v.HeadSHA == in.Head {
-			return engine.StatusViolation, fmt.Sprintf("recorded verdicts do not unlock %s#%s at %.12s", in.System, in.PR, in.Head)
-		}
-	}
-	return engine.StatusNotRun, fmt.Sprintf("no verdict recorded for %s#%s at %.12s", in.System, in.PR, in.Head)
-}
-
-func writeJSON(file string, v any) error {
-	data, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return fmt.Errorf("overtruss: encode: %w", err)
-	}
-	data = append(data, '\n')
-	if file == "" {
-		_, err = os.Stdout.Write(data)
-		return err
-	}
-	if dir := filepath.Dir(file); dir != "." {
-		if err := os.MkdirAll(dir, privateDirMode); err != nil {
-			return fmt.Errorf("overtruss: create %s: %w", dir, err)
-		}
-	}
-	if err := os.WriteFile(file, data, privateFileMode); err != nil {
-		return fmt.Errorf("overtruss: write %s: %w", file, err)
-	}
-	return nil
-}
-
-func tail(s string, n int) string {
-	s = strings.TrimSpace(s)
-	if len(s) <= n {
-		return s
-	}
-	return s[len(s)-n:]
-}
-
-// toolFailure picks the line of a tool's stderr that says why it failed. A
-// crash prints its cause first and a long stack after, so the tail of the
-// output is the least useful part; without a recognizable cause the tail is
-// still better than nothing.
-func toolFailure(stderr string) string {
-	for line := range strings.SplitSeq(stderr, "\n") {
-		line = strings.TrimSpace(line)
-		for _, mark := range []string{"panic: ", "level=error ", "Error: "} {
-			if strings.HasPrefix(line, mark) {
-				return truncate(line, toolFailureLimit)
-			}
-		}
-	}
-	return strings.Join(strings.Fields(tail(stderr, toolOutputTailLimit)), " ")
 }

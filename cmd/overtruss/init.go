@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -139,4 +140,338 @@ func registryTrussCount(data []byte) int {
 		return 0
 	}
 	return len(reg.Trusses)
+}
+
+// statusInputs are the things the status command reads, injected so the
+// command is testable without a repository or a git binary.
+type statusInputs struct {
+	registry string                                      // truss registry path; "" is the directory's own, else the built-in
+	result   string                                      // last check artifact path
+	audit    string                                      // audit artifact path
+	state    func() (head string, dirty bool, err error) // current HEAD and working-tree state, read together
+}
+
+// statusCmd answers "what is enforced here and what do I do next". It runs
+// no workers. A recorded artifact is reported as a current verdict only when
+// it describes the current HEAD and registry and both the recorded and
+// current trees are clean; otherwise its verdict is identified as recorded.
+func statusCmd(stdout, stderr io.Writer, args []string, in statusInputs) int {
+	if len(args) > 0 {
+		say(stderr, "overtruss: status takes no arguments, got %q\n", args)
+		return exitCommandError
+	}
+	src, err := resolveRegistry(in.registry, func(file string) string { return file })
+	if err != nil {
+		say(stderr, "overtruss: %v\nnext: run `overtruss init` to create %s (see docs/dev/trusses.md)\n", err, registryDefault)
+		return exitCommandError
+	}
+	reg := src.reg
+	counts := map[engine.Mode]int{}
+	for i := range reg.Trusses {
+		counts[reg.Trusses[i].Mode]++
+	}
+	say(stdout, "overtruss: %d trusses in %s\n", len(reg.Trusses), src.label)
+	say(stdout, "  block %d · ratchet %d · review %d · observe %d\n",
+		counts[engine.ModeBlock], counts[engine.ModeRatchet],
+		counts[engine.ModeReview], counts[engine.ModeObserve])
+	head := ""
+	currentDirty := false
+	if fileExists(in.audit) || fileExists(in.result) {
+		var stateErr error
+		head, currentDirty, stateErr = in.state()
+		if stateErr != nil {
+			head, currentDirty = "", false
+		}
+	}
+	if res, ok := readResult(in.audit); ok && res.Kind == engine.KindAudit {
+		line := auditLine(&res, in.audit, staleness(&res, reg.Digest, head), currentDirty)
+		say(stdout, "%s\n", line+auditPlanSuffix(reg, &res))
+	}
+	if res, verdict, ok := lastRun(reg, in.result); ok {
+		say(stdout, "%s\n", checkLine(&res, verdict, in.result, staleness(&res, reg.Digest, head), currentDirty))
+	}
+	say(stdout, "next:\n  overtruss map               explore this module in the offline Truss Map\n")
+	if src.builtin {
+		say(stdout, "  this directory has no %s; the registry built into overtruss applies\n", registryDefault)
+		say(stdout, "  overtruss audit             inventory what the built-in trusses find here\n")
+		say(stdout, "  overtruss audit --json      the same, as a %s artifact\n", engine.ResultSchema)
+		return 0
+	}
+	say(stdout, "  overtruss check [paths]     gate a change\n")
+	say(stdout, "  overtruss audit             inventory debt for every mechanical truss\n")
+	say(stdout, "  overtruss plan [artifact]   audit artifact → ordered remediation groups\n")
+	return 0
+}
+
+// staleness reports why an artifact does not describe the current state, or
+// "" when it does. An artifact that records no head or registry digest, and
+// a HEAD that cannot be read, are stale: currency that cannot be confirmed
+// is not currency.
+func staleness(res *engine.Result, registryDigest, head string) string {
+	switch {
+	case res.RegistryDigest == "" || res.RegistryDigest != registryDigest:
+		return registryMismatchDetail
+	case head == "":
+		return "current HEAD cannot be read"
+	case res.HeadCommit == "":
+		return "records no head commit"
+	case res.HeadCommit != head:
+		return fmt.Sprintf("HEAD is now %.12s", head)
+	}
+	return ""
+}
+
+// provenance states what an artifact describes: its point, its head commit
+// and whether the tree it ran on had uncommitted changes.
+func provenance(res *engine.Result) string {
+	head, tree := "unknown", "clean tree"
+	if res.HeadCommit != "" {
+		head = fmt.Sprintf("%.12s", res.HeadCommit)
+	}
+	if res.TreeDirty {
+		tree = "dirty tree"
+	}
+	return fmt.Sprintf("point=%s head=%s %s", res.Point, head, tree)
+}
+
+func checkLine(res *engine.Result, verdict engine.Verdict, path, stale string, currentDirty bool) string {
+	if stale != "" {
+		return fmt.Sprintf("  last check: STALE, no current verdict (%s; %s) — %s; re-run `overtruss check`",
+			provenance(res), stale, path)
+	}
+	if currentDirty || res.TreeDirty {
+		reasons := make([]string, 0, stateReasonCapacity)
+		if currentDirty {
+			reasons = append(reasons, "current working tree has uncommitted changes")
+		}
+		if res.TreeDirty {
+			reasons = append(reasons, "recorded run used uncommitted changes")
+		}
+		if verdict.Reason != "" {
+			reasons = append(reasons, verdict.Reason)
+		}
+		return fmt.Sprintf("  last check: recorded-only; current verdict unconfirmed (%s; recorded %s, %s, %d ms, %d trusses) — %s",
+			strings.Join(reasons, "; "), verdict.Decision, provenance(res), runMS(res), len(verdict.Trusses), path)
+	}
+	if verdict.Decision == engine.DecisionHold && len(verdict.Trusses) == 0 {
+		return fmt.Sprintf("  last check: hold (%s): %s — %s", provenance(res), verdict.Reason, path)
+	}
+	return fmt.Sprintf("  last check: %s (%s) in %d ms (%d trusses) — %s",
+		verdict.Decision, provenance(res), runMS(res), len(verdict.Trusses), path)
+}
+
+func auditLine(res *engine.Result, path, stale string, currentDirty bool) string {
+	counts := auditCounts(res)
+	status := fmt.Sprintf("%d trusses with findings; %d clean; %d not run; %d excluded", counts.findings, counts.clean, counts.notRun, counts.excluded)
+	context := fmt.Sprintf("scope=%s; %s", auditScope(res.Scope), provenance(res))
+	if stale != "" {
+		return fmt.Sprintf("  recorded audit: STALE (%s; %s; %s) — %s; re-run `overtruss audit`", status, context, stale, path)
+	}
+	if currentDirty || res.TreeDirty {
+		reasons := make([]string, 0, stateReasonCapacity)
+		if currentDirty {
+			reasons = append(reasons, "current working tree has uncommitted changes")
+		}
+		if res.TreeDirty {
+			reasons = append(reasons, "recorded audit used uncommitted changes")
+		}
+		return fmt.Sprintf("  recorded audit: current state unconfirmed (%s; %s; %s) — %s", status, context, strings.Join(reasons, "; "), path)
+	}
+	return fmt.Sprintf("  recorded audit: %s (%s) — %s", status, context, path)
+}
+
+const (
+	statusPlanProblemLimit  = 3
+	statusPlanProblemLength = 180
+)
+
+// auditPlanSuffix summarizes what the pure planner can derive from an audit
+// bound to the currently loaded registry. It intentionally runs no workers.
+func auditPlanSuffix(reg *engine.Registry, res *engine.Result) string {
+	if res.RegistryDigest == "" || reg.Digest == "" || res.RegistryDigest != reg.Digest {
+		return ""
+	}
+	plan, _ := engine.PlanRemediation(reg, res)
+	if plan == nil {
+		return "\n    recorded remediation planning unavailable"
+	}
+	if plan.Complete {
+		return "\n    recorded remediation planning: complete for " + auditScope(res.Scope)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "\n    recorded remediation planning: incomplete (%d issue(s)); counts above are raw recorded outcomes", len(plan.Problems))
+	for _, problem := range plan.Problems[:min(len(plan.Problems), statusPlanProblemLimit)] {
+		fmt.Fprintf(&b, "\n      planning issue: %s", truncate(problem, statusPlanProblemLength))
+	}
+	if remaining := len(plan.Problems) - statusPlanProblemLimit; remaining > 0 {
+		fmt.Fprintf(&b, "\n      and %d more planning issue(s)", remaining)
+	}
+	return b.String()
+}
+
+func auditScope(scope engine.Scope) string {
+	if !scope.Whole && scope.DiffBase == "" && len(scope.Files) == 0 && len(scope.Packages) == 0 {
+		return "unspecified"
+	}
+	if !scope.Whole && scope.DiffBase == "" && len(scope.Files) == 0 && len(scope.Packages) > 0 {
+		return fmt.Sprintf("%d package(s)", len(scope.Packages))
+	}
+	return describeScope(scope)
+}
+
+// planCmd turns an audit artifact into an ordered remediation plan. Exit 0
+// is a complete plan; 1 is a plan that could not account for every audit
+// outcome; 2 is no plan at all.
+func planCmd(stdout, stderr io.Writer, args []string, auditPath string) int {
+	fs := flag.NewFlagSet("plan", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	registryPath := fs.String("registry", "", "truss registry path (default: "+registryDefault+", then the built-in registry)")
+	out := fs.String("out", "", "write the plan JSON here (default: stdout)")
+	if err := fs.Parse(args); err != nil {
+		return exitCommandError
+	}
+	if fs.NArg() > 1 {
+		say(stderr, "overtruss: plan takes at most one artifact path, got %q\n", fs.Args())
+		return exitCommandError
+	}
+	src, err := resolveRegistry(*registryPath, func(file string) string { return file })
+	if err != nil {
+		say(stderr, "%v\n", err)
+		return exitCommandError
+	}
+	reg := src.reg
+	path, err := resolveAuditArtifact(fs.Arg(0), auditPath)
+	if err != nil {
+		say(stderr, "overtruss: %v\n", err)
+		return exitCommandError
+	}
+	data, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		say(stderr, "overtruss: %v\n", err)
+		return exitCommandError
+	}
+	var res engine.Result
+	if err := json.Unmarshal(data, &res); err != nil {
+		say(stderr, "overtruss: %s is not a truss-result artifact: %v\n", path, err)
+		return exitCommandError
+	}
+	plan, planErrs := engine.PlanRemediation(reg, &res)
+	for _, perr := range planErrs {
+		say(stderr, "%v\n", perr)
+	}
+	if plan == nil {
+		return exitCommandError
+	}
+	if err := emitJSON(stdout, *out, plan); err != nil {
+		say(stderr, "%v\n", err)
+		return exitCommandError
+	}
+	if *out == "" {
+		printPlan(stderr, plan)
+	} else {
+		printPlan(stdout, plan)
+	}
+	if len(planErrs) > 0 {
+		say(stderr, "overtruss: the plan is incomplete: %d audit outcome(s) could not be planned\n", len(planErrs))
+		return 1
+	}
+	return 0
+}
+
+// resolveAuditArtifact implements the plan affordance: an explicit path,
+// else the conventional audit artifact. Only an audit plans, so there is no
+// fallback to a check artifact.
+func resolveAuditArtifact(explicit, auditPath string) (string, error) {
+	if explicit != "" {
+		return explicit, nil
+	}
+	if fileExists(auditPath) {
+		return auditPath, nil
+	}
+	return "", fmt.Errorf("no audit artifact at %s; run `overtruss audit` to produce one, or pass a path: overtruss plan <artifact>", auditPath)
+}
+
+func printPlan(w io.Writer, p *engine.Plan) {
+	digest := p.RegistryDigest
+	if digest == "" {
+		digest = "unrecorded"
+	}
+	say(w, "overtruss: plan from registry %.12s (%d groups)\n", digest, len(p.Groups))
+	if !p.RegistryBound {
+		say(w, "  registry match unverified: a digest was unavailable\n")
+	}
+	say(w, "  audit commit: %s\n", commitLine(p.SourceCommit, p.SourceTreeDirty))
+	say(w, "  audit scope: %s\n", auditScope(p.SourceScope))
+	for _, ratchet := range p.EmptyRatchets {
+		say(w, "  %s was clean with an empty baseline at audit time. Registry promotion criterion: %s\n", ratchet.TrussCode, reportField(ratchet.PromoteWhen))
+	}
+	for _, e := range p.Excluded {
+		say(w, "  excluded %s: %s\n", e.TrussCode, reportField(e.Reason))
+	}
+	for _, g := range p.Groups {
+		after := ""
+		if len(g.After) > 0 {
+			after = " after=[" + strings.Join(g.After, ",") + "]"
+		}
+		say(w, "  %-16s %-10s debt=%-4d %s%s\n", g.Key, g.Phase, g.DebtCount, reportField(g.Title), after)
+		if g.CoverageScope != nil {
+			say(w, "    coverage: %s\n", coverageScopeSummary(g.CoverageScope))
+		}
+	}
+}
+
+type auditTrussCounts struct {
+	findings int
+	clean    int
+	notRun   int
+	excluded int
+}
+
+// auditCounts reports truss outcome categories without adding counts whose
+// units differ by control. Exclusions have no outcome and are counted apart.
+func auditCounts(res *engine.Result) auditTrussCounts {
+	var counts auditTrussCounts
+	for _, o := range res.Outcomes {
+		switch {
+		case o.Status == engine.StatusNotRun:
+			counts.notRun++
+		case o.NewCount+o.ExistingCount > 0:
+			counts.findings++
+		default:
+			counts.clean++
+		}
+	}
+	counts.excluded = len(res.Excluded)
+	return counts
+}
+
+// lastRun reads the last check artifact and judges it against the registry.
+// An audit artifact at that path is not a check and is not reported as one.
+func lastRun(reg *engine.Registry, path string) (engine.Result, engine.Verdict, bool) {
+	res, ok := readResult(path)
+	if !ok || res.Kind == engine.KindAudit {
+		return engine.Result{}, engine.Verdict{}, false
+	}
+	return res, engine.Evaluate(reg, &res), true
+}
+
+func runMS(res *engine.Result) int64 {
+	if res == nil || res.Metrics == nil {
+		return 0
+	}
+	return res.Metrics.TotalMS
+}
+
+// readResult reads a truss-result artifact. A missing, unreadable or
+// foreign file reads as "no artifact".
+func readResult(path string) (engine.Result, bool) {
+	data, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		return engine.Result{}, false
+	}
+	var res engine.Result
+	if json.Unmarshal(data, &res) != nil || res.Schema != engine.ResultSchema {
+		return engine.Result{}, false
+	}
+	return res, true
 }

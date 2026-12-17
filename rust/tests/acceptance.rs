@@ -266,6 +266,47 @@ fn version_reports_the_cargo_package_version() {
     );
 }
 
+#[test]
+fn every_catalog_row_matches_the_stock_text() {
+    #[derive(serde::Serialize)]
+    struct CatalogText<'a> {
+        code: &'a str,
+        title: &'a str,
+        rule: &'a str,
+        fix: &'a str,
+    }
+    const GOLDEN_CATALOG: &str = include_str!("goldens/catalog-v1.json");
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let work = std::env::temp_dir().join(format!("overtruss-rust-cat-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).unwrap();
+    let data = work.join("map.json");
+    let out = Command::new(BIN)
+        .args(["map", "--data"])
+        .arg(&data)
+        .arg("--manifest-path")
+        .arg(fixtures.join("rust.architecture.acyclic-modules/good/Cargo.toml"))
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let bundle: serde_json::Value = serde_json::from_slice(&std::fs::read(&data).unwrap()).unwrap();
+    let rows: Vec<CatalogText> = bundle["catalog"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| CatalogText {
+            code: entry["code"].as_str().unwrap(),
+            title: entry["title"].as_str().unwrap(),
+            rule: entry["rule"].as_str().unwrap(),
+            fix: entry["fix"].as_str().unwrap(),
+        })
+        .collect();
+    assert_eq!(
+        format!("{}\n", serde_json::to_string_pretty(&rows).unwrap()),
+        GOLDEN_CATALOG
+    );
+}
+
 /// A layer check where no layers are declared does not apply: the audit
 /// lists it as excluded, with the reason, and still exits 0.
 #[test]

@@ -86,7 +86,7 @@ func Parse(r io.Reader) (map[string]Stat, error) {
 	}
 	stats := map[string]Stat{}
 	for _, profile := range profiles {
-		pkg := path.Dir(profile.FileName)
+		pkg := packageOf(profile.FileName)
 		s := stats[pkg]
 		for _, block := range profile.Blocks {
 			s.Total += block.NumStmt
@@ -97,6 +97,14 @@ func Parse(r io.Reader) (map[string]Stat, error) {
 		stats[pkg] = s
 	}
 	return stats, nil
+}
+
+func packageOf(fileName string) string {
+	pkg := path.Dir(fileName)
+	if pkg == "." {
+		return ""
+	}
+	return pkg
 }
 
 // Shortfalls returns, for every package below the target, how many

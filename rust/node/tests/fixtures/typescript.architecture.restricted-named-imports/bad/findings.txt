@@ -1,0 +1,2 @@
+typescript.architecture.restricted-named-imports src/client.ts:1: storage#open — Use src/adapter.ts.
+typescript.architecture.restricted-named-imports src/reexport.ts:1: storage#open — Use src/adapter.ts.

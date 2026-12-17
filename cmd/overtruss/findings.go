@@ -2,15 +2,20 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/jrepp/overtruss/go/scan"
 	"github.com/jrepp/overtruss/internal/engine"
+	"github.com/jrepp/overtruss/internal/reviewverdict"
 )
 
 // findingsCmd lists every finding of one truss over the whole module, one
@@ -178,4 +183,191 @@ func findingsUnder(findings []scan.Finding, under []resolvedPath) []scan.Finding
 		}
 	}
 	return selected
+}
+
+// Coverage is measured per package. A file selects its own package, while
+// a directory selects the represented packages in that subtree.
+func coverageFindingsScope(under []resolvedPath, measured tally) ([]string, int, error) {
+	if len(under) == 0 {
+		return scan.FindingTexts(measured.lines), len(measured.coveragePackages), nil
+	}
+	selected := make(map[string]bool)
+	for _, operand := range under {
+		dir := operand.Path
+		if !operand.IsDir {
+			dir = path.Dir(operand.Path)
+		}
+		found := false
+		for pkg := range measured.coverageDirs {
+			if pkg == dir || (operand.IsDir && (dir == "." || strings.HasPrefix(pkg, dir+"/"))) {
+				selected[pkg] = true
+				found = true
+			}
+		}
+		if !found {
+			return nil, 0, fmt.Errorf("coverage profile contains no package data for %q", operand.Path)
+		}
+	}
+
+	var lines []string
+	for _, finding := range measured.lines {
+		if selected[finding.Path] {
+			lines = append(lines, finding.Text)
+		}
+	}
+	return lines, len(selected), nil
+}
+
+func (b bindings) judgeAll(spec engine.WorkerSpec, tallies map[engine.Code]tally) []engine.TrussOutcome {
+	outcomes := make([]engine.TrussOutcome, 0, len(spec.Trusses))
+	for _, id := range spec.Trusses {
+		outcomes = append(outcomes, b.judge(spec.Run, id, tallies[id]))
+	}
+	return outcomes
+}
+
+// judge preserves the raw tally for findings and baseline recording. Debt audits measure
+// every occurrence. A declaration or waiver inventory measures only entries
+// missing from its allowlist and reports the recorded occurrences separately.
+func (b bindings) judge(run engine.RunKind, id engine.Code, t tally) engine.TrussOutcome {
+	if t.unavailable != nil {
+		return engine.TrussOutcome{TrussCode: id, Status: engine.StatusNotRun, Detail: t.unavailable.Error()}
+	}
+	if b.record != nil {
+		b.record(id, t)
+	}
+	out := engine.TrussOutcome{TrussCode: id, Status: engine.StatusPass, Sites: sortedSites(t.sites), Detail: strings.Join(t.samples, "; "), CoverageScope: t.coverageScope}
+	p := trussByID(b.reg, id)
+	switch {
+	case p.Mode == engine.ModeRatchet:
+		base, err := b.allowlistBaseline(p)
+		inventory := usesAllowlist(p)
+		if run == engine.KindAudit {
+			out.RatchetBaseline = base.Evidence(err)
+		}
+		if err != nil && (run != engine.KindAudit || inventory) {
+			out.Status = engine.StatusNotRun
+			if p.Control.Check == scan.CheckImportEdges {
+				out.Detail = fmt.Sprintf("unreadable import-edge allowlist (truss/architecture.yml or baseline): %v", err)
+			} else {
+				out.Detail = fmt.Sprintf("no readable baseline at %s; record one with `overtruss baseline %s`", p.Baseline, id)
+			}
+			return out
+		}
+		if run == engine.KindAudit && !inventory {
+			out.ExistingCount = t.total()
+			break
+		}
+		out.NewCount, out.ExistingCount = base.Split(t.counts)
+		if inventory {
+			out.RecordedCount, out.ExistingCount = out.ExistingCount, 0
+			out.Detail = ""
+			out.Sites = inventoryGrowthSites(base, t.counts, p.Control.Check)
+		}
+		if grown := base.Grown(t.counts); len(grown) > 0 {
+			out.Detail = "over the baseline: " + strings.Join(grown[:min(baselineExampleLimit, len(grown))], "; ")
+		}
+		if b.scope.Whole {
+			if stale := base.Stale(t.counts); len(stale) > 0 {
+				out.StaleCount = len(stale)
+				out.Detail = strings.TrimPrefix(out.Detail+"; stale baseline rows: "+strings.Join(stale[:min(baselineExampleLimit, len(stale))], "; "), "; ")
+			}
+		}
+	case run == engine.KindAudit:
+		out.ExistingCount = t.total()
+	default:
+		out.NewCount = t.total()
+	}
+	if out.NewCount+out.ExistingCount > 0 {
+		out.Status = engine.StatusViolation
+	}
+	return out
+}
+
+// allowlistBaseline returns the allowlist a ratchet is held against: the
+// target's declared edges for import-edges when a target exists, else the
+// truss's baseline file.
+func (b bindings) allowlistBaseline(p *engine.Truss) (engine.Baseline, error) {
+	if p.Control.Check == scan.CheckImportEdges {
+		allowed, err := targetEdgeAllowlist(b.root)
+		if err != nil && !errors.Is(err, errNoTarget) {
+			return nil, err
+		}
+		if allowed != nil {
+			return allowed, nil
+		}
+	}
+	return readBaseline(b.root, p.Baseline)
+}
+
+// usesAllowlist identifies ratchets whose recorded rows declare permitted occurrences.
+func usesAllowlist(p *engine.Truss) bool {
+	return p.Mode == engine.ModeRatchet && p.Control.Tool == engine.ToolScan && (p.Control.Check == scan.CheckImportEdges || p.Control.Check == "suppressions")
+}
+
+// inventoryGrowthSites attributes each undeclared edge to its importer and
+// each unrecorded suppression to the package containing its source file.
+func inventoryGrowthSites(base engine.Baseline, counts map[string]int, check string) []engine.Site {
+	sites := map[string]int{}
+	for key, n := range counts {
+		if over := n - base[key]; over > 0 {
+			site, _, _ := strings.Cut(key, " -> ")
+			if check == "suppressions" {
+				if file, ok := scan.SuppressionSourceFile(key); ok {
+					site = path.Dir(file)
+				}
+			}
+			sites[site] += over
+		}
+	}
+	return sortedSites(sites)
+}
+
+// runReview is the review worker: it decides review trusses from recorded
+// verdicts at the exact head (RFC-015). Without verdicts it reports not_run,
+// which the gate reads as needs_review — never as a pass.
+func runReview(b bindings, spec engine.WorkerSpec) ([]engine.TrussOutcome, error) {
+	status, detail := engine.StatusNotRun, "no review verdicts presented (--verdicts)"
+	if b.review.VerdictsPath != "" {
+		verdicts, err := readVerdicts(b.review.VerdictsPath)
+		if err != nil {
+			return nil, err
+		}
+		status, detail = reviewStatus(verdicts, b.review)
+	}
+	outcomes := make([]engine.TrussOutcome, 0, len(spec.Trusses))
+	for _, id := range spec.Trusses {
+		outcomes = append(outcomes, engine.TrussOutcome{TrussCode: id, Status: status, Detail: detail})
+	}
+	return outcomes, nil
+}
+
+func readVerdicts(file string) ([]reviewverdict.Verdict, error) {
+	data, err := os.ReadFile(filepath.Clean(file))
+	if err != nil {
+		return nil, fmt.Errorf("review verdicts: %w", err)
+	}
+	var verdicts []reviewverdict.Verdict
+	if err := json.Unmarshal(data, &verdicts); err != nil {
+		return nil, fmt.Errorf("review verdicts %s: %w", file, err)
+	}
+	for i, v := range verdicts {
+		if err := reviewverdict.Validate(v); err != nil {
+			return nil, fmt.Errorf("review verdicts %s: record %d: %w", file, i, err)
+		}
+	}
+	return verdicts, nil
+}
+
+// reviewStatus maps the RFC-015 merge block onto an outcome status.
+func reviewStatus(verdicts []reviewverdict.Verdict, in reviewInputs) (engine.OutcomeStatus, string) {
+	if reviewverdict.MergeUnlocked(verdicts, in.System, in.PR, in.Head) {
+		return engine.StatusPass, fmt.Sprintf("gate verdict unlocks %s#%s at %.12s", in.System, in.PR, in.Head)
+	}
+	for _, v := range verdicts {
+		if v.System == in.System && v.PR == in.PR && v.HeadSHA == in.Head {
+			return engine.StatusViolation, fmt.Sprintf("recorded verdicts do not unlock %s#%s at %.12s", in.System, in.PR, in.Head)
+		}
+	}
+	return engine.StatusNotRun, fmt.Sprintf("no verdict recorded for %s#%s at %.12s", in.System, in.PR, in.Head)
 }

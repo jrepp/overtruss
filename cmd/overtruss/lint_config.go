@@ -293,7 +293,13 @@ func depguardRules(file string) (map[string]any, error) {
 			} `yaml:"settings" toml:"settings"`
 		} `yaml:"linters" toml:"linters"`
 	}
-	data, err := os.ReadFile(filepath.Clean(file))
+	clean := filepath.Clean(file)
+	dirRoot, err := os.OpenRoot(filepath.Dir(clean))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = dirRoot.Close() }()
+	data, err := dirRoot.ReadFile(filepath.Base(clean))
 	if err != nil {
 		return nil, err
 	}
@@ -322,4 +328,154 @@ func (b bindings) runLintWorker(ctx context.Context, spec engine.WorkerSpec, tar
 		return nil, err
 	}
 	return append(outcomes, selected.missing...), nil
+}
+
+// lintIssue is one golangci-lint finding.
+type lintIssue struct {
+	FromLinter string `json:"FromLinter"`
+	Text       string `json:"Text"`
+	Pos        struct {
+		Filename string `json:"Filename"`
+		Line     int    `json:"Line"`
+	} `json:"Pos"`
+}
+
+// lintOutput is the subset of golangci-lint's JSON output the worker reads.
+type lintOutput struct {
+	Issues []lintIssue `json:"Issues"`
+	Report struct {
+		Error string `json:"Error"`
+	} `json:"Report"`
+}
+
+// lintArgs builds the golangci-lint invocation. The linter set comes from
+// the registry, not from the lint config's enable list, so observe and
+// ratchet trusses can run without making the plain lint job zero-tolerance
+// for them. Linter settings and exclusions still come from the config. The
+// issue caps are lifted: a truncated count is a wrong count.
+func lintArgs(linters, targets []string) []string {
+	enable := make([]string, 0, len(linters))
+	for _, l := range linters {
+		if l != typecheckLinter {
+			enable = append(enable, l)
+		}
+	}
+	args := []string{"run",
+		"--output.json.path", "stdout", "--output.text.path", "stderr",
+		"--enable-only", strings.Join(enable, ","),
+		"--max-issues-per-linter", "0", "--max-same-issues", "0", "--uniq-by-line=false",
+		"--allow-parallel-runners", "--timeout", "30m"}
+	return append(args, targets...)
+}
+
+// lintTallies attributes findings to the assigned trusses. A finding no
+// truss governs is an error: an unattributed finding is a check that ran
+// without a rule, and dropping it would let, for one, a compile error read
+// as a clean run. Findings governed by a truss not live at this point are
+// intentionally excluded from this run's tally.
+func lintTallies(b bindings, trusses []engine.Code, issues []lintIssue) (map[engine.Code]tally, error) {
+	assigned := make(map[engine.Code]bool, len(trusses))
+	for _, id := range trusses {
+		assigned[id] = true
+	}
+	tallies := make(map[engine.Code]tally, len(trusses))
+	var ungoverned []string
+	for _, issue := range issues {
+		file := filepath.ToSlash(issue.Pos.Filename)
+		where := fmt.Sprintf("%s:%d", file, issue.Pos.Line)
+		id, ok := b.claims.Attribute(issue.FromLinter, issue.Text)
+		if !ok {
+			if len(ungoverned) < ungovernedIssueLimit {
+				ungoverned = append(ungoverned, fmt.Sprintf("%s %s %s", issue.FromLinter, where, issue.Text))
+			}
+			continue
+		}
+		if !assigned[id] {
+			continue
+		}
+		t := tallies[id]
+		t.add(engine.Fingerprint(file, issue.FromLinter, issue.Text), file, where+" "+issue.Text)
+		tallies[id] = t
+	}
+	if len(ungoverned) > 0 {
+		return nil, fmt.Errorf("findings no truss governs: %s", strings.Join(ungoverned, "; "))
+	}
+	return tallies, nil
+}
+
+// lintOutcomes builds one outcome per assigned truss from one
+// golangci-lint run. When a package does not compile, only the compile-error
+// truss ran; every other linter is recorded as not run.
+func lintOutcomes(b bindings, spec engine.WorkerSpec, issues []lintIssue) ([]engine.TrussOutcome, error) {
+	tallies, err := lintTallies(b, spec.Trusses, issues)
+	if err != nil {
+		return nil, err
+	}
+	uncompiled := compileErrors(issues)
+	owner, _ := b.claims.Attribute(typecheckLinter, "")
+	outcomes := make([]engine.TrussOutcome, 0, len(spec.Trusses))
+	for _, id := range spec.Trusses {
+		if uncompiled != "" && id != owner {
+			outcomes = append(outcomes, engine.TrussOutcome{TrussCode: id, Status: engine.StatusNotRun,
+				Detail: "not evaluated: the scope does not compile: " + uncompiled})
+			continue
+		}
+		outcomes = append(outcomes, b.judge(spec.Run, id, tallies[id]))
+	}
+	return outcomes, nil
+}
+
+// compileErrors returns the first compile error among the findings, or "".
+func compileErrors(issues []lintIssue) string {
+	for _, issue := range issues {
+		if issue.FromLinter == typecheckLinter {
+			return fmt.Sprintf("%s:%d %s", issue.Pos.Filename, issue.Pos.Line, tail(issue.Text, compileErrorLimit))
+		}
+	}
+	return ""
+}
+
+func writeJSON(file string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return fmt.Errorf("overtruss: encode: %w", err)
+	}
+	data = append(data, '\n')
+	if file == "" {
+		_, err = os.Stdout.Write(data)
+		return err
+	}
+	if dir := filepath.Dir(file); dir != "." {
+		if err := os.MkdirAll(dir, privateDirMode); err != nil {
+			return fmt.Errorf("overtruss: create %s: %w", dir, err)
+		}
+	}
+	if err := os.WriteFile(file, data, privateFileMode); err != nil {
+		return fmt.Errorf("overtruss: write %s: %w", file, err)
+	}
+	return nil
+}
+
+func tail(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if len(s) <= n {
+		return s
+	}
+	return s[len(s)-n:]
+}
+
+// toolFailure picks the line of a tool's stderr that says why it failed. A
+// crash prints its cause first and a long stack after, so the tail of the
+// output is the least useful part; without a recognizable cause the tail is
+// still better than nothing.
+func toolFailure(stderr string) string {
+	for line := range strings.SplitSeq(stderr, "\n") {
+		line = strings.TrimSpace(line)
+		for _, mark := range []string{"panic: ", "level=error ", "Error: "} {
+			if strings.HasPrefix(line, mark) {
+				return truncate(line, toolFailureLimit)
+			}
+		}
+	}
+	return strings.Join(strings.Fields(tail(stderr, toolOutputTailLimit)), " ")
 }

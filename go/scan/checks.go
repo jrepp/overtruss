@@ -31,58 +31,73 @@ const (
 type counterSpec struct {
 	name   string
 	prefix string
+	word   string
+}
+
+// SiteKind describes how a scan check aggregates finding paths into unit sites.
+type SiteKind int
+
+// The scan site aggregation kinds.
+const (
+	SiteParentDir SiteKind = iota
+	SitePathCount
+	SitePathTotal
+)
+
+// CheckSpec registers one syntactic scan check, its counters, and how its
+// findings aggregate into package sites.
+type CheckSpec struct {
+	Name     string
+	Site     SiteKind
+	counters []counterSpec
+}
+
+func registeredScanChecks() []CheckSpec {
+	return []CheckSpec{
+		{Name: checkGoStatements, Site: SiteParentDir, counters: []counterSpec{{countGo, "", "go statement"}}},
+		{Name: checkProcessExits, Site: SiteParentDir, counters: []counterSpec{
+			{countFatal, "fatal:", "fatal(...) ends the process outside func main"},
+			{countLogFatal, "log.Fatal:", "log.Fatal ends the process outside func main"},
+			{countOSExit, "os.Exit:", "os.Exit ends the process outside func main"},
+		}},
+		{Name: checkPanics, Site: SiteParentDir, counters: []counterSpec{{countPanic, "", countPanic}}},
+		{Name: checkStoreAssertions, Site: SiteParentDir, counters: []counterSpec{{countStoreAssert, "", "type assertion on a store value"}}},
+		{Name: checkSuppressions, Site: SiteParentDir, counters: []counterSpec{
+			{countNolint, "nolint:", "nolint directive"},
+			{countNosec, "nosec:", "nosec annotation"},
+		}},
+		{Name: checkAmbientTerminal, Site: SiteParentDir, counters: []counterSpec{{countTerminal, "", "ambient terminal output in a managed process path"}}},
+		{Name: checkTableTests, Site: SiteParentDir, counters: []counterSpec{{countCases, "", "test repeats one call with literal inputs; make the cases a table"}}},
+		{Name: checkBodyComments, Site: SiteParentDir, counters: []counterSpec{{countComment, "", "comment that is not a container doc comment; put the contract in the doc comment of the enclosing declaration"}}},
+		{Name: checkPackageFiles, Site: SitePathTotal},
+		{Name: CheckImportEdges, Site: SitePathCount},
+		{Name: CheckLayerEdges, Site: SitePathCount},
+	}
+}
+
+func scanSpecFor(check string) (CheckSpec, bool) {
+	for _, spec := range registeredScanChecks() {
+		if spec.Name == check {
+			return spec, true
+		}
+	}
+	return CheckSpec{}, false
+}
+
+// SiteAggregation returns how check aggregates findings into package sites.
+func SiteAggregation(check string) SiteKind {
+	if spec, ok := scanSpecFor(check); ok {
+		return spec.Site
+	}
+	return SiteParentDir
 }
 
 func countersFor(check string) ([]counterSpec, bool) {
-	switch check {
-	case checkGoStatements:
-		return []counterSpec{{countGo, ""}}, true
-	case checkProcessExits:
-		return []counterSpec{{countFatal, "fatal:"}, {countLogFatal, "log.Fatal:"}, {countOSExit, "os.Exit:"}}, true
-	case checkPanics:
-		return []counterSpec{{countPanic, ""}}, true
-	case checkStoreAssertions:
-		return []counterSpec{{countStoreAssert, ""}}, true
-	case checkSuppressions:
-		return []counterSpec{{countNolint, "nolint:"}, {countNosec, "nosec:"}}, true
-	case checkAmbientTerminal:
-		return []counterSpec{{countTerminal, ""}}, true
-	case checkTableTests:
-		return []counterSpec{{countCases, ""}}, true
-	case checkBodyComments:
-		return []counterSpec{{countComment, ""}}, true
-	default:
+	spec, ok := scanSpecFor(check)
+	if !ok || len(spec.counters) == 0 {
 		return nil, false
 	}
-}
-
-func siteWord(counter string) string {
-	switch counter {
-	case countGo:
-		return "go statement"
-	case countFatal:
-		return "fatal(...) ends the process outside func main"
-	case countLogFatal:
-		return "log.Fatal ends the process outside func main"
-	case countOSExit:
-		return "os.Exit ends the process outside func main"
-	case countPanic:
-		return countPanic
-	case countStoreAssert:
-		return "type assertion on a store value"
-	case countNolint:
-		return "nolint directive"
-	case countNosec:
-		return "nosec annotation"
-	case countTerminal:
-		return "ambient terminal output in a managed process path"
-	case countComment:
-		return "comment that is not a container doc comment; put the contract in the doc comment of the enclosing declaration"
-	case countCases:
-		return "test repeats one call with literal inputs; make the cases a table"
-	default:
-		return ""
-	}
+	return spec.counters, true
 }
 
 // Finding pairs the displayed evidence row with the source path that produced
@@ -161,7 +176,7 @@ func (t *Tree) siteFindings(counters []counterSpec, include []string, configured
 				lines = repeatedCaseLines(t.Files[rel], configured.Value(limits.TableTestCases, rel, RepeatedCaseLimit))
 			}
 			for _, line := range lines {
-				sites = append(sites, site{line, siteWord(counter.name)})
+				sites = append(sites, site{line, counter.word})
 			}
 		}
 		sort.Slice(sites, func(i, j int) bool {
@@ -192,19 +207,19 @@ func countsIn(counter, rel string) bool {
 
 // Checks lists the check names, sorted.
 func Checks() []string {
-	names := []string{checkGoStatements, checkProcessExits, checkPanics, checkStoreAssertions,
-		checkSuppressions, checkAmbientTerminal, checkTableTests, checkBodyComments,
-		checkPackageFiles, CheckImportEdges, CheckLayerEdges}
+	specs := registeredScanChecks()
+	names := make([]string, 0, len(specs))
+	for _, spec := range specs {
+		names = append(names, spec.Name)
+	}
 	sort.Strings(names)
 	return names
 }
 
 // Known reports whether name is a check this package runs.
 func Known(name string) bool {
-	if _, ok := countersFor(name); ok {
-		return true
-	}
-	return name == checkPackageFiles || name == CheckImportEdges || name == CheckLayerEdges
+	_, ok := scanSpecFor(name)
+	return ok
 }
 
 // Count runs one check over the tree. include narrows it to matching

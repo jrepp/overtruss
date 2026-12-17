@@ -39,3 +39,13 @@ cases:
     negative: javascript.errors.empty-catch/bad
     positive: javascript.errors.empty-catch/clean
     measurement: 2
+  - truss: typescript.architecture.restricted-named-imports
+    kind: ratchet
+    negative: typescript.architecture.restricted-named-imports/bad
+    positive: typescript.architecture.restricted-named-imports/clean
+    measurement: 2
+  - truss: typescript.contract.validated-response-parse
+    kind: ratchet
+    negative: typescript.contract.validated-response-parse/bad
+    positive: typescript.contract.validated-response-parse/clean
+    measurement: 1

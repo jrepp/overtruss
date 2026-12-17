@@ -3,8 +3,10 @@
 //! totals and unit graph in its own terms; the catalog entries, the
 //! occurrences and the result carry the audit.
 
+use crate::baseline;
+use crate::catalog::TrussSpec;
 use crate::result::{Point, TrussResult};
-use crate::run::Mode;
+use crate::run::{Mode, Run};
 use serde::Serialize;
 use std::collections::BTreeSet;
 
@@ -53,6 +55,50 @@ pub struct Entry {
     pub allowance: Option<EntryAllowance>,
 }
 
+impl Entry {
+    /// Projects one audited truss run into its map catalog entry, including
+    /// any recorded baseline allowance and stale/grown key differences.
+    pub fn from_run<T: TrussSpec>(run: &Run<T>) -> Self {
+        let truss = run.truss;
+        Self {
+            code: truss.code(),
+            family: truss.family(),
+            title: truss.title(),
+            rule: truss.rule(),
+            fix: truss.fix(),
+            mode: run.mode(),
+            points: [],
+            control: truss.control(),
+            allowance: allowance_of(run),
+        }
+    }
+}
+
+/// A truss's recorded baseline and how the measured keys differ from it. A
+/// run that could not complete says only what the baseline allows, because a
+/// partial count would misstate the difference.
+pub(crate) fn allowance_of<T>(run: &Run<T>) -> Option<EntryAllowance> {
+    let allowance = run.allowance.as_ref()?;
+    let mut entry = EntryAllowance {
+        path: allowance.path.clone(),
+        allowed: None,
+        growth: Vec::new(),
+        stale: Vec::new(),
+        error: None,
+    };
+    match (&allowance.baseline, &run.error) {
+        (Err(error), _) => entry.error = Some(error.clone()),
+        (Ok(recorded), None) => {
+            let counts = baseline::counts(&run.findings);
+            entry.allowed = Some(recorded.total());
+            entry.growth = recorded.grown(&counts);
+            entry.stale = recorded.stale(&counts);
+        }
+        (Ok(recorded), Some(_)) => entry.allowed = Some(recorded.total()),
+    }
+    Some(entry)
+}
+
 /// A truss's recorded baseline and how the measured keys differ from it.
 #[derive(Serialize)]
 pub struct EntryAllowance {
@@ -81,8 +127,7 @@ pub struct File {
     pub lines: usize,
 }
 
-/// A module that is the root of a file. Modules declared inline belong to
-/// the nearest ancestor that is one.
+/// A module, directory, or file unit in the dependency graph.
 #[derive(Serialize)]
 pub struct Unit {
     pub id: String,

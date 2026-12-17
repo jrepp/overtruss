@@ -14,6 +14,15 @@ const MAX_FILE_LINES: usize = i32::MAX as usize;
 /// The default of the JVM frontend's parameter limit, shared here.
 const MAX_PARAMETERS: usize = 7;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RestrictedImport {
+    pub files: Vec<String>,
+    pub except: Vec<String>,
+    pub module: String,
+    pub name: String,
+    pub reason: String,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Config {
     pub file_lines: usize,
@@ -30,6 +39,8 @@ pub struct Config {
     /// Source path prefix to the targets it may not import: a root-relative
     /// path prefix, or a package name. `None` when no boundary is declared.
     pub forbid_imports: Option<BTreeMap<String, Vec<String>>>,
+    /// Named import restrictions (`typescript.architecture.restricted-named-imports`).
+    pub restricted_imports: Option<Vec<RestrictedImport>>,
     /// Root-relative path prefixes the audit does not read.
     pub exclude: Vec<String>,
 }
@@ -43,20 +54,38 @@ impl Default for Config {
             forbid_type_imports: false,
             entrypoints: None,
             forbid_imports: None,
+            restricted_imports: None,
             exclude: Vec::new(),
         }
     }
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawRestrictedImport {
+    files: Vec<String>,
+    except: Option<Vec<String>>,
+    module: String,
+    name: String,
+    reason: String,
+}
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 struct RawConfig {
+    #[serde(alias = "file_lines")]
     file_lines: Option<i64>,
+    #[serde(alias = "max_parameters")]
     max_parameters: Option<i64>,
+    #[serde(alias = "catch_comment_explains")]
     catch_comment_explains: Option<bool>,
+    #[serde(alias = "forbid_type_imports")]
     forbid_type_imports: Option<bool>,
     entrypoints: Option<Vec<String>>,
+    #[serde(alias = "forbid_imports")]
     forbid_imports: Option<BTreeMap<String, Vec<String>>>,
+    #[serde(alias = "restricted_imports")]
+    restricted_imports: Option<Vec<RawRestrictedImport>>,
     exclude: Option<Vec<String>>,
 }
 
@@ -118,6 +147,21 @@ impl Config {
                 }
             }
         }
+        let restricted_imports = match raw.restricted_imports {
+            Some(list) => {
+                if list.is_empty() {
+                    return Err(format!(
+                        "{CONFIG_NAME}: restricted-imports: expected at least one policy entry"
+                    ));
+                }
+                let mut parsed = Vec::with_capacity(list.len());
+                for item in list {
+                    parsed.push(validate_restricted_import(item)?);
+                }
+                Some(parsed)
+            }
+            None => None,
+        };
         Ok(Self {
             file_lines: bounded("file-lines", raw.file_lines, FILE_LINES, MAX_FILE_LINES)?,
             max_parameters: bounded(
@@ -130,8 +174,109 @@ impl Config {
             forbid_type_imports: raw.forbid_type_imports.unwrap_or(false),
             entrypoints: raw.entrypoints,
             forbid_imports: raw.forbid_imports,
+            restricted_imports,
             exclude: raw.exclude.unwrap_or_default(),
         })
+    }
+
+    /// Parses a standalone policy JSON file (`files`, `module`, `name`, `reason`, optional `except`).
+    pub fn parse_restricted_policy(text: &str) -> Result<Self, String> {
+        let raw: RawRestrictedImport = serde_json::from_str(text).map_err(|_| {
+            "Expected a policy with files, module, name, reason and optional except patterns"
+                .to_owned()
+        })?;
+        let rule = validate_restricted_import(raw)?;
+        Ok(Self {
+            restricted_imports: Some(vec![rule]),
+            ..Self::default()
+        })
+    }
+}
+
+fn validate_restricted_import(raw: RawRestrictedImport) -> Result<RestrictedImport, String> {
+    let except = raw.except.unwrap_or_default();
+    if raw.files.is_empty()
+        || raw
+            .files
+            .iter()
+            .any(|s| s.is_empty() || s.starts_with('/') || s.contains(".."))
+        || except
+            .iter()
+            .any(|s| s.is_empty() || s.starts_with('/') || s.contains(".."))
+        || raw.module.trim().is_empty()
+        || raw.name.trim().is_empty()
+        || raw.reason.trim().is_empty()
+    {
+        return Err(
+            "Expected a policy with files, module, name, reason and optional except patterns"
+                .to_owned(),
+        );
+    }
+    Ok(RestrictedImport {
+        files: raw.files,
+        except,
+        module: raw.module,
+        name: raw.name,
+        reason: raw.reason,
+    })
+}
+
+/// Whether `path` matches a path prefix (`src/ui`) or a glob pattern (`**/*.{js,tsx}`).
+pub fn matches_pattern(path: &str, pattern: &str) -> bool {
+    if !pattern.contains(['*', '?', '{']) {
+        return under(path, pattern);
+    }
+    for expanded in expand_braces(pattern) {
+        if glob_match(&expanded, path) {
+            return true;
+        }
+    }
+    false
+}
+
+fn expand_braces(pattern: &str) -> Vec<String> {
+    if let Some(open) = pattern.find('{')
+        && let Some(rel_close) = pattern[open + 1..].find('}')
+    {
+        let close = open + 1 + rel_close;
+        let prefix = &pattern[..open];
+        let suffix = &pattern[close + 1..];
+        return pattern[open + 1..close]
+            .split(',')
+            .flat_map(|alt| expand_braces(&format!("{prefix}{alt}{suffix}")))
+            .collect();
+    }
+    vec![pattern.to_owned()]
+}
+
+fn glob_match(pattern: &str, text: &str) -> bool {
+    let pat_segs: Vec<&str> = pattern.split('/').collect();
+    let txt_segs: Vec<&str> = text.split('/').collect();
+    glob_segments(&pat_segs, &txt_segs)
+}
+
+fn glob_segments(pat: &[&str], txt: &[&str]) -> bool {
+    match pat.first() {
+        None => txt.is_empty(),
+        Some(&"**") => {
+            glob_segments(&pat[1..], txt) || (!txt.is_empty() && glob_segments(pat, &txt[1..]))
+        }
+        Some(seg) => {
+            !txt.is_empty()
+                && segment_match(seg.as_bytes(), txt[0].as_bytes())
+                && glob_segments(&pat[1..], &txt[1..])
+        }
+    }
+}
+
+fn segment_match(pat: &[u8], txt: &[u8]) -> bool {
+    match pat.first() {
+        None => txt.is_empty(),
+        Some(b'*') => {
+            segment_match(&pat[1..], txt) || (!txt.is_empty() && segment_match(pat, &txt[1..]))
+        }
+        Some(b'?') => !txt.is_empty() && segment_match(&pat[1..], &txt[1..]),
+        Some(&ch) => txt.first() == Some(&ch) && segment_match(&pat[1..], &txt[1..]),
     }
 }
 

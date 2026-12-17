@@ -26,14 +26,19 @@ for policy syntax and audit scope.
 The native Node.js frontend `overtruss-node` checks the module structure of
 JavaScript and TypeScript projects without Node or `node_modules`. Run
 `overtruss-node audit [--json] ROOT` for the inventory, `overtruss-node map
-[--data FILE] ROOT` for an `overtruss/map/v1` bundle, or `overtruss-node check
-[--all | CODE] ROOT` for javascript.architecture.acyclic-modules,
+[--data FILE] ROOT` for an `overtruss/map/v1` bundle, `overtruss-node
+contract-extract ROOT [--service NAME]` for `overtruss/api-contract/v1` caller
+observations, or `overtruss-node check [--all | CODE] ROOT` for
+javascript.architecture.acyclic-modules,
 javascript.architecture.file-size-limit, javascript.architecture.layered-imports,
-javascript.complexity.parameter-limit, javascript.errors.empty-catch and
-javascript.configuration.read-at-entrypoints. Limits, `entrypoints` and
-`forbid-imports` boundaries live in an optional `overtruss-node.json`; the two
-checks that need a declaration are listed as not applicable without one. Every
-check takes a shrink-only baseline with `overtruss-node baseline CODE ROOT`. See
+javascript.complexity.parameter-limit, javascript.errors.empty-catch,
+javascript.configuration.read-at-entrypoints,
+typescript.architecture.restricted-named-imports and
+typescript.contract.validated-response-parse. Limits, `entrypoints`,
+`forbid-imports`, `restricted-imports` and `exclude` live in an optional
+`overtruss-node.json`; checks that need a declaration are listed as not
+applicable without one. Every check takes a shrink-only baseline with
+`overtruss-node baseline CODE ROOT`. See
 [the Node.js checker](https://github.com/jrepp/overtruss/blob/main/rust/node/README.md).
 
 The native web frontend `overtruss-web` holds a web project's styles to the
@@ -80,9 +85,9 @@ A code has the form language.family.rule-name. Retain the complete code when ref
 
 For Go enforcement, run `overtruss init` to generate a project registry with default thresholds, configure project-specific controls and use block mode for zero tolerance. When promoting a truss from `observe` in `truss/registry.yml`: `block` mode requires `waiver_role: review`, `ratchet` mode requires `baseline: truss/baselines/CODE.txt` before running `overtruss baseline CODE`, and `pre-commit` gating requires `pre-commit` in the truss's `points` list. Commit `truss/` and add `.overtruss/` to `.gitignore`. In multi-module repositories, pilot one high-churn pure-Go module first; note that modules with missing or gitignored `go.sum` entries fail type-checking until `go.sum` is populated, and `main` packages behind build tags are skipped by tag-less runs. When onboarding maintainers, map `overtruss audit` and `overtruss findings CODE` directly to the repository's existing coding standards, and check `git config --get core.hooksPath` before installing `.git/hooks/pre-commit` so managed global hooks are not bypassed. For go.architecture.layered-imports, define the layered-imports list under linters.settings.depguard.rules in the golangci-lint configuration. Record an allowance with `overtruss baseline CODE` when adopting existing debt (`freeze` is an alias). Use `overtruss allowances BASE_SHA HEAD_SHA` to review changes between commits. Reproduce contributed acceptance cases with `just regression TRUSS_CODE`. Run `overtruss check -point ci .` for the entire Go module. To investigate a held change, inspect .overtruss/result.json. Use `overtruss plan` on an audit artifact for remediation groups.
 
-## Extension inputs
+## Extension inputs and polyglot gating
 
-Run `overtruss graph --root DIR` to export versioned package and dependency facts for a custom whole-module analysis. See [the extension guide](https://github.com/jrepp/overtruss/blob/main/docs/extensions.md) for the scope and a runnable impact check.
+Run `overtruss graph --root DIR` to export versioned package and dependency facts for a custom whole-module analysis. Register custom checks directly in `truss/registry.yml` with `tool: command` (receiving optional `go-import-graph/v1` on stdin and emitting `overtruss/findings/v1` JSON on stdout), and govern sibling language CLIs (`overtruss-rust`, `overtruss-web`, `overtruss-node`, `overtruss-jvm`) in `truss/registry.yml` with `tool: producer` and `check: overtruss-<lang>`. Run `overtruss audit --polyglot [--json] [--root DIR]` to discover and combine audits across all languages present in a repository. See [the extension guide](https://github.com/jrepp/overtruss/blob/main/docs/extensions.md) for the scope and a runnable impact check.
 
 Run `overtruss architecture init` to snapshot the current dependency graph as truss/graph.json and seed a reviewable truss/architecture.yml that declares the target packages, layers and allowed edges. The file drives refactoring and clean findings; see [RFC-002](https://github.com/jrepp/overtruss/blob/main/docs-cms/rfcs/rfc-002-architecture-target.md).
 

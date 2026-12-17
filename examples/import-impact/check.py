@@ -26,10 +26,23 @@ def dependents(graph, directory):
     return sorted(visited - {directory})
 
 
+def findings_payload(directory, impacted, max_dependents):
+    findings = []
+    if max_dependents is not None and len(impacted) > max_dependents:
+        findings.append({
+            "key": directory,
+            "file": directory,
+            "weight": len(impacted) - max_dependents,
+            "message": f"{len(impacted)} dependent package(s) exceed limit {max_dependents} ({', '.join(impacted)})",
+        })
+    return {"schema": "overtruss/findings/v1", "findings": findings}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", help="module-relative package directory")
     parser.add_argument("--max-dependents", type=int, help="fail when the count exceeds this limit")
+    parser.add_argument("--findings", action="store_true", help="emit overtruss/findings/v1 JSON for tool: command")
     args = parser.parse_args()
     if args.max_dependents is not None and args.max_dependents < 0:
         parser.error("--max-dependents must be nonnegative")
@@ -37,8 +50,12 @@ def main():
         impacted = dependents(json.load(sys.stdin), args.directory)
     except (KeyError, ValueError, TypeError) as error:
         parser.exit(2, f"import-impact: {error}\n")
-    print(json.dumps({"directory": args.directory, "dependent_packages": impacted, "count": len(impacted)}))
-    return int(args.max_dependents is not None and len(impacted) > args.max_dependents)
+    exceeded = args.max_dependents is not None and len(impacted) > args.max_dependents
+    if args.findings:
+        print(json.dumps(findings_payload(args.directory, impacted, args.max_dependents)))
+    else:
+        print(json.dumps({"directory": args.directory, "dependent_packages": impacted, "count": len(impacted)}))
+    return int(exceeded)
 
 
 if __name__ == "__main__":

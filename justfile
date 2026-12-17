@@ -1,16 +1,21 @@
 build:
     go build -o bin/overtruss ./cmd/overtruss
+    go build -o bin/gomove ./cmd/gomove
 
 format-catalog:
     node site/scripts/catalog-format.mjs
 
-# Install the Go CLI from this checkout into ~/.local/bin.
-install:
-    GOBIN="$HOME/.local/bin" go install ./cmd/overtruss
+# Install every OverTruss CLI from this checkout into ~/.local/bin.
+install: install-go install-rust install-web install-node
+
+# Install the Go CLIs (overtruss and gomove) from this checkout into ~/.local/bin.
+install-go:
+    GOBIN="$HOME/.local/bin" go install ./cmd/overtruss ./cmd/gomove
 
 # Install a tagged version (e.g. v1.2.3-rc.1) into ~/.local/bin for preview.
 install-at version:
     GOBIN="$HOME/.local/bin" go install github.com/jrepp/overtruss/cmd/overtruss@{{version}}
+    GOBIN="$HOME/.local/bin" go install github.com/jrepp/overtruss/cmd/gomove@{{version}}
 
 # Install a candidate and preview it against a target repository root.
 preview version root:
@@ -22,25 +27,35 @@ preview version root:
 version-check version:
     go run ./cmd/versioncheck {{version}}
 
-# Install the experimental Rust CLI into the same directory.
+# Install the experimental Rust CLI into ~/.local/bin.
 install-rust:
-    cargo install --locked --path rust --root "$HOME/.local"
+    cargo install --force --locked --target-dir target --path rust --root "$HOME/.local"
 
-# Install the experimental Node.js CLI into the same directory.
+# Install the experimental web CLI into ~/.local/bin.
+install-web:
+    cargo install --force --locked --target-dir target --path rust/web --root "$HOME/.local"
+
+# Install the experimental Node.js CLI into ~/.local/bin.
 install-node:
-    cargo install --locked --path rust/node --root "$HOME/.local"
+    cargo install --force --locked --target-dir target --path rust/node --root "$HOME/.local"
 
-# Install a released or candidate Rust CLI binary (e.g. v1.2.3-rc.1) for this host.
+# Install released or candidate Rust CLI binaries (e.g. v1.2.3-rc.1) for this host.
 install-rust-at version:
     #!/usr/bin/env bash
     set -euo pipefail
-    archive="overtruss-rust-$(rustc -vV | sed -n 's/^host: //p').tar.gz"
+    host="$(rustc -vV | sed -n 's/^host: //p')"
     work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
-    gh release download {{version}} --repo jrepp/overtruss --dir "$work" --pattern "$archive" --pattern SHA256SUMS
+    gh release download {{version}} --repo jrepp/overtruss --dir "$work" --pattern "overtruss-*-$host.tar.gz" --pattern SHA256SUMS
+    test -f "$work/overtruss-rust-$host.tar.gz"
     (cd "$work" && shasum -a 256 --ignore-missing --check SHA256SUMS)
     mkdir -p "$HOME/.local/bin"
-    tar -xzf "$work/$archive" -C "$HOME/.local/bin" overtruss-rust
-    "$HOME/.local/bin/overtruss-rust" version
+    for bin in overtruss-rust overtruss-web overtruss-node; do
+      archive="$work/$bin-$host.tar.gz"
+      if [[ -f "$archive" ]]; then
+        tar -xzf "$archive" -C "$HOME/.local/bin" "$bin"
+        "$HOME/.local/bin/$bin" version
+      fi
+    done
 
 # Install a Rust candidate and run every native check against a Cargo workspace.
 preview-rust version manifest:
@@ -69,9 +84,10 @@ regression code:
       go.*) OVERTRUSS_ACCEPTANCE=1 go test -count=1 -v ./cmd/overtruss -run '^Test(TrussAcceptance|AcceptanceIndexCoversEveryTruss)$' ;;
       rust.*) cargo test --locked -p overtruss-rust --test acceptance -- acceptance_index_covers_every_truss truss_acceptance ;;
       java.*|kotlin.*) just jvm-acceptance "$1" ;;
-      css.*) just web-acceptance "$1" ;;
-      javascript.*) cargo test --locked -p overtruss-node --test fixtures ;;
-      *) echo "expected a Go, Rust, Java, Kotlin, CSS or JavaScript truss code" >&2; exit 2 ;;
+      css.*|html.*) just web-acceptance "$1" ;;
+      javascript.*|typescript.*) cargo test --locked -p overtruss-node --test fixtures ;;
+      contract.*) go test -count=1 -v ./cmd/overtruss -run '^TestAPIContractWorkedAcceptance$' ;;
+      *) echo "expected a Go, Rust, Java, Kotlin, CSS, HTML, JavaScript, TypeScript or Contract truss code" >&2; exit 2 ;;
     esac
 
 [positional-arguments]
@@ -115,6 +131,9 @@ rust-test:
     OVERTRUSS_REGRESSION_CODE= cargo test --workspace --locked
     cargo run --quiet --locked -p overtruss-rust -- check --all
     cargo run --quiet --locked -p overtruss-rust -- llms | cmp - truss/llms.txt
+    cargo run --quiet --locked -p overtruss-web -- llms | cmp - truss/llms.txt
+    cargo run --quiet --locked -p overtruss-node -- llms | cmp - truss/llms.txt
+    cargo run --quiet --locked -p overtruss-node -- check --all .
 
 jvm-tools:
     mvn -q -f java/pom.xml package
@@ -211,14 +230,13 @@ contract-test: site-test
     go run ./cmd/overtruss map --out "$work/map.html" --data "$work/go.json" >/dev/null || [[ $? -eq 1 ]]
     cargo run --quiet --locked -p overtruss-rust -- map --data "$work/rust.json" >/dev/null || [[ $? -eq 1 ]]
     cargo run --quiet --locked -p overtruss-node -- map --data "$work/node.json" . >/dev/null || [[ $? -eq 1 ]]
-    node site/test/contract.mjs "$work/go.json" "$work/rust.json" "$work/node.json"
+    cargo run --quiet --locked -p overtruss-web -- map --data "$work/web.json" . >/dev/null || [[ $? -eq 1 ]]
+    node site/test/contract.mjs "$work/go.json" "$work/rust.json" "$work/node.json" "$work/web.json"
 
 [parallel]
 ci: go-unit truss-acceptance self-check rust-test contract-test journeys vendored-consumer design-check language-imports web-check web-acceptance
 
-# Hold this repository's own web surface to the web design checks: the
-# site, the shared report and manual pages, and the generated map page.
+# Hold this repository's own web surface to the web design and accessibility
+# checks: the site, the shared report and manual pages, and the map page.
 web-check:
-    cargo run --quiet --locked -p overtruss-web -- check css.design.type-scale .
-    cargo run --quiet --locked -p overtruss-web -- check css.design.type-weight-set .
-    cargo run --quiet --locked -p overtruss-web -- check css.design.tokens-defined .
+    cargo run --quiet --locked -p overtruss-web -- check --all .

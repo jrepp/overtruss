@@ -278,7 +278,7 @@
         "existing_count": 1,
         "sites": [
           {
-            "label": ".",
+            "label": "site.css",
             "count": 1,
             "files": [
               "site.css"

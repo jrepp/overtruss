@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"github.com/spf13/afero"
@@ -15,10 +16,33 @@ import (
 	"github.com/jrepp/overtruss/internal/moveanalysis"
 )
 
+// version is set at build time via -ldflags "-X main.version=vX.Y.Z".
+var version string
+
+func gomoveVersion() string {
+	if version != "" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok {
+		mod := &info.Main
+		if mod.Replace != nil {
+			mod = mod.Replace
+		}
+		if mod.Version != "" {
+			return mod.Version
+		}
+	}
+	return "(devel)"
+}
+
 // exitError is the CLI status for a usage, input, or execution error.
 const exitError = 2
 
 func main() {
+	if len(os.Args) == 2 && (os.Args[1] == "version" || os.Args[1] == "--version") {
+		fmt.Printf("gomove %s\n", gomoveVersion())
+		return
+	}
 	flags := flag.NewFlagSet("gomove", flag.ContinueOnError)
 	root := flags.String("root", ".", "Go module root")
 	force := flags.Bool("force", false, "apply moves flagged review:true")

@@ -19,14 +19,47 @@ units = ["overtruss_rust", "overtruss_web", "overtruss_node"]
 
 [[workspace.metadata.overtruss.architecture.layers]]
 name = "rules"
-units = ["overtruss_rust::bundle", "overtruss_rust::checks", "overtruss_rust::workspace", "overtruss_node::bundle", "overtruss_node::checks"]
+units = [
+  "overtruss_rust::bundle",
+  "overtruss_rust::checks",
+  "overtruss_rust::workspace",
+  "overtruss_web::a11y",
+  "overtruss_web::accname",
+  "overtruss_web::aria",
+  "overtruss_web::audit",
+  "overtruss_web::bundle",
+  "overtruss_web::contrast",
+  "overtruss_web::css_a11y",
+  "overtruss_web::tokens",
+  "overtruss_node::bundle",
+  "overtruss_node::checks",
+]
 forbid-effects = ["clock", "env", "fs", "net", "process", "terminal"]
 
 [[workspace.metadata.overtruss.architecture.layers]]
 name = "evidence"
-units = ["overtruss_rust::cargo", "overtruss_rust::facts", "overtruss_node::facts", "overtruss_node::tree"]
+units = [
+  "overtruss_rust::cargo",
+  "overtruss_rust::facts",
+  "overtruss_web::css",
+  "overtruss_web::embed",
+  "overtruss_web::html",
+  "overtruss_web::js",
+  "overtruss_web::rules",
+  "overtruss_node::facts",
+  "overtruss_node::tree",
+]
 
 [[workspace.metadata.overtruss.architecture.layers]]
 name = "model"
-units = ["overtruss_rust::arch", "overtruss_core", "overtruss_node::catalog", "overtruss_node::config"]
+units = [
+  "overtruss_rust::arch",
+  "overtruss_rust::catalog",
+  "overtruss_core",
+  "overtruss_web::catalog",
+  "overtruss_web::config",
+  "overtruss_web::names",
+  "overtruss_node::catalog",
+  "overtruss_node::config",
+]
 forbid-effects = ["clock", "env", "fs", "net", "process", "terminal"]

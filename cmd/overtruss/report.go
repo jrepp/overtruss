@@ -387,6 +387,13 @@ func combinedReportCmd(stdout, stderr io.Writer, args []string) int {
 		}
 	}
 	if *asJSON {
+		return emitCombinedReport(stdout, true, inputs, exit)
+	}
+	return emitCombinedReport(stdout, false, inputs, exit)
+}
+
+func emitCombinedReport(stdout io.Writer, asJSON bool, inputs []auditInput, exit int) int {
+	if asJSON {
 		report := struct {
 			Schema string       `json:"schema"`
 			Inputs []auditInput `json:"inputs"`
@@ -394,27 +401,27 @@ func combinedReportCmd(stdout, stderr io.Writer, args []string) int {
 		if err := emitJSON(stdout, "", report); err != nil {
 			return fail(err)
 		}
-	} else {
-		out := bufio.NewWriter(stdout)
-		say(out, "OverTruss audit report · %d inputs\n", len(inputs))
-		for _, in := range inputs {
-			say(out, "\n%s · %s\n", reportField(in.Source), reportField(in.result.Producer.Tool))
-			for _, o := range in.result.Outcomes {
-				say(out, "  %s  %s  (%d findings)\n", reportField(string(o.TrussCode)), o.Status, o.ExistingCount+o.NewCount)
-				if o.Detail != "" {
-					say(out, "    %s\n", reportField(o.Detail))
-				}
-				for _, site := range o.Sites {
-					say(out, "    %s  (%d)\n", reportField(site.Label), site.Count)
-				}
+		return exit
+	}
+	out := bufio.NewWriter(stdout)
+	say(out, "OverTruss audit report · %d inputs\n", len(inputs))
+	for _, in := range inputs {
+		say(out, "\n%s · %s\n", reportField(in.Source), reportField(in.result.Producer.Tool))
+		for _, o := range in.result.Outcomes {
+			say(out, "  %s  %s  (%d findings)\n", reportField(string(o.TrussCode)), o.Status, o.ExistingCount+o.NewCount)
+			if o.Detail != "" {
+				say(out, "    %s\n", reportField(o.Detail))
 			}
-			for _, item := range in.result.Excluded {
-				say(out, "  %s  excluded: %s\n", reportField(string(item.TrussCode)), reportField(item.Reason))
+			for _, site := range o.Sites {
+				say(out, "    %s  (%d)\n", reportField(site.Label), site.Count)
 			}
 		}
-		if err := out.Flush(); err != nil {
-			return fail(err)
+		for _, item := range in.result.Excluded {
+			say(out, "  %s  excluded: %s\n", reportField(string(item.TrussCode)), reportField(item.Reason))
 		}
+	}
+	if err := out.Flush(); err != nil {
+		return fail(err)
 	}
 	return exit
 }

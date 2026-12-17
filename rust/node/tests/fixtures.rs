@@ -119,7 +119,8 @@ fn an_audit_emits_the_shared_result() {
         excluded,
         [
             "javascript.architecture.layered-imports",
-            "javascript.configuration.read-at-entrypoints"
+            "javascript.configuration.read-at-entrypoints",
+            "typescript.architecture.restricted-named-imports"
         ]
     );
 }
@@ -199,7 +200,7 @@ fn map_writes_valid_bundle_with_resolved_import_edges() {
     assert_eq!(bundle["language"], "javascript");
     assert_eq!(bundle["project"], "@demo/node-app");
     assert_eq!(bundle["totals"]["files"], 2);
-    assert_eq!(bundle["catalog"].as_array().unwrap().len(), 6);
+    assert_eq!(bundle["catalog"].as_array().unwrap().len(), 8);
     let app_unit = bundle["units"]
         .as_array()
         .unwrap()
@@ -344,5 +345,50 @@ fn forbid_imports_allows_negated_exceptions() {
     let invalid = run(&["check", "javascript.architecture.layered-imports"], &work);
     assert_eq!(invalid.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&invalid.stderr).contains("invalid target"));
+    fs::remove_dir_all(&work).unwrap();
+}
+
+#[test]
+fn contract_extract_and_standalone_restricted_policy_work() {
+    let work = std::env::temp_dir().join(format!("overtruss-node-contract-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&work);
+    fs::create_dir_all(work.join("src")).unwrap();
+    fs::write(
+        work.join("src/client.tsx"),
+        "import { open as connect } from 'storage';\nexport async function load(id: string) {\n  const res = await apiFetch(`/api/sessions/${id}`, { method: 'GET' });\n  return connect(res);\n}\n",
+    )
+    .unwrap();
+    let policy = work.join("policy.json");
+    fs::write(
+        &policy,
+        r#"{"files": ["**/*.{js,tsx}"], "except": ["src/adapter.ts"], "module": "storage", "name": "open", "reason": "Use adapter."}"#,
+    )
+    .unwrap();
+
+    let policy_check = Command::new(BIN)
+        .args(["check", "typescript.architecture.restricted-named-imports"])
+        .arg(&work)
+        .arg(&policy)
+        .output()
+        .unwrap();
+    assert_eq!(policy_check.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&policy_check.stdout).contains("storage#open — Use adapter."));
+
+    let extracted = Command::new(BIN)
+        .arg("contract-extract")
+        .arg(&work)
+        .args(["--service", "agent"])
+        .output()
+        .unwrap();
+    assert_eq!(extracted.status.code(), Some(0));
+    let bundle: serde_json::Value = serde_json::from_slice(&extracted.stdout).unwrap();
+    assert_eq!(bundle["schema"], "overtruss/api-contract/v1");
+    let obs = &bundle["observations"][0];
+    assert_eq!(obs["file"], "src/client.tsx");
+    assert_eq!(obs["service"], "agent");
+    assert_eq!(obs["transport"], "apiFetch");
+    assert_eq!(obs["method"], "GET");
+    assert_eq!(obs["path"], "/api/sessions/{param}");
+
     fs::remove_dir_all(&work).unwrap();
 }

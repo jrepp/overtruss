@@ -1,6 +1,16 @@
 package engine
 
-import "time"
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// FindingsSchema is the stdout JSON schema emitted by a ToolCommand control.
+const FindingsSchema = "overtruss/findings/v1"
 
 // ResultSchema is the schema identifier of the evidence handoff artifact.
 const ResultSchema = "truss-result/v1"
@@ -163,4 +173,48 @@ type Site struct {
 type Requirement struct {
 	RequirementID Code         `json:"requirement_id"`
 	Kind          EvidenceKind `json:"kind"`
+}
+
+// CommandFinding is one structured violation emitted by a ToolCommand control.
+type CommandFinding struct {
+	Key     string `json:"key,omitempty"`
+	File    string `json:"file"`
+	Line    int    `json:"line,omitempty"`
+	Weight  int    `json:"weight,omitempty"`
+	Message string `json:"message"`
+}
+
+// CommandReport is the overtruss/findings/v1 JSON document emitted by a
+// ToolCommand control.
+type CommandReport struct {
+	Schema   string           `json:"schema"`
+	Findings []CommandFinding `json:"findings"`
+}
+
+// ParseCommandReport decodes and validates an overtruss/findings/v1 payload.
+func ParseCommandReport(data []byte) ([]CommandFinding, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	var report CommandReport
+	if err := dec.Decode(&report); err != nil {
+		return nil, fmt.Errorf("decode %s: %w", FindingsSchema, err)
+	}
+	if report.Schema != FindingsSchema {
+		return nil, fmt.Errorf("schema %q, want %q", report.Schema, FindingsSchema)
+	}
+	if report.Findings == nil {
+		return nil, errors.New("findings array is required")
+	}
+	for i, f := range report.Findings {
+		if strings.TrimSpace(f.File) == "" || strings.TrimSpace(f.Message) == "" {
+			return nil, fmt.Errorf("finding %d: file and message are required", i)
+		}
+		if f.Line < 0 {
+			return nil, fmt.Errorf("finding %d: line must not be negative", i)
+		}
+		if f.Weight < 0 {
+			return nil, fmt.Errorf("finding %d: weight must not be negative", i)
+		}
+	}
+	return report.Findings, nil
 }

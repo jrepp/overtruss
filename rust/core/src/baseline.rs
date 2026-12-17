@@ -7,7 +7,7 @@
 //! with JSON escapes, which Go's string unquoting also reads. Reading and
 //! writing the file is the caller's; everything here is pure.
 
-use crate::catalog::Finding;
+use crate::catalog::{Finding, TrussSpec};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
@@ -21,6 +21,15 @@ pub struct Words<'a> {
     pub code: &'a str,
     pub title: &'a str,
     pub rule: &'a str,
+}
+
+/// Builds the [`Words`] header bundle from any [`TrussSpec`].
+pub fn words<T: TrussSpec>(truss: T) -> Words<'static> {
+    Words {
+        code: truss.code(),
+        title: truss.title(),
+        rule: truss.rule(),
+    }
 }
 
 /// Starts the header line that records a decision to let a baseline grow.
@@ -109,12 +118,12 @@ impl Baseline {
     }
 
     /// The recorded debt.
-    pub fn total(&self) -> usize {
+    pub(crate) fn total(&self) -> usize {
         self.allowed.values().sum()
     }
 
     /// How many keys carry an allowance.
-    pub fn entries(&self) -> usize {
+    pub(crate) fn entries(&self) -> usize {
         self.allowed.len()
     }
 
@@ -123,7 +132,7 @@ impl Baseline {
     }
 
     /// The keys holding more than their allowance, as `key: N, allowed M`.
-    pub fn grown(&self, counts: &Counts) -> Vec<String> {
+    pub(crate) fn grown(&self, counts: &Counts) -> Vec<String> {
         counts
             .iter()
             .filter(|(key, count)| **count > self.allowed(key))
@@ -134,7 +143,7 @@ impl Baseline {
     /// The keys holding fewer than their allowance, as
     /// `key: now N, baseline says M`. Lowering them stops the slack being
     /// spent again.
-    pub fn stale(&self, counts: &Counts) -> Vec<String> {
+    pub(crate) fn stale(&self, counts: &Counts) -> Vec<String> {
         self.allowed
             .iter()
             .filter(|(key, allowed)| counts.get(*key).copied().unwrap_or(0) < **allowed)

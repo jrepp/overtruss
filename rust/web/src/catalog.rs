@@ -2,6 +2,7 @@
 //! pipeline shares with the other producers. Findings carry keys, so both
 //! count by site and take a shrink-only baseline where one applies.
 
+use overtruss_core::catalog::TrussSpec;
 use std::ffi::OsStr;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -65,11 +66,7 @@ impl Truss {
     /// The truss's words for a baseline header: code, title and rule in
     /// one bundle, handed to the shared recorder exactly once.
     pub fn words(&self) -> overtruss_core::baseline::Words<'_> {
-        overtruss_core::baseline::Words {
-            code: self.code(),
-            title: self.title(),
-            rule: self.rule(),
-        }
+        overtruss_core::baseline::words(*self)
     }
 
     pub const ALL: [Self; 23] = [
@@ -324,6 +321,28 @@ impl Truss {
     /// not the stylesheets.
     pub fn reads_documents(self) -> bool {
         self.code().starts_with("html.")
+    }
+}
+
+impl TrussSpec for Truss {
+    fn code(self) -> &'static str {
+        Truss::code(self)
+    }
+
+    fn title(self) -> &'static str {
+        Truss::title(self)
+    }
+
+    fn rule(self) -> &'static str {
+        Truss::rule(self)
+    }
+
+    fn fix(self) -> &'static str {
+        Truss::fix(self)
+    }
+
+    fn control(self) -> &'static str {
+        "css"
     }
 }
 

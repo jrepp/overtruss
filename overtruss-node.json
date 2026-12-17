@@ -1,0 +1,22 @@
+{
+  "entrypoints": [
+    "design/marks/generate.mjs",
+    "site/astro.config.mjs",
+    "site/scripts/catalog-format.mjs",
+    "site/src/lib/map.ts",
+    "typescript/cli.mjs"
+  ],
+  "forbid-imports": {
+    "site/src": [
+      "typescript"
+    ],
+    "typescript": [
+      "site"
+    ]
+  },
+  "exclude": [
+    "internal/apicontract/testdata",
+    "rust/node/tests/fixtures",
+    "rust/web/tests/fixtures"
+  ]
+}

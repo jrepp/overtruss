@@ -153,17 +153,28 @@ struct RawPair {
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 struct RawConfig {
+    #[serde(alias = "font_sizes")]
     font_sizes: Vec<serde_json::Value>,
+    #[serde(alias = "font_weights")]
     font_weights: Vec<serde_json::Value>,
+    #[serde(alias = "token_prefixes")]
     token_prefixes: Option<Vec<String>>,
     exclude: Option<Vec<String>>,
+    #[serde(alias = "spacing_unit")]
     spacing_unit: Option<serde_json::Value>,
+    #[serde(alias = "spacing_allow")]
     spacing_allow: Option<Vec<serde_json::Value>>,
+    #[serde(alias = "color_palette")]
     color_palette: Option<Vec<String>>,
+    #[serde(alias = "border_radii")]
     border_radii: Option<Vec<serde_json::Value>>,
+    #[serde(alias = "grid_ratios")]
     grid_ratios: Option<Vec<serde_json::Value>>,
+    #[serde(alias = "a11y_documents")]
     a11y_documents: Option<Vec<String>>,
+    #[serde(alias = "contrast_pairs")]
     contrast_pairs: Option<Vec<RawPair>>,
+    #[serde(alias = "contrast_themes")]
     contrast_themes: Option<Vec<String>>,
 }
 

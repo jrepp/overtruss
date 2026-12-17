@@ -408,6 +408,9 @@ func (page *mapPage) bundle() trussmap.Bundle {
 
 func (r *mapRule) bundleTruss() trussmap.Truss {
 	control := append([]string{string(r.Control.Tool), r.Control.Check}, r.Control.Linters...)
+	if len(r.Control.Command) > 0 {
+		control = append(control, r.Control.Command[0])
+	}
 	entry := trussmap.Truss{
 		Code: r.ID, Family: r.Family, Title: r.Title, Rule: r.Rule, Fix: r.Fix, Mode: r.Mode,
 		Points: append([]engine.Point{}, r.Points...), Control: strings.Join(strings.Fields(strings.Join(control, " ")), " "),

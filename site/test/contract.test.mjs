@@ -87,6 +87,25 @@ test("a preview with a field outside the contract is refused", async () => {
   assert.equal(violations(bundle).length, 2);
 });
 
+test("multi-language ecosystem bundles accept their companion code prefixes", async () => {
+  const bundle = await sample("rust");
+  bundle.language = "css";
+  bundle.catalog = [
+    { ...bundle.catalog[0], code: "css.design.type-scale", family: "design" },
+    { ...bundle.catalog[0], code: "html.a11y.landmarks", family: "a11y" },
+  ];
+  bundle.result.outcomes = [
+    { truss_code: "css.design.type-scale", status: "pass", existing_count: 0 },
+    { truss_code: "html.a11y.landmarks", status: "pass", existing_count: 0 },
+  ];
+  bundle.result.excluded = [];
+  bundle.occurrences = [];
+  assert.deepEqual(violations(bundle), []);
+
+  bundle.catalog.push({ ...bundle.catalog[0], code: "rust.security.unsafe-budget", family: "security" });
+  assert.deepEqual(violations(bundle), ["rust.security.unsafe-budget is not a css code"]);
+});
+
 // A kept run's profile, as `overtruss map` lays it over a later run.
 const profile = (language) => ({
   schema: "overtruss/map-profile/v1",

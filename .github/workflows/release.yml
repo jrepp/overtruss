@@ -89,12 +89,15 @@ jobs:
             CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
               go build -trimpath -ldflags "-s -w -X main.version=$TAG" \
               -o "dist/overtruss-${goos}-${goarch}${ext}" ./cmd/overtruss
+            CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
+              go build -trimpath -ldflags "-s -w -X main.version=$TAG" \
+              -o "dist/gomove-${goos}-${goarch}${ext}" ./cmd/gomove
           done
 
       - name: Attest Go binaries (SLSA Build Provenance)
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: dist/overtruss-*
+          subject-path: dist/*
 
       - name: Upload
         run: gh release upload "$TAG" dist/* --clobber
