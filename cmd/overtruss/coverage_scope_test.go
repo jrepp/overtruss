@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/jrepp/overtruss/go/coverage"
 	"github.com/jrepp/overtruss/internal/engine"
 	"github.com/jrepp/overtruss/internal/testgit"
 )
@@ -300,7 +301,7 @@ func TestCoverageInventoryCountsFunctionBodiesAndPackageFunctionLiterals(t *test
 	writeCoverageFile(t, root, "literal/literal.go", "package literal\nvar Work = func() {}\n")
 
 	check := func(dir, name string) bool {
-		return packageHasCoverageStatements(goListPackage{Dir: filepath.Join(root, dir), GoFiles: []string{name}})
+		return coverage.HasStatements(coverage.ListedPackage{Dir: filepath.Join(root, dir), GoFiles: []string{name}})
 	}
 	require.False(t, check("decl", "decl.go"))
 	require.True(t, check("body", "body.go"))

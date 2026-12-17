@@ -6,7 +6,6 @@ import (
 	"go/token"
 	"go/types"
 	"path"
-	"slices"
 	"sort"
 	"strings"
 
@@ -70,79 +69,80 @@ const (
 	checkPackageContract   = "package-contract"
 )
 
-func checkFor(name string) (func(*pass), bool) {
-	switch name {
-	case checkWallClock:
-		return wallClock, true
-	case checkContextRoots:
-		return contextRoots, true
-	case checkEnvReads:
-		return envReads, true
-	case checkErrorBoundary:
-		return errorBoundary, true
-	case checkAPILeak:
-		return apiLeak, true
-	case checkUntypedShape:
-		return untypedShape, true
-	case checkNamedDomainValues:
-		return namedDomainValues, true
-	case checkBareID:
-		return bareID, true
-	case checkLiteralKeys:
-		return literalKeys, true
-	case checkAnyRoundTrip:
-		return anyRoundTrip, true
-	case checkPackageCohesion:
-		return packageCohesion, true
-	case checkGodType:
-		return godType, true
-	case checkLargeFile:
-		return largeFile, true
-	case checkReExport:
-		return reExport, true
-	case checkPackageContract:
-		return packageContract, true
-	case checkBoundedHTTPReads:
-		return boundedHTTPReads, true
-	case checkHTTPClientTimeouts:
-		return httpClientTimeouts, true
-	case checkReentrantMutex:
-		return reentrantMutex, true
-	case checkAliveInCleanupWrites:
-		return aliveInCleanupWrites, true
-	case checkCheckedSliceBounds:
-		return checkedSliceBounds, true
-	case checkPositiveTickerInterval:
-		return positiveTickerInterval, true
-	case checkNumericRuneString:
-		return numericRuneString, true
-	case checkStructuredURLConstruction:
-		return structuredURLConstruction, true
-	case checkValidatedBoundaryDecode:
-		return validatedBoundaryDecode, true
-	default:
-		return nil, false
+// CheckSpec registers one typed check and optional limit validation.
+type CheckSpec struct {
+	Name     string
+	Run      func(*pass)
+	Validate func(limits.Config) (limits.Config, error)
+}
+
+func validateLargeFileLimits(configured limits.Config) (limits.Config, error) {
+	if configured.FileLines == 0 {
+		configured.FileLines = limits.DefaultFileLines
 	}
+	if configured.FileLines < limits.MinFileLines || configured.FileLines > limits.MaxFileLines {
+		return configured, fmt.Errorf("file_lines must be between %d and %d", limits.MinFileLines, limits.MaxFileLines)
+	}
+	for _, override := range configured.Paths {
+		if n := override.FileLines; n != 0 && (n < limits.MinFileLines || n > limits.MaxFileLines) {
+			return configured, fmt.Errorf("file_lines for %s must be between %d and %d", override.Path, limits.MinFileLines, limits.MaxFileLines)
+		}
+	}
+	return configured, nil
+}
+
+func registeredChecks() []CheckSpec {
+	return []CheckSpec{
+		{Name: checkWallClock, Run: wallClock},
+		{Name: checkContextRoots, Run: contextRoots},
+		{Name: checkEnvReads, Run: envReads},
+		{Name: checkErrorBoundary, Run: errorBoundary},
+		{Name: checkAPILeak, Run: apiLeak},
+		{Name: checkUntypedShape, Run: untypedShape},
+		{Name: checkNamedDomainValues, Run: namedDomainValues},
+		{Name: checkBareID, Run: bareID},
+		{Name: checkLiteralKeys, Run: literalKeys},
+		{Name: checkAnyRoundTrip, Run: anyRoundTrip},
+		{Name: checkPackageCohesion, Run: packageCohesion},
+		{Name: checkGodType, Run: godType},
+		{Name: checkLargeFile, Run: largeFile, Validate: validateLargeFileLimits},
+		{Name: checkReExport, Run: reExport},
+		{Name: checkPackageContract, Run: packageContract},
+		{Name: checkBoundedHTTPReads, Run: boundedHTTPReads},
+		{Name: checkHTTPClientTimeouts, Run: httpClientTimeouts},
+		{Name: checkReentrantMutex, Run: reentrantMutex},
+		{Name: checkAliveInCleanupWrites, Run: aliveInCleanupWrites},
+		{Name: checkCheckedSliceBounds, Run: checkedSliceBounds},
+		{Name: checkPositiveTickerInterval, Run: positiveTickerInterval},
+		{Name: checkNumericRuneString, Run: numericRuneString},
+		{Name: checkStructuredURLConstruction, Run: structuredURLConstruction},
+		{Name: checkValidatedBoundaryDecode, Run: validatedBoundaryDecode},
+	}
+}
+
+func specFor(name string) (CheckSpec, bool) {
+	for _, spec := range registeredChecks() {
+		if spec.Name == name {
+			return spec, true
+		}
+	}
+	return CheckSpec{}, false
 }
 
 // Checks lists the check names, sorted.
 func Checks() []string {
-	names := []string{checkWallClock, checkContextRoots, checkEnvReads, checkErrorBoundary,
-		checkAPILeak, checkUntypedShape, checkNamedDomainValues, checkBareID,
-		checkLiteralKeys, checkAnyRoundTrip, checkPackageCohesion, checkGodType,
-		checkLargeFile, checkReExport, checkPackageContract,
-		checkBoundedHTTPReads, checkHTTPClientTimeouts,
-		checkReentrantMutex, checkAliveInCleanupWrites,
-		checkCheckedSliceBounds, checkPositiveTickerInterval,
-		checkNumericRuneString, checkStructuredURLConstruction,
-		checkValidatedBoundaryDecode}
+	specs := registeredChecks()
+	names := make([]string, 0, len(specs))
+	for _, spec := range specs {
+		names = append(names, spec.Name)
+	}
 	sort.Strings(names)
 	return names
 }
 
 // Known reports whether name is a check this package runs.
 func Known(name string) bool {
-	_, ok := checkFor(name)
+	_, ok := specFor(name)
 	return ok
 }
 
@@ -154,34 +154,31 @@ func Run(pkgs []*Package, names []string) ([]Finding, error) {
 
 // RunWithLimits applies project thresholds to the named checks.
 func RunWithLimits(pkgs []*Package, names []string, configured limits.Config) ([]Finding, error) {
-	if slices.Contains(names, checkLargeFile) {
-		if configured.FileLines == 0 {
-			configured.FileLines = limits.DefaultFileLines
-		}
-		if configured.FileLines < limits.MinFileLines || configured.FileLines > limits.MaxFileLines {
-			return nil, fmt.Errorf("file_lines must be between %d and %d", limits.MinFileLines, limits.MaxFileLines)
-		}
-		for _, override := range configured.Paths {
-			if n := override.FileLines; n != 0 && (n < limits.MinFileLines || n > limits.MaxFileLines) {
-				return nil, fmt.Errorf("file_lines for %s must be between %d and %d", override.Path, limits.MinFileLines, limits.MaxFileLines)
-			}
-		}
-	}
+	selected := make([]CheckSpec, 0, len(names))
 	for _, name := range names {
-		if !Known(name) {
+		spec, ok := specFor(name)
+		if !ok {
 			return nil, fmt.Errorf("trusstyped: unknown check %q (known: %s)", name, strings.Join(Checks(), ", "))
 		}
+		if spec.Validate != nil {
+			var err error
+			configured, err = spec.Validate(configured)
+			if err != nil {
+				return nil, err
+			}
+		}
+		selected = append(selected, spec)
 	}
 	var out []Finding
 	for _, pkg := range pkgs {
-		for _, name := range names {
+		for _, spec := range selected {
+			name := spec.Name
 			keyed := func(pos token.Pos, key string, weight int, format string, args ...any) {
 				at := pkg.Fset.PositionFor(pos, false)
 				out = append(out, Finding{Check: name, File: path.Join(pkg.Dir, path.Base(strings.ReplaceAll(at.Filename, `\`, "/"))),
 					Line: at.Line, Message: fmt.Sprintf(format, args...), Key: key, Weight: weight})
 			}
-			check, _ := checkFor(name)
-			check(&pass{pkg: pkg, limits: configured, reportKeyed: keyed, report: func(pos token.Pos, format string, args ...any) {
+			spec.Run(&pass{pkg: pkg, limits: configured, reportKeyed: keyed, report: func(pos token.Pos, format string, args ...any) {
 				keyed(pos, "", 0, format, args...)
 			}})
 		}

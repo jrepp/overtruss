@@ -7,12 +7,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 
+	"github.com/jrepp/overtruss/go/coverage"
 	"github.com/jrepp/overtruss/go/scan"
 	"github.com/jrepp/overtruss/internal/engine"
 )
@@ -99,8 +101,7 @@ func generateMapCoverage(ctx context.Context, b bindings) (mapCoverageResult, fu
 	cmd.Stdout, cmd.Stderr = &output, &output
 	if err := cmd.Run(); err != nil {
 		raw := output.String()
-		failed := parseFailedTestPackages(raw)
-		if kept, filterErr := filterCoverageProfile(dir, "cover.out", failed); filterErr == nil && kept > 0 {
+		if failed, kept, filterErr := filterCoverageProfile(dir, "cover.out", raw); filterErr == nil && kept > 0 {
 			return mapCoverageResult{file: file, failedPackages: failed, err: err}, cleanup
 		}
 		text := strings.TrimSpace(raw)
@@ -112,84 +113,26 @@ func generateMapCoverage(ctx context.Context, b bindings) (mapCoverageResult, fu
 	return mapCoverageResult{file: file}, cleanup
 }
 
-// parseFailedTestPackages extracts distinct package import paths from `go test`
-// summary lines ("FAIL\t<pkg>...").
-func parseFailedTestPackages(output string) []string {
-	seen := map[string]bool{}
-	var failed []string
-	for _, line := range strings.Split(output, "\n") {
-		if !strings.HasPrefix(line, "FAIL\t") {
-			continue
-		}
-		fields := strings.Fields(line)
-		if len(fields) < 2 {
-			continue
-		}
-		pkg := fields[1]
-		if !seen[pkg] {
-			seen[pkg] = true
-			failed = append(failed, pkg)
-		}
-	}
-	sort.Strings(failed)
-	return failed
-}
-
 // filterCoverageProfile removes statements belonging to failed packages so
-// partial map coverage only reflects packages whose tests passed. It returns
-// the number of retained statement lines.
-func filterCoverageProfile(dir, name string, failed []string) (int, error) {
+// partial map coverage only reflects packages whose tests passed.
+func filterCoverageProfile(dir, name, testOutput string) ([]string, int, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return 0, err
+		return nil, 0, err
 	}
 	defer func() { _ = root.Close() }()
 	data, err := root.ReadFile(name)
 	if err != nil {
-		return 0, err
+		return nil, 0, err
 	}
-	excluded := make(map[string]bool, len(failed))
-	for _, pkg := range failed {
-		excluded[pkg] = true
-	}
-	lines := strings.Split(string(data), "\n")
-	var out []string
-	kept := 0
-	for _, line := range lines {
-		if line == "" {
-			continue
-		}
-		if strings.HasPrefix(line, "mode:") {
-			out = append(out, line)
-			continue
-		}
-		pkg := coverageLinePackage(line)
-		if excluded[pkg] {
-			continue
-		}
-		out = append(out, line)
-		kept++
-	}
+	filtered, failed, kept := coverage.FilterFailedPackages(data, testOutput)
 	if kept == 0 {
-		return 0, nil
+		return failed, 0, nil
 	}
-	content := strings.Join(out, "\n") + "\n"
-	if err := root.WriteFile(name, []byte(content), privateFileMode); err != nil {
-		return 0, err
+	if err := root.WriteFile(name, filtered, privateFileMode); err != nil {
+		return nil, 0, err
 	}
-	return kept, nil
-}
-
-func coverageLinePackage(line string) string {
-	colon := strings.IndexByte(line, ':')
-	if colon <= 0 {
-		return ""
-	}
-	slash := strings.LastIndexByte(line[:colon], '/')
-	if slash <= 0 {
-		return ""
-	}
-	return line[:slash]
+	return failed, kept, nil
 }
 
 func formatPartialCoverageNote(failed []string) string {
@@ -252,4 +195,110 @@ func (page *mapPage) collectPreviews(b bindings, builtin bool, tree *scan.Tree) 
 		sort.Slice(preview.Lines, func(i, j int) bool { return preview.Lines[i].Text < preview.Lines[j].Text })
 		page.Previews = append(page.Previews, preview)
 	}
+}
+
+// coverageDefault is where a test run is expected to leave its profile.
+const coverageDefault = ".overtruss/cover.out"
+
+// errNoProfile reports that no test run left a coverage profile to read.
+var errNoProfile = errors.New("no coverage profile")
+
+// coverageCommand is how a profile is produced.
+func coverageCommand(file string) string {
+	return "go test -coverprofile=" + file + " ./..."
+}
+
+// notRun reports every truss as not run, for one stated cause.
+func notRun(trusses []engine.Code, cause string) []engine.TrussOutcome {
+	out := make([]engine.TrussOutcome, 0, len(trusses))
+	for _, id := range trusses {
+		out = append(out, engine.TrussOutcome{TrussCode: id, Status: engine.StatusNotRun, Detail: cause})
+	}
+	return out
+}
+
+// coverTallies is the coverage worker: one profile answers every assigned
+// truss. The gate runs no tests; it reads what the test run recorded. A
+// package below a truss's target counts its shortfall in percentage
+// points, keyed by package directory, so a ratchet holds a package to the
+// coverage it had and a new package to the target.
+func (b bindings) coverTallies(trusses []engine.Code) (map[engine.Code]tally, error) {
+	stats, profilePackages, err := b.readCoverage()
+	if err != nil {
+		return nil, err
+	}
+	return b.coverTalliesFromStats(trusses, nil, stats, profilePackages), nil
+}
+
+func (b bindings) readCoverage() (map[string]coverage.Stat, []string, error) {
+	file := filepath.FromSlash(b.coverage)
+	if !filepath.IsAbs(file) {
+		file = filepath.Join(b.root, file)
+	}
+	fh, err := os.Open(filepath.Clean(file))
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil, fmt.Errorf("%w at %s; write one with `%s`", errNoProfile, b.coverage, coverageCommand(b.coverage))
+		}
+		return nil, nil, fmt.Errorf("open coverage profile %s: %w", b.coverage, err)
+	}
+	defer func() { _ = fh.Close() }()
+	stats, err := coverage.Parse(fh)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", b.coverage, err)
+	}
+	return stats, coverage.Packages(stats), nil
+}
+
+func (b bindings) coverTalliesFromStats(trusses []engine.Code, selected map[string]bool, stats map[string]coverage.Stat, profilePackages []string) map[engine.Code]tally {
+	module := scan.ModulePath(b.root)
+	dirOf := func(pkg string) string {
+		switch {
+		case module != "" && pkg == module:
+			return "."
+		case module != "" && strings.HasPrefix(pkg, module+"/"):
+			return strings.TrimPrefix(pkg, module+"/")
+		}
+		return pkg
+	}
+	tallies := make(map[engine.Code]tally, len(trusses))
+	for _, id := range trusses {
+		target := trussByID(b.reg, id).Control.Target
+		t := tally{counts: map[string]int{}, sites: map[string]int{}, coveragePackages: profilePackages}
+		counted := stats
+		if selected != nil {
+			counted = make(map[string]coverage.Stat, len(selected))
+			for pkg, stat := range stats {
+				if selected[pkg] {
+					counted[pkg] = stat
+				}
+			}
+		}
+		t.coverageDirs = make(map[string]struct{}, len(counted))
+		for pkg := range counted {
+			t.coverageDirs[dirOf(pkg)] = struct{}{}
+		}
+		short := coverage.Shortfalls(counted, target)
+		pkgs := make([]string, 0, len(short))
+		for pkg := range short {
+			pkgs = append(pkgs, pkg)
+		}
+		sort.Slice(pkgs, func(i, j int) bool {
+			if short[pkgs[i]] != short[pkgs[j]] {
+				return short[pkgs[i]] > short[pkgs[j]]
+			}
+			return pkgs[i] < pkgs[j]
+		})
+		for _, pkg := range pkgs {
+			dir, s := dirOf(pkg), stats[pkg]
+			t.counts[dir], t.sites[dir] = short[pkg], short[pkg]
+			line := fmt.Sprintf("%s: %d%% of %d statements covered, target %d%%", dir, s.Percent(), s.Total, target)
+			t.lines = append(t.lines, scan.Finding{Path: dir, Text: line})
+			if len(t.samples) < baselineExampleLimit {
+				t.samples = append(t.samples, line)
+			}
+		}
+		tallies[id] = t
+	}
+	return tallies
 }

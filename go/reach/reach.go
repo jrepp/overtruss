@@ -81,6 +81,111 @@ type declared struct {
 	api    bool // exported from a public package: callers live elsewhere
 }
 
+// ProductPackage holds the syntax and type facts of one production package
+// already loaded by Load, using standard-library types so callers can feed
+// typed checks without invoking a second package loader.
+type ProductPackage struct {
+	ImportPath string
+	Dir        string
+	Module     string
+	Fset       *token.FileSet
+	Files      []*ast.File
+	Types      *types.Package
+	Info       *types.Info
+}
+
+// Loaded holds a loaded workspace ready for reachability analysis and
+// production-package inspection.
+type Loaded struct {
+	absRoot string
+	initial []*packages.Package
+}
+
+// Load parses and type-checks the packages matching patterns, including
+// their tests, once.
+func Load(ctx context.Context, root string, patterns []string) (*Loaded, error) {
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return nil, fmt.Errorf("trussreach: %w", err)
+	}
+	if resolved, evalErr := filepath.EvalSymlinks(absRoot); evalErr == nil {
+		absRoot = resolved
+	}
+	cfg := &packages.Config{Context: ctx, Dir: absRoot, Tests: true,
+		Mode: packages.LoadAllSyntax | packages.NeedModule | packages.NeedForTest}
+	initial, err := packages.Load(cfg, patterns...)
+	if err != nil {
+		return nil, fmt.Errorf("trussreach: load: %w", err)
+	}
+	if err := firstError(initial); err != nil {
+		return nil, err
+	}
+	return &Loaded{absRoot: absRoot, initial: initial}, nil
+}
+
+// ProductPackages returns the non-test main-module packages from the load,
+// ordered by import path.
+func (l *Loaded) ProductPackages() ([]*ProductPackage, error) {
+	seen := make(map[string]bool)
+	var out []*ProductPackage
+	var relErr error
+	packages.Visit(l.initial, nil, func(p *packages.Package) {
+		if relErr != nil || seen[p.PkgPath] {
+			return
+		}
+		if p.Module == nil || !p.Module.Main || p.ForTest != "" ||
+			strings.HasSuffix(p.PkgPath, ".test") || strings.HasSuffix(p.ID, ".test") {
+			return
+		}
+		pkgDir := p.Dir
+		if pkgDir == "" && len(p.GoFiles) > 0 {
+			pkgDir = filepath.Dir(p.GoFiles[0])
+		}
+		if pkgDir == "" {
+			return
+		}
+		cleanPkgDir := filepath.Clean(pkgDir)
+		var files []*ast.File
+		for _, file := range p.Syntax {
+			name := p.Fset.File(file.Pos()).Name()
+			if strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			if filepath.Clean(filepath.Dir(name)) != cleanPkgDir {
+				continue
+			}
+			files = append(files, file)
+		}
+		if len(files) == 0 {
+			return
+		}
+		resolvedDir := pkgDir
+		if resolved, evalErr := filepath.EvalSymlinks(pkgDir); evalErr == nil {
+			resolvedDir = resolved
+		}
+		rel, err := filepath.Rel(l.absRoot, resolvedDir)
+		if err != nil {
+			relErr = err
+			return
+		}
+		seen[p.PkgPath] = true
+		out = append(out, &ProductPackage{
+			ImportPath: p.PkgPath,
+			Dir:        filepath.ToSlash(rel),
+			Module:     p.Module.Path,
+			Fset:       p.Fset,
+			Files:      files,
+			Types:      p.Types,
+			Info:       p.TypesInfo,
+		})
+	})
+	if relErr != nil {
+		return nil, relErr
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ImportPath < out[j].ImportPath })
+	return out, nil
+}
+
 // Analyze loads the packages the patterns name, with their tests, and
 // answers two questions about every function they declare.
 //
@@ -99,25 +204,20 @@ type declared struct {
 // mark a type as implementing an interface. Code that does not load is an
 // error, never a shorter list.
 func Analyze(ctx context.Context, root string, patterns []string, opts Options) (Report, error) {
-	absRoot, err := filepath.Abs(root)
+	loaded, err := Load(ctx, root, patterns)
 	if err != nil {
-		return Report{}, fmt.Errorf("trussreach: %w", err)
+		return Report{}, err
 	}
-	if resolved, evalErr := filepath.EvalSymlinks(absRoot); evalErr == nil {
-		absRoot = resolved
-	}
+	return loaded.Analyze(opts)
+}
+
+// Analyze runs reachability and public-API test-coverage analysis over an
+// already loaded package set.
+func (l *Loaded) Analyze(opts Options) (Report, error) {
+	absRoot, initial := l.absRoot, l.initial
 	public := opts.Public
 	if public == nil {
 		public = publicPackage
-	}
-	cfg := &packages.Config{Context: ctx, Dir: absRoot, Tests: true,
-		Mode: packages.LoadAllSyntax | packages.NeedModule | packages.NeedForTest}
-	initial, err := packages.Load(cfg, patterns...)
-	if err != nil {
-		return Report{}, fmt.Errorf("trussreach: load: %w", err)
-	}
-	if err := firstError(initial); err != nil {
-		return Report{}, err
 	}
 
 	prog, pkgs := ssautil.AllPackages(initial, ssa.InstantiateGenerics)
