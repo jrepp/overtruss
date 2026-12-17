@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sync"
 	"testing"
 
 	"github.com/jrepp/overtruss/internal/apicontract"
@@ -14,7 +13,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var buildNodeCLIOnce = sync.OnceValues(func() (string, error) {
+func nodeContractCLI(t *testing.T) string {
+	t.Helper()
+	if _, err := exec.LookPath("cargo"); err != nil {
+		t.Skip("cargo is not on PATH")
+	}
 	target := os.Getenv("CARGO_TARGET_DIR")
 	if target == "" {
 		target = filepath.Join(repoRoot, "target")
@@ -23,24 +26,12 @@ var buildNodeCLIOnce = sync.OnceValues(func() (string, error) {
 	}
 	bin := filepath.Join(target, "debug", "overtruss-node")
 	if _, err := os.Stat(bin); err == nil {
-		return bin, nil
+		return bin
 	}
-	cmd := exec.Command("cargo", "build", "--quiet", "--locked", "-p", "overtruss-node")
+	cmd := exec.CommandContext(t.Context(), "cargo", "build", "--quiet", "--locked", "-p", "overtruss-node")
 	cmd.Dir = repoRoot
 	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return "", &os.PathError{Op: "cargo build overtruss-node", Path: string(out), Err: err}
-	}
-	return bin, nil
-})
-
-func nodeContractCLI(t *testing.T) string {
-	t.Helper()
-	if _, err := exec.LookPath("cargo"); err != nil {
-		t.Skip("cargo is not on PATH")
-	}
-	bin, err := buildNodeCLIOnce()
-	require.NoError(t, err)
+	require.NoError(t, err, string(out))
 	return bin
 }
 

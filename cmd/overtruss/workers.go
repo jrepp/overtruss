@@ -220,11 +220,7 @@ func workerRunner(b bindings) engine.CheckRunner {
 		case engine.WorkerReview:
 			return runReview(b, spec)
 		case engine.WorkerCommand:
-			tallies, err := b.commandTallies(ctx, spec.Trusses)
-			if err != nil {
-				return nil, err
-			}
-			return b.judgeAll(spec, tallies), nil
+			return b.judgeAll(spec, b.commandTallies(ctx, spec.Trusses)), nil
 		case engine.WorkerProducer:
 			return b.runProducerWorker(ctx, spec)
 		case engine.WorkerQuery:
@@ -504,9 +500,9 @@ func (b bindings) wholeTallies(ctx context.Context, ids []engine.Code) (map[engi
 		case engine.ToolCoverage:
 			tallies, err = b.coverTallies(trusses)
 		case engine.ToolCommand:
-			tallies, err = b.commandTallies(ctx, trusses)
+			tallies = b.commandTallies(ctx, trusses)
 		case engine.ToolProducer:
-			tallies, err = b.producerTallies(ctx, trusses)
+			tallies = b.producerTallies(ctx, trusses)
 		case engine.ToolGolangciLint:
 			selected := b.selectLintControls(ctx, trusses)
 			if len(selected.missing) > 0 {

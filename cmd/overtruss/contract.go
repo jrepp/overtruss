@@ -274,7 +274,7 @@ func contractResultArtifact(eval apicontract.Evaluation) engine.Result {
 	}
 }
 
-func (b bindings) commandTallies(ctx context.Context, trusses []engine.Code) (map[engine.Code]tally, error) {
+func (b bindings) commandTallies(ctx context.Context, trusses []engine.Code) map[engine.Code]tally {
 	tallies := make(map[engine.Code]tally, len(trusses))
 	var graphBytes []byte
 	loadGraph := func() ([]byte, error) {
@@ -299,7 +299,7 @@ func (b bindings) commandTallies(ctx context.Context, trusses []engine.Code) (ma
 		p := trussByID(b.reg, id)
 		tallies[id] = b.runSingleCommand(ctx, p.Control, loadGraph)
 	}
-	return tallies, nil
+	return tallies
 }
 
 func (b bindings) runSingleCommand(ctx context.Context, ctrl engine.Control, loadGraph func() ([]byte, error)) tally {
@@ -515,7 +515,7 @@ func parseProducerFindingLines(raw string, id engine.Code) []string {
 	return out
 }
 
-func (b bindings) producerTallies(ctx context.Context, trusses []engine.Code) (map[engine.Code]tally, error) {
+func (b bindings) producerTallies(ctx context.Context, trusses []engine.Code) map[engine.Code]tally {
 	tallies := make(map[engine.Code]tally, len(trusses))
 	for _, id := range trusses {
 		p := trussByID(b.reg, id)
@@ -534,5 +534,5 @@ func (b bindings) producerTallies(ctx context.Context, trusses []engine.Code) (m
 		}
 		tallies[id] = t
 	}
-	return tallies, nil
+	return tallies
 }
