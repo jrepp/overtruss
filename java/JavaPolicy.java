@@ -24,7 +24,7 @@ record JavaPolicy(int fileLines, int parameters, List<Boundary> boundaries, Path
         if (!Files.notExists(path)) {
             try (var reader = Files.newBufferedReader(path)) { properties.load(reader); }
         }
-        var keys = Set.of("file_lines", "max-parameters", "javac.sources", "javac.classpath");
+        var keys = Set.of("file_lines", "file-lines", "max_parameters", "max-parameters", "javac.sources", "javac.classpath");
         var boundaries = new ArrayList<Boundary>();
         for (String key : properties.stringPropertyNames()) {
             if (key.startsWith("forbid-imports.")) {
@@ -49,7 +49,7 @@ record JavaPolicy(int fileLines, int parameters, List<Boundary> boundaries, Path
         if (source != null && source.isBlank()) throw new IOException("Empty javac.sources");
         Path sources = source == null ? null : root.resolve(source.strip()).normalize();
         if (sources != null && !sources.startsWith(root)) throw new IOException("javac.sources must be under the audit root");
-        return new JavaPolicy(fileLines(properties), limit(properties, "max-parameters", 7),
+        return new JavaPolicy(fileLines(properties), limitWithAlias(properties, "max_parameters", "max-parameters", 7),
                 boundaries, sources, classpath);
     }
 
@@ -63,11 +63,18 @@ record JavaPolicy(int fileLines, int parameters, List<Boundary> boundaries, Path
                 if (!(spec.get(key) instanceof Map<?, ?> next)) throw new IOException("Missing shared policy key: " + key);
                 spec = next;
             }
-            int value = limit(properties, "file_lines", (int) spec.get("default"));
+            int value = limitWithAlias(properties, "file_lines", "file-lines", (int) spec.get("default"));
             if (value < (int) spec.get("minimum") || value > (int) spec.get("maximum"))
                 throw new IOException("file_lines outside the shared policy range");
             return value;
         }
+    }
+
+    private static int limitWithAlias(Properties properties, String canonical, String alias, int fallback) throws IOException {
+        if (properties.containsKey(canonical) && properties.containsKey(alias))
+            throw new IOException("Specify either " + canonical + " or " + alias + ", not both");
+        if (properties.containsKey(alias)) return limit(properties, alias, fallback);
+        return limit(properties, canonical, fallback);
     }
 
     private static int limit(Properties properties, String key, int fallback) throws IOException {

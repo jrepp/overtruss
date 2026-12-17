@@ -29,11 +29,14 @@ func TestSharedPoliciesMatchNativeAcceptance(t *testing.T) {
 			require.NotContains(t, claimed, binding.Code)
 			claimed[binding.Code] = true
 			if _, ok := indexes[lang]; !ok {
-				indexPath := filepath.Join(lang, "acceptance.yml")
-				if lang == "javascript" {
-					indexPath = filepath.Join("rust", "node", "acceptance.yml")
+				indexPath, indexLang := filepath.Join(lang, "acceptance.yml"), lang
+				switch lang {
+				case "javascript", "typescript":
+					indexPath, indexLang = filepath.Join("rust", "node", "acceptance.yml"), "javascript"
+				case "css", "html":
+					indexPath, indexLang = filepath.Join("rust", "web", "acceptance.yml"), "css"
 				}
-				indexes[lang] = readAcceptanceIndex(t, indexPath, lang)
+				indexes[lang] = readAcceptanceIndex(t, indexPath, indexLang)
 			}
 			require.Regexp(t, "^"+lang+"[.]", binding.Code)
 			var cases []string

@@ -73,12 +73,18 @@ struct RawRestrictedImport {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 struct RawConfig {
+    #[serde(alias = "file_lines")]
     file_lines: Option<i64>,
+    #[serde(alias = "max_parameters")]
     max_parameters: Option<i64>,
+    #[serde(alias = "catch_comment_explains")]
     catch_comment_explains: Option<bool>,
+    #[serde(alias = "forbid_type_imports")]
     forbid_type_imports: Option<bool>,
     entrypoints: Option<Vec<String>>,
+    #[serde(alias = "forbid_imports")]
     forbid_imports: Option<BTreeMap<String, Vec<String>>>,
+    #[serde(alias = "restricted_imports")]
     restricted_imports: Option<Vec<RawRestrictedImport>>,
     exclude: Option<Vec<String>>,
 }

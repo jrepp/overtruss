@@ -3,7 +3,7 @@ id: rfc-007
 project_id: overtruss
 doc_uuid: 70994031-3c55-4152-b5f2-a6c83e30a775
 title: Unify language producers, core modularity, and custom check extensions
-status: Draft
+status: Implemented
 author: OverTruss contributors
 created: 2026-12-17T17:52:50Z
 tags: [architecture, cli, extensibility, multi-language, rfc, rust]
