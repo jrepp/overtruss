@@ -9,11 +9,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/jrepp/overtruss/go/arch"
 	"github.com/jrepp/overtruss/go/scan"
 	"github.com/jrepp/overtruss/internal/engine"
+	"github.com/pelletier/go-toml/v2"
 )
 
 func graphCmd(stdout, stderr io.Writer, args []string) int {
@@ -63,11 +65,12 @@ func architectureCmd(stdout, stderr io.Writer, args []string) int {
 }
 
 // architectureInit writes the current graph snapshot and seeds a target that
-// matches it, so a module adopts the architecture pipeline with zero drift.
+// matches it, so a Go module or Cargo workspace adopts the architecture
+// pipeline with zero drift.
 func architectureInit(stdout, stderr io.Writer, args []string) int {
 	flags := flag.NewFlagSet("architecture init", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	root := flags.String("root", ".", "Go module root")
+	root := flags.String("root", ".", "Go module or Cargo workspace root")
 	if err := flags.Parse(args); err != nil {
 		return exitCommandError
 	}
@@ -75,10 +78,39 @@ func architectureInit(stdout, stderr io.Writer, args []string) int {
 		say(stderr, "usage: overtruss architecture init [--root DIR]\n")
 		return exitCommandError
 	}
-	if _, err := os.Stat(filepath.Join(*root, moduleManifestFile)); err != nil {
-		return fail(fmt.Errorf("architecture init requires a Go module at %s: %w%s", *root, err, cargoRootNotice(*root)))
+	hasGo := fileExists(filepath.Join(*root, moduleManifestFile))
+	cargoKind, cargoErr := inspectCargoRoot(*root)
+	if cargoErr != nil && !hasGo {
+		return fail(fmt.Errorf("architecture init: parse %s at %s: %w", cargoManifestFile, *root, cargoErr))
 	}
-	tree, err := scan.Scan(*root, scanCachePath(*root))
+	hasCargoWorkspace := cargoKind == cargoRootWorkspace
+	if !hasGo && !hasCargoWorkspace {
+		if cargoKind == cargoRootPackage {
+			return fail(fmt.Errorf("architecture init requires a Go module or a Cargo workspace ([workspace] in %s) at %s%s", cargoManifestFile, *root, cargoPackageNotice()))
+		}
+		return fail(fmt.Errorf("architecture init requires a Go module (%s) or Cargo workspace (%s) at %s", moduleManifestFile, cargoManifestFile, *root))
+	}
+	if hasGo {
+		if code := seedGoModuleArchitecture(stdout, *root); code != 0 {
+			return code
+		}
+	}
+	if hasCargoWorkspace {
+		seeded, err := seedCargoWorkspaceArchitecture(*root)
+		if err != nil {
+			return fail(fmt.Errorf("architecture init: %w", err))
+		}
+		if seeded {
+			say(stdout, "overtruss: seeded [[workspace.metadata.overtruss.architecture.layers]] in Cargo.toml\n")
+		} else {
+			say(stdout, "overtruss: Cargo.toml already declares [workspace.metadata.overtruss.architecture] and was left unchanged\n")
+		}
+	}
+	return 0
+}
+
+func seedGoModuleArchitecture(stdout io.Writer, root string) int {
+	tree, err := scan.Scan(root, scanCachePath(root))
 	if err != nil {
 		return fail(fmt.Errorf("architecture init: %w", err))
 	}
@@ -86,15 +118,15 @@ func architectureInit(stdout, stderr io.Writer, args []string) int {
 		return fail(errors.New("architecture init needs a Go module root with a readable module declaration"))
 	}
 	graph := tree.DependencyGraph()
-	dir := filepath.Join(*root, filepath.FromSlash(architectureDir))
+	dir := filepath.Join(root, filepath.FromSlash(architectureDir))
 	if err := os.MkdirAll(dir, privateDirMode); err != nil {
 		return fail(fmt.Errorf("create architecture directory: %w", err))
 	}
-	graphPath := filepath.Join(*root, filepath.FromSlash(architectureGraph))
+	graphPath := filepath.Join(root, filepath.FromSlash(architectureGraph))
 	if err := writeGraphSnapshot(graphPath, graph); err != nil {
 		return fail(err)
 	}
-	targetPath := filepath.Join(*root, filepath.FromSlash(architectureTarget))
+	targetPath := filepath.Join(root, filepath.FromSlash(architectureTarget))
 	seeded, err := writeTargetSeed(targetPath, graph)
 	if err != nil {
 		return fail(err)
@@ -105,6 +137,135 @@ func architectureInit(stdout, stderr io.Writer, args []string) int {
 		say(stdout, "overtruss: wrote truss/graph.json; truss/architecture.yml already exists and was left unchanged\n")
 	}
 	return 0
+}
+
+func seedCargoWorkspaceArchitecture(root string) (bool, error) {
+	manifestPath := filepath.Join(root, cargoManifestFile)
+	raw, err := os.ReadFile(manifestPath)
+	if err != nil {
+		return false, err
+	}
+	var doc cargoManifestDoc
+	if err := toml.Unmarshal(raw, &doc); err != nil {
+		return false, err
+	}
+	if doc.Workspace == nil {
+		return false, fmt.Errorf("%s has no [workspace] table", manifestPath)
+	}
+	if hasCargoArchitectureMetadata(doc.Workspace.Metadata) {
+		return false, nil
+	}
+	units, err := discoverCargoWorkspaceUnits(root, doc)
+	if err != nil {
+		return false, err
+	}
+	quotedUnits := make([]string, len(units))
+	for i, unit := range units {
+		quotedUnits[i] = fmt.Sprintf("%q", unit)
+	}
+	var updated strings.Builder
+	trimmed := strings.TrimRight(string(raw), "\r\n")
+	updated.WriteString(trimmed)
+	updated.WriteString("\n\n# Seeded by `overtruss architecture init`; split units from outermost to innermost layers.\n")
+	updated.WriteString("[[workspace.metadata.overtruss.architecture.layers]]\n")
+	updated.WriteString("name = \"workspace\"\n")
+	fmt.Fprintf(&updated, "units = [%s]\n", strings.Join(quotedUnits, ", "))
+	encoded := []byte(updated.String())
+	var verify map[string]any
+	if err := toml.Unmarshal(encoded, &verify); err != nil {
+		return false, fmt.Errorf("encode Cargo architecture metadata: %w", err)
+	}
+	if err := os.WriteFile(manifestPath, encoded, generatedRegistryMode); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func hasCargoArchitectureMetadata(metadata map[string]any) bool {
+	if metadata == nil {
+		return false
+	}
+	overtrussMeta, ok := metadata["overtruss"].(map[string]any)
+	if !ok {
+		return false
+	}
+	_, declared := overtrussMeta["architecture"]
+	return declared
+}
+
+func discoverCargoWorkspaceUnits(root string, doc cargoManifestDoc) ([]string, error) {
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	excluded := map[string]bool{}
+	if doc.Workspace != nil {
+		for _, ex := range doc.Workspace.Exclude {
+			excluded[filepath.Clean(filepath.Join(absRoot, filepath.FromSlash(ex)))] = true
+		}
+	}
+	seen := map[string]bool{}
+	addManifestUnits := func(memberDir string, m cargoManifestDoc) {
+		for _, u := range cargoManifestUnits(memberDir, m) {
+			seen[u] = true
+		}
+	}
+	if doc.Package != nil && doc.Package.Name != "" {
+		addManifestUnits(absRoot, doc)
+	}
+	if doc.Workspace != nil {
+		for _, pattern := range doc.Workspace.Members {
+			matches, globErr := filepath.Glob(filepath.Join(absRoot, filepath.FromSlash(pattern)))
+			if globErr != nil {
+				return nil, globErr
+			}
+			sort.Strings(matches)
+			for _, memberDir := range matches {
+				cleanDir := filepath.Clean(memberDir)
+				if excluded[cleanDir] {
+					continue
+				}
+				memberRaw, readErr := os.ReadFile(filepath.Join(cleanDir, cargoManifestFile))
+				if readErr != nil {
+					continue
+				}
+				var memberDoc cargoManifestDoc
+				if toml.Unmarshal(memberRaw, &memberDoc) == nil {
+					addManifestUnits(cleanDir, memberDoc)
+				}
+			}
+		}
+	}
+	units := make([]string, 0, len(seen))
+	for unit := range seen {
+		units = append(units, unit)
+	}
+	sort.Strings(units)
+	return units, nil
+}
+
+func cargoManifestUnits(dir string, m cargoManifestDoc) []string {
+	var units []string
+	normalize := func(name string) string {
+		return strings.ReplaceAll(strings.TrimSpace(name), "-", "_")
+	}
+	hasDefaultLib := fileExists(filepath.Join(dir, "src", "lib.rs")) || fileExists(filepath.Join(dir, "lib.rs"))
+	switch {
+	case m.Lib != nil && m.Lib.Name != "":
+		units = append(units, normalize(m.Lib.Name))
+	case m.Package != nil && m.Package.Name != "" && (m.Lib != nil || len(m.Bin) == 0 || hasDefaultLib):
+		units = append(units, normalize(m.Package.Name))
+	}
+	for _, b := range m.Bin {
+		name := b.Name
+		if name == "" && m.Package != nil {
+			name = m.Package.Name
+		}
+		if name != "" {
+			units = append(units, normalize(name))
+		}
+	}
+	return units
 }
 
 // architectureValidate reads the target and reports every soundness violation,
