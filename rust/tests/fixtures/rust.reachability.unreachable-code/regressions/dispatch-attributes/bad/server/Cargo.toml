@@ -1,0 +1,12 @@
+[package]
+name = "server"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "server"
+path = "main.rs"
+
+[dependencies]
+rmcp_stub = { path = "../rmcp_stub" }

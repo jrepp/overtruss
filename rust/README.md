@@ -79,14 +79,15 @@ A unit that names no module, a repeated layer, an unknown effect, a non-string o
 
   Entry points beside `main` are functions with `#[no_mangle]`, `#[export_name]` or an `extern` ABI, and procedural macros. Procedural macros do not run, so the calls a derive generates from attributes are absent. Instead, a path an attribute names, as a string (`deserialize_with = "parse"`, `default = "path::to::f"`) or as the value of a `key = value` pair (`value_parser = parse`, `default_value_t = f()`), makes live each function of the same crate whose path ends with it; `with = "module"` makes the module's `serialize` and `deserialize` live. A wrong match only keeps a function live. A `use` that imports a function is not a reference to it; a call through the imported name is.
 
-  A macro that dispatches to the function it is written on, as rmcp's `#[tool_router]` and `#[tool]` do, names no path, so no attribute keeps that function live. A project declares it in the root manifest instead; the declaration keeps the function and everything it reaches live:
+  A macro that dispatches to the function it is written on names no path inside its arguments. Built-in dispatch markers (`tool` and `tool_router`, matching `#[tool]`, `#[rmcp::tool]`, `#[tool_router]` and `#[rmcp::tool_router]`) keep the annotated function and everything it reaches live automatically. A project can extend those attribute markers with `attributes` (bare names match the final path segment; `::`-qualified paths match exact or trailing module suffixes) or declare specific functions, modules or types under `allow`:
 
   ```toml
   [workspace.metadata.overtruss.reachability]
   allow = ["shop::tools::Toolkit::discover", "shop::tools"]
+  attributes = ["tauri::command"]
   ```
 
-  An entry is a function path, or a module or type path that owns it. An empty or repeated entry exits 2; an entry that matches nothing does nothing.
+  An `allow` entry is a function path, or a module or type path that owns it. An empty, malformed or repeated `allow` or `attributes` entry exits 2; an entry that matches nothing does nothing.
 - `rust.errors.typed-api-errors` reports a public function of a publishable library that returns `Result` with an erased error: `Box<dyn Error>` with or without `Send + Sync`, `anyhow::Error`, `eyre::Report`, `String` or `&str`. A type alias to such a `Result` is read through. A binary, an unpublished package, a private function, a trait implementation and a test are out of scope.
 - `rust.reachability.public-items-have-outside-users` reports a public function of a library with `publish = false` that product code reaches but that no other crate of the workspace names, because it could be `pub(crate)`. A function nothing reaches is left to `rust.reachability.unreachable-code`, and trait methods and trait implementations are exempt. A reference from another crate's test code does not count as a user.
 - `rust.security.unsafe-budget` reports each `unsafe` block, `unsafe fn`, `unsafe impl` and `unsafe trait` in production code of a workspace member, keyed by its crate, so a [baseline](#baselines) can allow a count per crate. An `unsafe impl` names its trait, as in `unsafe impl Send for Buffer`. Test functions and items compiled only for tests are out of scope.

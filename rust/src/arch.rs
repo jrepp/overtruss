@@ -481,20 +481,29 @@ impl OwnedApi {
     }
 }
 
+/// Built-in procedural-macro dispatch attributes that mark the annotated
+/// function as live without per-project configuration (such as rmcp's
+/// `#[tool]` and `#[tool_router]`).
+const DISPATCH_ATTRIBUTES: &[&str] = &["tool", "tool_router"];
+
 /// Functions a project declares live for reachability, in the root manifest
-/// under `[workspace.metadata.overtruss.reachability]`: a procedural macro
-/// dispatches to them and the analysis cannot see the call, so a recorded
-/// case stays recorded instead of being reported again, as an rmcp
-/// `#[tool_router]` tool is dispatched.
+/// under `[workspace.metadata.overtruss.reachability]`: either explicit
+/// function/module/type paths under `allow` or procedural-macro dispatch
+/// attributes under `attributes` (extending the built-in `tool` and
+/// `tool_router` markers).
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Reachability {
     /// Function paths, or the module or type paths that own them.
+    #[serde(default)]
     allow: Vec<String>,
+    /// Additional attribute names or paths that mark an annotated function live.
+    #[serde(default)]
+    attributes: Vec<String>,
 }
 
 impl Reachability {
-    /// Reads the optional declaration; an absent table allows nothing.
+    /// Reads the optional declaration; an absent table keeps only the built-ins.
     pub(crate) fn parse(workspace_metadata: &serde_json::Value) -> Result<Self, String> {
         const KEY: &str = "[workspace.metadata.overtruss.reachability]";
         let Some(declared) = workspace_metadata.pointer("/overtruss/reachability") else {
@@ -502,10 +511,21 @@ impl Reachability {
         };
         let reachability: Self =
             serde_json::from_value(declared.clone()).map_err(|error| format!("{KEY}: {error}"))?;
-        let mut seen = HashSet::new();
+        let mut seen_allow = HashSet::new();
         for entry in &reachability.allow {
-            if entry.is_empty() || !seen.insert(entry) {
+            if entry.is_empty() || !seen_allow.insert(entry) {
                 return Err(format!("{KEY}: allow entry `{entry}` is empty or repeated"));
+            }
+        }
+        let mut seen_attrs = HashSet::new();
+        for entry in &reachability.attributes {
+            let invalid = entry.is_empty()
+                || entry.chars().any(char::is_whitespace)
+                || entry.split("::").any(str::is_empty);
+            if invalid || !seen_attrs.insert(entry) {
+                return Err(format!(
+                    "{KEY}: attributes entry `{entry}` is empty, malformed or repeated"
+                ));
             }
         }
         Ok(reachability)
@@ -514,6 +534,32 @@ impl Reachability {
     /// Whether an allow entry is `function` or a module or type that owns it.
     pub(crate) fn allows(&self, function: &str) -> bool {
         self.allow.iter().any(|entry| owns(entry, function))
+    }
+
+    /// Whether any attribute written on a function matches a built-in or
+    /// workspace-configured dispatch attribute.
+    pub(crate) fn dispatches(&self, attributes: &[String]) -> bool {
+        attributes.iter().any(|attr| {
+            DISPATCH_ATTRIBUTES
+                .iter()
+                .copied()
+                .chain(self.attributes.iter().map(String::as_str))
+                .any(|pattern| attribute_matches(pattern, attr))
+        })
+    }
+}
+
+/// Whether `pattern` matches `attribute`: a bare name such as `tool` matches
+/// `tool` or any `...::tool`; a qualified path such as `tauri::command` matches
+/// `tauri::command` or `...::tauri::command`.
+fn attribute_matches(pattern: &str, attribute: &str) -> bool {
+    if pattern.contains("::") {
+        attribute == pattern
+            || attribute
+                .strip_suffix(pattern)
+                .is_some_and(|prefix| prefix.ends_with("::"))
+    } else {
+        attribute.rsplit("::").next() == Some(pattern)
     }
 }
 
