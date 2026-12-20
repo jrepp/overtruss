@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -136,4 +137,51 @@ func TestPublicPackage(t *testing.T) {
 			require.Equal(t, tc.public, publicPackage(tc.path))
 		})
 	}
+}
+
+// x/tools/go/packages queries ReleaseTags with GO111MODULE=off, which bypasses
+// go.mod toolchain switching. When the host PATH go is older than the module's
+// toolchain (e.g. go1.25 vs go1.27's net/url new(*u) syntax), source-loading
+// stdlib must still use the module's resolved toolchain version.
+func TestLoadHonorsModuleToolchainWhenAmbientGoIsOlder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell shim")
+	}
+	realGo, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	shimDir := t.TempDir()
+	shimPath := filepath.Join(shimDir, "go")
+	shim := fmt.Sprintf("#!/bin/sh\nif [ \"${GO111MODULE:-}\" = \"off\" ]; then\n  case \"$*\" in\n    *ReleaseTags*) echo '[go1.1 go1.24 go1.25]'; exit 0 ;;\n  esac\nfi\nexec %q \"$@\"\n", realGo)
+	require.NoError(t, os.WriteFile(shimPath, []byte(shim), 0o700))
+	t.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("GOTOOLCHAIN", "auto")
+
+	const fixtureBase = "./go/testdata/acceptance/go.reachability.unreachable-code/regressions/stdlib-newer-syntax"
+	defaultPatterns, err := Patterns(t.Context(), repoRoot)
+	require.NoError(t, err)
+	patterns, err := PatternsEnv(t.Context(), repoRoot, os.Environ())
+	require.NoError(t, err)
+	require.Equal(t, defaultPatterns, patterns)
+	require.Contains(t, patterns, "./...")
+
+	loadedBad, err := LoadEnv(t.Context(), repoRoot, []string{fixtureBase + "/bad/..."}, os.Environ())
+	require.NoError(t, err)
+	badReport, err := loadedBad.Analyze(Options{})
+	require.NoError(t, err)
+	require.Len(t, badReport.Unreachable, 1)
+	require.Equal(t, "legacyScheme", badReport.Unreachable[0].Func)
+
+	loadedGood, err := LoadEnv(t.Context(), repoRoot, []string{fixtureBase + "/good/..."}, os.Environ())
+	require.NoError(t, err)
+	goodReport, err := loadedGood.Analyze(Options{})
+	require.NoError(t, err)
+	require.Empty(t, goodReport.Unreachable)
+
+	emptyBin := t.TempDir()
+	_, err = PatternsEnv(t.Context(), repoRoot, []string{"PATH=" + emptyBin})
+	require.Error(t, err)
+	_, err = LoadEnv(t.Context(), repoRoot, []string{fixtureBase + "/good/..."}, []string{"PATH=" + emptyBin})
+	require.Error(t, err)
 }

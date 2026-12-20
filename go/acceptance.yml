@@ -310,6 +310,9 @@ cases:
     kind: typed
     negative: go.reachability.unreachable-code/bad
     positive: go.reachability.unreachable-code/good
+    regressions:
+      - name: stdlib-newer-syntax
+        count: 1
   - truss: go.testing.table-driven-cases
     kind: scan
     negative: go.testing.table-driven-cases/bad

@@ -85,19 +85,19 @@ type reachOnce struct {
 	err         error
 }
 
-func (r *reachOnce) load(ctx context.Context, root string) (*reach.Loaded, error) {
+func (r *reachOnce) load(ctx context.Context, root string, environ []string) (*reach.Loaded, error) {
 	r.loadOnce.Do(func() {
 		r.loadCalls++
 		var patterns []string
-		if patterns, r.loadErr = reach.Patterns(ctx, root); r.loadErr == nil {
-			r.loaded, r.loadErr = reach.Load(ctx, root, patterns)
+		if patterns, r.loadErr = reach.PatternsEnv(ctx, root, environ); r.loadErr == nil {
+			r.loaded, r.loadErr = reach.LoadEnv(ctx, root, patterns, environ)
 		}
 	})
 	return r.loaded, r.loadErr
 }
 
-func (r *reachOnce) get(ctx context.Context, root string) (reach.Report, error) {
-	loaded, err := r.load(ctx, root)
+func (r *reachOnce) get(ctx context.Context, root string, environ []string) (reach.Report, error) {
+	loaded, err := r.load(ctx, root, environ)
 	if err != nil {
 		return reach.Report{}, err
 	}
@@ -415,7 +415,7 @@ func (b bindings) loadTypedPackages(ctx context.Context, targets []string) ([]*t
 // cannot be traded for another in the same file.
 func (b bindings) reachTally(ctx context.Context, check string) (tally, error) {
 	var t tally
-	report, err := b.reach.get(ctx, b.root)
+	report, err := b.reach.get(ctx, b.root, b.environ)
 	if err != nil {
 		return t, err
 	}
