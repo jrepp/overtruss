@@ -51,7 +51,7 @@ func TestSharedPoliciesMatchNativeAcceptance(t *testing.T) {
 func TestGeneratedRegistryUsesSharedDefault(t *testing.T) {
 	catalog, err := truss.ReadPolicyCatalog()
 	require.NoError(t, err)
-	generated, err := generatedRegistry()
+	generated, err := generatedRegistryFor(true, false)
 	require.NoError(t, err)
 	want := catalog.Rules["architecture.file-size-limit"].Config["file_lines"].Default
 	require.Contains(t, string(generated), fmt.Sprintf("file_lines: %d", want))

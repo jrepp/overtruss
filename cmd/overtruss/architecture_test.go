@@ -261,21 +261,44 @@ func TestLayerEdgesDoNotRunOnAnUnsoundLayerRule(t *testing.T) {
 	require.Contains(t, out.Detail, "unsound layer rule")
 }
 
-func TestArchitectureInitOnACargoWorkspacePointsAtTheNativeChecker(t *testing.T) {
+func TestArchitectureInitSeedsACargoWorkspaceAndPreservesExistingMetadata(t *testing.T) {
 	root := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(root, cargoManifestFile), []byte("[workspace]\nresolver = \"2\"\n"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "crates", "app-core", "src"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(root, cargoManifestFile), []byte("[workspace]\nmembers = [\"crates/*\"]\nresolver = \"3\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "crates", "app-core", cargoManifestFile), []byte("[package]\nname = \"app-core\"\nversion = \"0.1.0\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "crates", "app-core", "src", "lib.rs"), []byte("pub fn ok() {}\n"), 0o644))
+
 	var stdout, params bytes.Buffer
-	stderr := captureStderr(t, func() {
-		require.Equal(t, exitCommandError, architectureInit(&stdout, &params, []string{flagRoot, root}))
+	require.Equal(t, 0, architectureInit(&stdout, &params, []string{flagRoot, root}))
+	require.Contains(t, stdout.String(), "seeded [[workspace.metadata.overtruss.architecture.layers]] in Cargo.toml")
+	seededManifest, err := os.ReadFile(filepath.Join(root, cargoManifestFile))
+	require.NoError(t, err)
+	require.Contains(t, string(seededManifest), "[[workspace.metadata.overtruss.architecture.layers]]")
+	require.Contains(t, string(seededManifest), `units = ["app_core"]`)
+	_, err = os.Stat(filepath.Join(root, filepath.FromSlash(architectureDir)))
+	require.True(t, os.IsNotExist(err), "a Cargo-only workspace does not write truss/architecture.yml")
+
+	t.Run("second run leaves existing Cargo architecture metadata untouched", func(t *testing.T) {
+		stdout.Reset()
+		require.Equal(t, 0, architectureInit(&stdout, &params, []string{flagRoot, root}))
+		require.Contains(t, stdout.String(), "already declares [workspace.metadata.overtruss.architecture] and was left unchanged")
+		secondManifest, readErr := os.ReadFile(filepath.Join(root, cargoManifestFile))
+		require.NoError(t, readErr)
+		require.Equal(t, seededManifest, secondManifest)
 	})
-	require.Empty(t, stdout.String())
-	require.Empty(t, params.String())
-	require.Contains(t, stderr, "architecture init requires a Go module")
-	require.Contains(t, stderr, "this root has a Cargo.toml but no go.mod")
-	require.Contains(t, stderr, "overtruss-rust")
-	require.Contains(t, stderr, "[workspace.metadata.overtruss.architecture]")
-	_, err := os.Stat(filepath.Join(root, filepath.FromSlash(architectureDir)))
-	require.True(t, os.IsNotExist(err), "architecture init must not seed a Cargo workspace")
+
+	t.Run("single-package Cargo.toml without workspace guides toward workspace", func(t *testing.T) {
+		solo := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(solo, cargoManifestFile), []byte("[package]\nname = \"solo\"\nversion = \"0.1.0\"\n"), 0o644))
+		stdout.Reset()
+		params.Reset()
+		stderr := captureStderr(t, func() {
+			require.Equal(t, exitCommandError, architectureInit(&stdout, &params, []string{flagRoot, solo}))
+		})
+		require.Empty(t, stdout.String())
+		require.Contains(t, stderr, "[workspace]")
+		require.Contains(t, stderr, "overtruss-rust")
+	})
 }
 
 // captureStderr runs fn with os.Stderr redirected to a pipe and returns what

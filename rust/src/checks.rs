@@ -526,15 +526,18 @@ fn product_live(facts: &Facts, allowed: &Reachability) -> HashSet<FunctionId> {
     reached(facts, roots, false)
 }
 
-/// The functions a project declares live under
-/// `[workspace.metadata.overtruss.reachability]`, as functions attributes
-/// name: the calls a procedural macro generates are absent, so a declaration
-/// is what keeps a dispatched function and what it reaches from being
-/// reported.
+/// The functions a project or dispatch attribute marks live: procedural-macro
+/// dispatch attributes (built-in `tool` / `tool_router` plus
+/// `[workspace.metadata.overtruss.reachability] attributes`) and explicit
+/// `allow` paths.
 fn declared_live(facts: &Facts, allowed: &Reachability) -> Vec<FunctionId> {
     (0..facts.functions.len())
         .map(FunctionId)
-        .filter(|id| allowed.allows(&facts.function(*id).path))
+        .filter(|id| {
+            let function = facts.function(*id);
+            !function.test
+                && (allowed.allows(&function.path) || allowed.dispatches(&function.attributes))
+        })
         .collect()
 }
 
@@ -1534,6 +1537,61 @@ pub mod tools {
     }
 
     #[test]
+    fn dispatch_attributes_keep_annotated_functions_and_callees_live() {
+        let program = r#"
+//- /lib.rs crate:shop deps:std
+pub mod tools {
+    pub struct Toolkit;
+    #[tool_router]
+    impl Toolkit {
+        #[tool(description = "Search items")]
+        fn search(&self) -> u32 { helper() }
+        #[rmcp::tool]
+        fn lookup(&self) -> u32 { 2 }
+        fn unrouted(&self) -> u32 { 0 }
+    }
+    fn helper() -> u32 { 1 }
+    #[tauri::command]
+    fn custom_command() -> u32 { custom_helper() }
+    fn custom_helper() -> u32 { 3 }
+}
+"#;
+        // Built-in `tool` / `tool_router` markers keep `search`, `lookup`, and
+        // `helper` live with no declaration, while leaving `unrouted` and
+        // unconfigured `#[tauri::command]` reported.
+        assert_eq!(
+            report(Truss::UnreachableCode, program),
+            [
+                "lib.rs:9 shop::tools::Toolkit::unrouted (no binary or published API reaches it)",
+                "lib.rs:13 shop::tools::custom_command (no binary or published API reaches it)",
+                "lib.rs:14 shop::tools::custom_helper (no binary or published API reaches it)",
+            ]
+        );
+        // Extending `attributes` keeps `#[tauri::command]` and its callees live,
+        // while a non-matching qualified attribute does not.
+        assert_eq!(
+            report_with(
+                Truss::UnreachableCode,
+                program,
+                &serde_json::json!({"reachability": {"attributes": ["other::command"]}})
+            ),
+            [
+                "lib.rs:9 shop::tools::Toolkit::unrouted (no binary or published API reaches it)",
+                "lib.rs:13 shop::tools::custom_command (no binary or published API reaches it)",
+                "lib.rs:14 shop::tools::custom_helper (no binary or published API reaches it)",
+            ]
+        );
+        assert_eq!(
+            report_with(
+                Truss::UnreachableCode,
+                program,
+                &serde_json::json!({"reachability": {"attributes": ["tauri::command"]}})
+            ),
+            ["lib.rs:9 shop::tools::Toolkit::unrouted (no binary or published API reaches it)"]
+        );
+    }
+
+    #[test]
     fn a_reachability_declaration_is_validated() {
         let facts = crate::facts::fixture(
             &format!("//- /lib.rs crate:shop deps:std\npub fn kept() {{}}\n{STD}"),
@@ -1543,11 +1601,18 @@ pub mod tools {
         for bad in [
             serde_json::json!({"overtruss": {"reachability": {"allow": [""]}}}),
             serde_json::json!({"overtruss": {"reachability": {"allow": ["a", "a"]}}}),
+            serde_json::json!({"overtruss": {"reachability": {"attributes": [""]}}}),
+            serde_json::json!({"overtruss": {"reachability": {"attributes": ["::tool"]}}}),
+            serde_json::json!({"overtruss": {"reachability": {"attributes": ["tool::"]}}}),
+            serde_json::json!({"overtruss": {"reachability": {"attributes": ["tool name"]}}}),
+            serde_json::json!({"overtruss": {"reachability": {"attributes": ["cmd", "cmd"]}}}),
             serde_json::json!({"overtruss": {"reachability": {"allowlist": ["a"]}}}),
         ] {
             let error = findings(Truss::UnreachableCode, &facts, &bad).unwrap_err();
             assert!(
-                error.contains("allow entry") || error.contains("unknown field"),
+                error.contains("allow entry")
+                    || error.contains("attributes entry")
+                    || error.contains("unknown field"),
                 "{error}"
             );
         }

@@ -566,6 +566,30 @@ rc=$?
 [ "$rc" -eq 0 ] && ok "polyglot audit discovers go and node inputs (exit 0)" || fail "polyglot audit discovers go and node inputs (got $rc)"
 expect_grep "polyglot audit combines both producers" "OverTruss audit report · 2 inputs"
 
+echo "== journey 9d: init and architecture init seed a Cargo workspace =="
+cargows="$tmp/cargows"
+mkdir -p "$cargows/crates/shop-core/src" || exit 2
+cat >"$cargows/Cargo.toml" <<'TOML'
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+TOML
+cat >"$cargows/crates/shop-core/Cargo.toml" <<'TOML'
+[package]
+name = "shop-core"
+version = "0.1.0"
+TOML
+cat >"$cargows/crates/shop-core/src/lib.rs" <<'RS'
+pub fn total() -> u32 { 0 }
+RS
+run "$bin" init --root "$cargows"
+expect_exit "init seeds a Cargo workspace" 0
+expect_grep "init names overtruss-rust next step" "overtruss-rust"
+run "$bin" architecture init --root "$cargows"
+expect_exit "architecture init seeds Cargo.toml layers" 0
+expect_grep "architecture init reports Cargo.toml layer seed" "seeded \[\[workspace.metadata.overtruss.architecture.layers\]\] in Cargo.toml"
+if grep -q 'units = \["shop_core"\]' "$cargows/Cargo.toml"; then ok "Cargo.toml lists normalized workspace unit"; else fail "Cargo.toml lists normalized workspace unit"; fi
+
 echo "== journey 10: the script left the source tree alone =="
 out="$(snapshot)"
 if [ "$out" = "$before" ]; then

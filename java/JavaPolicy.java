@@ -81,8 +81,8 @@ record JavaPolicy(int fileLines, int parameters, List<Boundary> boundaries, Path
         try {
             int value = Integer.parseInt(properties.getProperty(key, Integer.toString(fallback)).strip());
             if (value > 0) return value;
-        } catch (NumberFormatException ignored) {
-            // Report the policy key for both malformed and out-of-range values.
+        } catch (NumberFormatException cause) {
+            throw new IOException(key + " must be a positive integer", cause);
         }
         throw new IOException(key + " must be a positive integer");
     }

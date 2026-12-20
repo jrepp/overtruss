@@ -12,7 +12,7 @@ use baseline::{Allowance, Baseline};
 use cargo::Metadata;
 use catalog::{Evidence, Finding, Run, Truss};
 use facts::Facts;
-use result::{Metrics, Worker};
+use result::{Metrics, Point, Worker};
 
 use std::env;
 use std::ffi::OsString;
@@ -22,7 +22,7 @@ use std::thread;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "overtruss-rust version | list | llms
-overtruss-rust check CODE [CODE...] | --all [--manifest-path Cargo.toml]
+overtruss-rust check CODE [CODE...] | --all [--point POINT] [--strict] [--manifest-path Cargo.toml]
 overtruss-rust baseline CODE [--grow-reason TEXT] [--manifest-path Cargo.toml]
 overtruss-rust audit [--json] [--manifest-path Cargo.toml]
 overtruss-rust map [--data FILE] [--manifest-path Cargo.toml]
@@ -41,6 +41,8 @@ struct Options {
     data: Option<PathBuf>,
     json: bool,
     all: bool,
+    point: Option<String>,
+    strict: bool,
     /// Why a baseline may grow, and who decided it.
     grow_reason: Option<String>,
     /// Threads that resolve names ahead of the checks; one resolves on demand.
@@ -55,6 +57,8 @@ impl Options {
             data: None,
             json: false,
             all: false,
+            point: None,
+            strict: false,
             grow_reason: None,
             jobs: DEFAULT_JOBS,
         };
@@ -71,6 +75,11 @@ impl Options {
             } else if arg == "--grow-reason" {
                 let reason = value()?.to_str().ok_or("--grow-reason must be UTF-8")?;
                 options.grow_reason = Some(reason.to_owned());
+            } else if arg == "--point" {
+                let point = value()?.to_str().ok_or("--point must be UTF-8")?;
+                options.point = Some(point.to_owned());
+            } else if arg == "--strict" || arg == "-strict" {
+                options.strict = true;
             } else if arg == "--json" {
                 options.json = true;
             } else if arg == "--all" {
@@ -322,7 +331,16 @@ fn encode(value: &impl serde::Serialize) -> Result<String, String> {
 /// loads. With `--all`, a truss that does not apply, such as a layer check
 /// where no layers are declared, is left out with a note; named explicitly,
 /// it is invalid input.
-fn check(codes: &[OsString], all: bool, manifest: &Path, jobs: usize) -> Result<ExitCode, String> {
+fn check(
+    codes: &[OsString],
+    all: bool,
+    point_flag: Option<&str>,
+    strict: bool,
+    manifest: &Path,
+    jobs: usize,
+) -> Result<ExitCode, String> {
+    let env_point = env::var(Point::ENV).ok();
+    let point = Point::resolve(point_flag, env_point.as_deref())?;
     let trusses: Vec<Truss> = if all {
         if !codes.is_empty() {
             return Err(USAGE.into());
@@ -392,17 +410,28 @@ fn check(codes: &[OsString], all: bool, manifest: &Path, jobs: usize) -> Result<
             clean = false;
         }
     }
-    Ok(if clean {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::from(1)
-    })
+    if clean {
+        return Ok(ExitCode::SUCCESS);
+    }
+    if point.is_enforcing() || strict {
+        return Ok(ExitCode::from(1));
+    }
+    eprintln!(
+        "overtruss-rust: advisory at {} (--strict to enforce)",
+        point.name()
+    );
+    Ok(ExitCode::SUCCESS)
 }
 
 fn run(args: &[OsString]) -> Result<ExitCode, String> {
     let options = Options::parse(args)?;
     let version = concat!("v", env!("CARGO_PKG_VERSION"));
     let words: Vec<_> = options.words.iter().map(|word| word.to_str()).collect();
+    if !matches!(words.first().copied(), Some(Some("check")))
+        && (options.point.is_some() || options.strict)
+    {
+        return Err(USAGE.into());
+    }
     match words.as_slice() {
         [Some("version" | "--version")] => println!("overtruss-rust {version}"),
         [Some("--help" | "-h")] => println!("{USAGE}"),
@@ -425,6 +454,8 @@ fn run(args: &[OsString]) -> Result<ExitCode, String> {
             return check(
                 &options.words[1..],
                 options.all,
+                options.point.as_deref(),
+                options.strict,
                 &options.manifest,
                 options.jobs,
             );

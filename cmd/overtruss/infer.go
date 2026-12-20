@@ -290,6 +290,9 @@ func inferScope(root string, git gitFunc, baseFlag string, pt engine.Point) (eng
 		return engine.Scope{}, err
 	}
 	scope := classifyChanged(files, diskProbe(root))
+	if scopeEmpty(scope) && len(scope.Files) == 0 && len(files) > 0 {
+		scope.Files = files
+	}
 	scope.DiffBase = base
 	return scope, nil
 }

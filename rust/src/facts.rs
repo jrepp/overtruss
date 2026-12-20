@@ -136,6 +136,9 @@ pub(crate) struct Function {
     pub(crate) async_fn: bool,
     /// An `async fn`, or a function whose body holds an `async` block or closure.
     pub(crate) is_async: bool,
+    /// Attribute paths written directly on the function, such as `tool` or `rmcp::tool`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) attributes: Vec<String>,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash, Serialize)]
@@ -693,6 +696,7 @@ impl<'a> Extractor<'a> {
                 trait_item: trait_items.contains(&function),
                 async_fn: false,
                 is_async: false,
+                attributes: Vec::new(),
             };
             self.functions
                 .insert(function, FunctionId(self.facts.functions.len()));
@@ -963,12 +967,26 @@ impl<'a> Extractor<'a> {
                         .is_some_and(|owner| owner.syntax() == source.syntax())
             })
         });
+        let attributes: Vec<String> = source
+            .attrs()
+            .filter_map(|attr| attr.path())
+            .map(|path| {
+                path.syntax()
+                    .text()
+                    .to_string()
+                    .chars()
+                    .filter(|ch| !ch.is_whitespace())
+                    .collect::<String>()
+            })
+            .filter(|path| !path.is_empty())
+            .collect();
         let fact = &mut self.facts.functions[id.0];
         fact.site = Some(site.clone());
         fact.test |= attributed;
         fact.entry |= exported;
         fact.async_fn = async_fn;
         fact.is_async = async_fn || holds_async;
+        fact.attributes = attributes;
         if !fact.public || fact.test || fact.dispatch.is_some() {
             return;
         }
