@@ -738,3 +738,67 @@ fn a_baseline_ratchets_a_member_keyed_truss() {
 
     fs::remove_dir_all(&work).unwrap();
 }
+
+#[test]
+fn advisory_points_print_findings_and_exit_zero_unless_strict() {
+    const CODE: &str = "rust.workspace.path-dependencies-are-members";
+    let bad_manifest = repository()
+        .join("rust/tests/fixtures")
+        .join(CODE)
+        .join("bad/Cargo.toml");
+
+    let run = |args: &[&str], env_point: Option<&str>| {
+        let mut command = Command::new(BIN);
+        command.args(args).arg("--manifest-path").arg(&bad_manifest);
+        match env_point {
+            Some(point) => {
+                command.env("OVERTRUSS_POINT", point);
+            }
+            None => {
+                command.env_remove("OVERTRUSS_POINT");
+            }
+        }
+        let result = command.output().unwrap();
+        (
+            result.status.code(),
+            String::from_utf8(result.stdout).unwrap(),
+            String::from_utf8(result.stderr).unwrap(),
+        )
+    };
+
+    // Advisory point via --point hook prints observe-mode findings and exits 0.
+    let (status, stdout, stderr) = run(&["check", CODE, "--point", "hook"], None);
+    assert_eq!(status, Some(0), "stderr: {stderr}");
+    assert!(stdout.contains(CODE), "stdout: {stdout}");
+    assert!(stderr.contains("advisory at hook"), "stderr: {stderr}");
+
+    // Advisory point via $OVERTRUSS_POINT=nightly also exits 0.
+    let (status, stdout, stderr) = run(&["check", CODE], Some("nightly"));
+    assert_eq!(status, Some(0), "stderr: {stderr}");
+    assert!(stdout.contains(CODE), "stdout: {stdout}");
+    assert!(stderr.contains("advisory at nightly"), "stderr: {stderr}");
+
+    // --strict (and -strict) blocks even at an advisory point.
+    let (status, stdout, _) = run(&["check", CODE, "--point", "hook", "--strict"], None);
+    assert_eq!(status, Some(1), "stdout: {stdout}");
+    assert!(stdout.contains(CODE), "stdout: {stdout}");
+
+    let (status, _, _) = run(&["check", CODE, "--point", "hook", "-strict"], None);
+    assert_eq!(status, Some(1));
+
+    // Enforcing points (`pre-commit`, default `ci`) exit 1 without --strict.
+    let (status, _, _) = run(&["check", CODE, "--point", "pre-commit"], Some("hook"));
+    assert_eq!(status, Some(1));
+
+    // Unknown --point or $OVERTRUSS_POINT, or --strict on a non-check command, exits 2.
+    let (status, _, stderr) = run(&["check", CODE, "--point", "lunchtime"], None);
+    assert_eq!(status, Some(2));
+    assert!(stderr.contains("--point"), "stderr: {stderr}");
+
+    let (status, _, stderr) = run(&["check", CODE], Some("lunchtime"));
+    assert_eq!(status, Some(2));
+    assert!(stderr.contains("$OVERTRUSS_POINT"), "stderr: {stderr}");
+
+    let (status, _, _) = run(&["audit", "--strict"], None);
+    assert_eq!(status, Some(2));
+}

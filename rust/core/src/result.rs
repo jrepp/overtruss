@@ -77,7 +77,7 @@ pub fn timestamp(seconds: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::timestamp;
+    use super::{Point, timestamp};
 
     #[test]
     fn a_timestamp_is_the_utc_calendar_time() {
@@ -92,17 +92,99 @@ mod tests {
             assert_eq!(timestamp(seconds), expected);
         }
     }
+
+    #[test]
+    fn point_resolution_follows_flag_then_env_then_ci() {
+        assert_eq!(Point::resolve(None, None).unwrap(), Point::Ci);
+        assert_eq!(Point::resolve(Some(""), Some("")).unwrap(), Point::Ci);
+        assert_eq!(
+            Point::resolve(Some("hook"), Some("nightly")).unwrap(),
+            Point::Hook
+        );
+        assert_eq!(Point::resolve(None, Some("hook")).unwrap(), Point::Hook);
+        assert!(!Point::Editor.is_enforcing());
+        assert!(!Point::Hook.is_enforcing());
+        assert!(!Point::Nightly.is_enforcing());
+        assert!(Point::PreCommit.is_enforcing());
+        assert!(Point::Ci.is_enforcing());
+        assert!(Point::Review.is_enforcing());
+        assert!(
+            Point::resolve(Some("bogus"), None)
+                .unwrap_err()
+                .contains("--point")
+        );
+        assert!(
+            Point::resolve(None, Some("bogus"))
+                .unwrap_err()
+                .contains("$OVERTRUSS_POINT")
+        );
+    }
 }
 
 impl TrussResult {
     pub const SCHEMA: &'static str = "truss-result/v1";
 }
 
-/// Where a run happens. An audit is the deep inventory.
+/// Where a run happens. Enforcing points (`pre-commit`, `ci`, `review`) block
+/// by default; advisory points (`editor`, `hook`, `nightly`) report and exit 0
+/// unless `--strict` is set.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Point {
+    Editor,
+    Hook,
+    PreCommit,
+    Ci,
     Nightly,
+    Review,
+}
+
+impl Point {
+    pub const ENV: &'static str = "OVERTRUSS_POINT";
+
+    fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "editor" => Some(Self::Editor),
+            "hook" => Some(Self::Hook),
+            "pre-commit" => Some(Self::PreCommit),
+            "ci" => Some(Self::Ci),
+            "nightly" => Some(Self::Nightly),
+            "review" => Some(Self::Review),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Editor => "editor",
+            Self::Hook => "hook",
+            Self::PreCommit => "pre-commit",
+            Self::Ci => "ci",
+            Self::Nightly => "nightly",
+            Self::Review => "review",
+        }
+    }
+
+    /// Whether findings block without `--strict`.
+    pub fn is_enforcing(self) -> bool {
+        matches!(self, Self::PreCommit | Self::Ci | Self::Review)
+    }
+
+    /// Resolves the enforcement point: explicit `--point` wins, then
+    /// `$OVERTRUSS_POINT`, then `ci`.
+    pub fn resolve(flag_value: Option<&str>, env_value: Option<&str>) -> Result<Self, String> {
+        for (source, raw) in [("--point", flag_value), ("$OVERTRUSS_POINT", env_value)] {
+            let Some(trimmed) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            return Self::parse(trimmed).ok_or_else(|| {
+                format!(
+                    "unknown point {trimmed:?} from {source} (want editor, hook, pre-commit, ci, nightly or review)"
+                )
+            });
+        }
+        Ok(Self::Ci)
+    }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
