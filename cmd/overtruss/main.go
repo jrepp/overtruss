@@ -492,37 +492,53 @@ func emitJSON(stdout io.Writer, file string, v any) error {
 }
 
 func printVerdict(reg *engine.Registry, pt engine.Point, out string, res *engine.Result, v engine.Verdict) {
-	fmt.Printf("overtruss: point=%s decision=%s trusses=%d requirements=%d\n",
+	writeVerdict(os.Stdout, reg, pt, out, res, v)
+}
+
+func writeVerdict(w io.Writer, reg *engine.Registry, pt engine.Point, out string, res *engine.Result, v engine.Verdict) {
+	say(w, "overtruss: point=%s decision=%s trusses=%d requirements=%d\n",
 		pt, v.Decision, len(v.Trusses), len(v.Requirements))
 	if res != nil && res.Metrics != nil {
-		fmt.Printf("overtruss: gate took %d ms (%s); scope input paths: %d\n",
+		say(w, "overtruss: gate took %d ms (%s); scope input paths: %d\n",
 			res.Metrics.TotalMS, workerSummary(res.Metrics.Workers), res.Metrics.Files)
 	}
 	byID := map[engine.Code]engine.Truss{}
 	for i := range reg.Trusses {
 		byID[reg.Trusses[i].ID] = reg.Trusses[i]
 	}
+	outcomes := map[engine.Code]engine.TrussOutcome{}
+	if res != nil {
+		for _, o := range res.Outcomes {
+			outcomes[o.TrussCode] = o
+		}
+	}
 	codeWidth := 0
 	for _, pd := range v.Trusses {
 		codeWidth = max(codeWidth, len(pd.TrussCode))
 	}
 	for _, pd := range v.Trusses {
-		fmt.Printf("  %-*s %-8s %-14s %s\n", codeWidth, pd.TrussCode, pd.Mode, pd.Decision, truncate(reportField(pd.Detail), checkDetailLimit))
+		outcome, hasOutcome := outcomes[pd.TrussCode]
+		unrun := hasOutcome && outcome.Status == engine.StatusNotRun
+		say(w, "  %-*s %-8s %-14s %s\n", codeWidth, pd.TrussCode, pd.Mode, pd.Decision, truncate(reportField(pd.Detail), checkDetailLimit))
 		if pd.Decision == engine.DecisionHold || pd.Decision == engine.DecisionNeedsReview {
-			fmt.Printf("             → %s\n", affordance(byID, pd))
-			if fix := byID[pd.TrussCode].Fix; fix != "" && pd.Decision == engine.DecisionHold {
-				fmt.Printf("             → fix: %s\n", fix)
+			say(w, "             → %s\n", affordance(byID, pd, unrun))
+			if unrun {
+				if reason := strings.TrimSpace(outcome.Detail); reason != "" {
+					say(w, "             → cause: %s\n", truncate(reportField(firstLineOf(reason)), auditDetailLimit))
+				}
+			} else if fix := byID[pd.TrussCode].Fix; fix != "" && pd.Decision == engine.DecisionHold {
+				say(w, "             → fix: %s\n", fix)
 			}
 		}
 	}
 	if out != "" {
-		fmt.Printf("overtruss: artifact written to %s\n", out)
+		say(w, "overtruss: artifact written to %s\n", out)
 	}
 }
 
 // affordance is the hold's next-action line: what the rule is, where it is
 // governed, and who may waive it. Every hold is answerable from the registry.
-func affordance(byID map[engine.Code]engine.Truss, pd engine.TrussDecision) string {
+func affordance(byID map[engine.Code]engine.Truss, pd engine.TrussDecision, unrun bool) string {
 	p, ok := byID[pd.TrussCode]
 	if !ok {
 		return "not governed by " + registryDefault + " — update the registry or the runner"
@@ -531,6 +547,8 @@ func affordance(byID map[engine.Code]engine.Truss, pd engine.TrussDecision) stri
 	switch {
 	case p.WaiverRole != "":
 		line += " · waivable only by " + p.WaiverRole
+	case p.Mode == engine.ModeRatchet && unrun:
+		line += " · check did not run; restore measurement before gating"
 	case p.Mode == engine.ModeRatchet:
 		line += " · fix unrecorded occurrences or request an allowance change"
 	case p.Mode == engine.ModeObserve:

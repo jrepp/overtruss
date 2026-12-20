@@ -117,6 +117,21 @@ expect_grep "affordance cites rule, registry entry and waiver authority" \
 	"→ Errors are checked · truss/registry.yml#go.errors.check-returned-errors · waivable only by review"
 expect_no_grep "every ci worker ran" "did not run"
 
+mkdir -p "$tmp/oldgo"
+cat > "$tmp/oldgo/go" <<EOF
+#!/bin/sh
+if [ "\${GO111MODULE:-}" = "off" ]; then
+	case "\$*" in
+		*ReleaseTags*) echo '[go1.1 go1.24 go1.25]'; exit 0 ;;
+	esac
+fi
+exec "$(command -v go)" "\$@"
+EOF
+chmod +x "$tmp/oldgo/go"
+run env PATH="$tmp/oldgo:$PATH" "$bin" check -out "$tmp/j2-oldgo.json" "$bad"
+expect_exit "scoped check with older GO111MODULE=off go exits 1 on violation" 1
+expect_no_grep "every ci worker still ran under older GO111MODULE=off go" "did not run"
+
 echo "== journey 3: scope inferred from git, in a throwaway repository =="
 run "$bin" check --root "$repo" --point pre-commit -out "$tmp/j3.json"
 expect_exit "committed, unchanged tree exits 0" 0
@@ -196,6 +211,8 @@ ln -s "$(command -v git)" "$tmp/gitonly/git"
 run env PATH="$tmp/gitonly" "$bin" check -out "$tmp/j5.json" "$good"
 expect_exit "missing lint and go tools hold a clean fixture" 1
 expect_grep "not_run fails closed" "check did not run"
+expect_grep "not_run surfaces loader cause" "→ cause: worker failed: go list:"
+expect_no_grep "not_run omits code deletion fix" "Delete unreachable product code"
 run env PATH="$tmp/nothing" "$bin" check --root "$repo" -out "$tmp/j5.json"
 expect_exit "no paths and no git cannot decide" 2
 expect_no_grep "no git is never 'nothing to check'" "nothing to check"

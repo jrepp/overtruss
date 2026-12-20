@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // Decision is what the gate concluded.
@@ -93,7 +94,7 @@ func Evaluate(reg *Registry, res *Result) Verdict {
 		case ModeObserve:
 			pd.Decision, pd.Detail = DecisionObserve, observeDetail(out)
 			if out.Status == StatusNotRun {
-				pd.Decision, pd.Detail = DecisionHold, "observe check did not run; the inventory is incomplete"
+				pd.Decision, pd.Detail = DecisionHold, notRunDetail("observe check did not run; the inventory is incomplete", out.Detail)
 			}
 		case ModeReview:
 			pd.Decision, pd.Detail = evaluateReview(out)
@@ -226,10 +227,18 @@ func evaluateBlocking(p *Truss, out TrussOutcome) (Decision, string) {
 		}
 		return DecisionHold, "violations at a block-mode point"
 	case StatusNotRun:
-		return DecisionHold, "check did not run; enforced points fail closed"
+		return DecisionHold, notRunDetail("check did not run; enforced points fail closed", out.Detail)
 	default:
 		return DecisionHold, "unknown status"
 	}
+}
+
+func notRunDetail(prefix, reason string) string {
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return prefix
+	}
+	return prefix + ": " + reason
 }
 
 func observeDetail(out TrussOutcome) string {

@@ -12,13 +12,18 @@ package reach
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"go/ast"
+	"go/parser"
 	"go/token"
 	"go/types"
+	"go/version"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -104,6 +109,13 @@ type Loaded struct {
 // Load parses and type-checks the packages matching patterns, including
 // their tests, once.
 func Load(ctx context.Context, root string, patterns []string) (*Loaded, error) {
+	return LoadEnv(ctx, root, patterns, nil)
+}
+
+// LoadEnv parses and type-checks the packages matching patterns using environ
+// (or the current process environment when environ is empty), aligning
+// source-loaded standard-library packages with the module's active toolchain.
+func LoadEnv(ctx context.Context, root string, patterns, environ []string) (*Loaded, error) {
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
 		return nil, fmt.Errorf("trussreach: %w", err)
@@ -111,8 +123,18 @@ func Load(ctx context.Context, root string, patterns []string) (*Loaded, error) 
 	if resolved, evalErr := filepath.EvalSymlinks(absRoot); evalErr == nil {
 		absRoot = resolved
 	}
-	cfg := &packages.Config{Context: ctx, Dir: absRoot, Tests: true,
-		Mode: packages.LoadAllSyntax | packages.NeedModule | packages.NeedForTest}
+	if err := checkGoInEnv(environ); err != nil {
+		return nil, fmt.Errorf("trussreach: load: %w", err)
+	}
+	env, parseFile := stdlibToolchainConfig(ctx, absRoot, environ)
+	cfg := &packages.Config{
+		Context:   ctx,
+		Dir:       absRoot,
+		Env:       env,
+		ParseFile: parseFile,
+		Tests:     true,
+		Mode:      packages.LoadAllSyntax | packages.NeedModule | packages.NeedForTest,
+	}
 	initial, err := packages.Load(cfg, patterns...)
 	if err != nil {
 		return nil, fmt.Errorf("trussreach: load: %w", err)
@@ -567,6 +589,12 @@ func funcName(fn *ssa.Function) string {
 // workspace file the modules it lists. A plugin built from a sibling
 // module is a program too, and what it calls is not dead.
 func Patterns(ctx context.Context, root string) ([]string, error) {
+	return PatternsEnv(ctx, root, nil)
+}
+
+// PatternsEnv returns the main-module package patterns at root using environ
+// (or the current process environment when environ is empty).
+func PatternsEnv(ctx context.Context, root string, environ []string) ([]string, error) {
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
 		return nil, fmt.Errorf("trussreach: %w", err)
@@ -576,6 +604,7 @@ func Patterns(ctx context.Context, root string) ([]string, error) {
 	}
 	cmd := exec.CommandContext(ctx, "go", "list", "-m", "-f", "{{.Dir}}")
 	cmd.Dir = absRoot
+	bindGoCommandEnv(cmd, environ)
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("trussreach: list modules: %w", err)
@@ -595,4 +624,150 @@ func Patterns(ctx context.Context, root string) ([]string, error) {
 		return nil, fmt.Errorf("trussreach: no module at %s", root)
 	}
 	return patterns, nil
+}
+
+// stdlibToolchainConfig queries `go env` in absRoot (with module toolchain
+// selection active) and returns an environment plus a ParseFile hook that stamps
+// untagged files under the active GOROOT/src with the toolchain's Go language
+// version. x/tools/go/packages probes ReleaseTags with GO111MODULE=off, which
+// disables go.mod toolchain switching and would otherwise apply an older host
+// Go language version to newer standard-library syntax.
+func stdlibToolchainConfig(
+	ctx context.Context,
+	absRoot string,
+	environ []string,
+) ([]string, func(*token.FileSet, string, []byte) (*ast.File, error)) {
+	var env []string
+	if len(environ) > 0 {
+		env = slices.Clone(environ)
+	}
+	cmd := exec.CommandContext(ctx, "go", "env", "-json", "GOROOT", "GOVERSION")
+	cmd.Dir = absRoot
+	bindGoCommandEnv(cmd, env)
+	out, err := cmd.Output()
+	if err != nil {
+		return env, nil
+	}
+	var resolved struct {
+		GOROOT    string `json:"GOROOT"`
+		GOVERSION string `json:"GOVERSION"`
+	}
+	if err := json.Unmarshal(out, &resolved); err != nil {
+		return env, nil
+	}
+	stdLang := version.Lang(resolved.GOVERSION)
+	if stdLang == "" || resolved.GOROOT == "" {
+		return env, nil
+	}
+	roots := stdlibSourceRoots(resolved.GOROOT)
+	parseFile := func(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
+		file, parseErr := parser.ParseFile(fset, filename, src, parser.AllErrors|parser.ParseComments)
+		if file != nil && file.GoVersion == "" {
+			adjusted := fset.PositionFor(file.Package, true).Filename
+			if inAnyRoot(filename, roots) || inAnyRoot(adjusted, roots) {
+				file.GoVersion = stdLang
+			}
+		}
+		return file, parseErr
+	}
+	return env, parseFile
+}
+
+func stdlibSourceRoots(goroot string) []string {
+	src := filepath.Clean(filepath.Join(goroot, "src"))
+	roots := []string{src}
+	if resolved, err := filepath.EvalSymlinks(src); err == nil {
+		resolved = filepath.Clean(resolved)
+		if resolved != src {
+			roots = append(roots, resolved)
+		}
+	}
+	return roots
+}
+
+func inAnyRoot(filename string, roots []string) bool {
+	if filename == "" {
+		return false
+	}
+	clean := filepath.Clean(filename)
+	sep := string(filepath.Separator)
+	for _, root := range roots {
+		if clean == root || strings.HasPrefix(clean, root+sep) {
+			return true
+		}
+	}
+	return false
+}
+
+func checkGoInEnv(environ []string) error {
+	if len(environ) == 0 {
+		return nil
+	}
+	pathVal, hasPath := lookupEnvVar(environ, "PATH")
+	if !hasPath {
+		return nil
+	}
+	for _, dir := range filepath.SplitList(pathVal) {
+		if _, ok := findGoExecutable(dir); ok {
+			return nil
+		}
+	}
+	return exec.ErrNotFound
+}
+
+func bindGoCommandEnv(cmd *exec.Cmd, environ []string) {
+	if len(environ) == 0 {
+		return
+	}
+	cmd.Env = slices.Clone(environ)
+	pathVal, hasPath := lookupEnvVar(environ, "PATH")
+	if !hasPath {
+		return
+	}
+	for _, dir := range filepath.SplitList(pathVal) {
+		if exe, ok := findGoExecutable(dir); ok {
+			cmd.Path = exe
+			cmd.Args[0] = exe
+			cmd.Err = nil
+			return
+		}
+	}
+	cmd.Path = "go"
+	cmd.Err = exec.ErrNotFound
+}
+
+func findGoExecutable(dir string) (string, bool) {
+	if dir == "" {
+		return "", false
+	}
+	names := []string{"go"}
+	if runtime.GOOS == "windows" {
+		names = []string{"go.exe", "go.bat", "go.cmd", "go"}
+	}
+	for _, name := range names {
+		candidate := filepath.Join(dir, name)
+		info, err := os.Stat(candidate)
+		if err != nil || info.IsDir() {
+			continue
+		}
+		if runtime.GOOS != "windows" && info.Mode()&0o111 == 0 {
+			continue
+		}
+		if abs, absErr := filepath.Abs(candidate); absErr == nil {
+			return abs, true
+		}
+		return candidate, true
+	}
+	return "", false
+}
+
+func lookupEnvVar(environ []string, key string) (string, bool) {
+	found, val := false, ""
+	for _, entry := range environ {
+		k, v, ok := strings.Cut(entry, "=")
+		if ok && strings.EqualFold(k, key) {
+			found, val = true, v
+		}
+	}
+	return val, found
 }

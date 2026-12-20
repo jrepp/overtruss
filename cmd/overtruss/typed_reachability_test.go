@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -95,4 +96,57 @@ func TestTypedAndReachShareSinglePackageLoad(t *testing.T) {
 	sharedFindings, err := typed.Run(described, typed.Checks())
 	require.NoError(t, err)
 	require.Equal(t, directFindings, sharedFindings)
+}
+
+func TestVerdictSurfacesReachLoaderCauseWithoutCodeFixRemediation(t *testing.T) {
+	const (
+		reachCode    engine.Code = "go.reachability.unreachable-code"
+		exportedCode engine.Code = "go.testing.cover-exported-api"
+		errcheckCode engine.Code = "go.errors.check-returned-errors"
+	)
+	reg := loadRepoRegistry(t)
+	subset := &engine.Registry{
+		Schema: reg.Schema,
+		Digest: "test-digest",
+		Trusses: []engine.Truss{
+			*trussByID(reg, errcheckCode),
+			*trussByID(reg, reachCode),
+			*trussByID(reg, exportedCode),
+		},
+	}
+
+	emptyBin := t.TempDir()
+	b := newBindingsContext(t.Context(), repoRoot, subset, []string{"PATH=" + emptyBin})
+	outcomes, err := workerRunner(b)(t.Context(), engine.WorkerSpec{
+		Kind:    engine.WorkerAnalysis,
+		Run:     engine.KindEnforce,
+		Trusses: []engine.Code{reachCode, exportedCode},
+	}, engine.Scope{Packages: []string{"./go/testdata/acceptance/go.errors.check-returned-errors/bad"}})
+	require.NoError(t, err)
+	require.Len(t, outcomes, 2)
+	for _, out := range outcomes {
+		require.Equal(t, engine.StatusNotRun, out.Status)
+		require.Contains(t, out.Detail, "trussreach:")
+	}
+
+	res := &engine.Result{
+		Schema:         engine.ResultSchema,
+		RegistryDigest: subset.Digest,
+		Point:          engine.PointCI,
+		Kind:           engine.KindEnforce,
+		Outcomes: append([]engine.TrussOutcome{
+			{TrussCode: errcheckCode, Status: engine.StatusViolation, NewCount: 1},
+		}, outcomes...),
+	}
+	verdict := engine.Evaluate(subset, res)
+	require.Equal(t, engine.DecisionHold, verdict.Decision)
+
+	var rendered bytes.Buffer
+	writeVerdict(&rendered, subset, engine.PointCI, "", res, verdict)
+	output := rendered.String()
+	require.Contains(t, output, "check did not run; enforced points fail closed")
+	require.Contains(t, output, "→ cause: trussreach:")
+	require.Contains(t, output, "→ fix: Handle the returned error", "real violations still show their code remediation")
+	require.NotContains(t, output, "Delete unreachable product code", "not_run must not suggest deleting code")
+	require.NotContains(t, output, "Write a test that calls the function", "not_run must not suggest writing tests")
 }

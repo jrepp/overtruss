@@ -474,9 +474,18 @@ func TestEvaluateVerdicts(t *testing.T) {
 		}})
 		require.Equal(t, DecisionPass, v.Decision)
 		v = Evaluate(reg, &Result{Schema: ResultSchema, Point: PointNightly, Kind: KindAudit, Outcomes: []TrussOutcome{
-			{TrussCode: observeCode, Status: StatusNotRun},
+			{TrussCode: observeCode, Status: StatusNotRun, Detail: "trussreach: loader unavailable"},
 		}})
 		require.Equal(t, DecisionHold, v.Decision)
+		require.Contains(t, v.Trusses[0].Detail, "observe check did not run; the inventory is incomplete: trussreach: loader unavailable")
+	})
+	t.Run("not_run blocking outcome preserves loader detail", func(t *testing.T) {
+		v := Evaluate(reg, &Result{Schema: ResultSchema, Point: PointCI, Outcomes: []TrussOutcome{
+			{TrussCode: blockCode, Status: StatusNotRun, Detail: "trussreach: net/url: new(*u) requires go1.26 or later"},
+			{TrussCode: ratchetCode, Status: StatusPass},
+		}})
+		require.Equal(t, DecisionHold, v.Decision)
+		require.Contains(t, v.Trusses[0].Detail, "check did not run; enforced points fail closed: trussreach: net/url: new(*u) requires go1.26 or later")
 	})
 	t.Run("unregistered outcome holds", func(t *testing.T) {
 		v := Evaluate(reg, &Result{Schema: ResultSchema, Point: PointCI, Outcomes: []TrussOutcome{
