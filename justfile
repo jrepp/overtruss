@@ -40,17 +40,28 @@ install-node:
     cargo install --force --locked --target-dir target --path rust/node --root "$HOME/.local"
 
 # Install released or candidate Rust CLI binaries (e.g. v1.2.3-rc.1) for this host.
+#
+# A Linux host prefers the release's static musl build, which runs on any glibc
+# version, and falls back to the glibc build when the release predates it.
 install-rust-at version:
     #!/usr/bin/env bash
     set -euo pipefail
     host="$(rustc -vV | sed -n 's/^host: //p')"
+    triple="$host"
+    if [[ "$host" == *-unknown-linux-gnu ]]; then
+      musl="${host%-gnu}-musl"
+      assets="$(gh release view {{version}} --repo jrepp/overtruss --json assets --jq '.assets[].name')"
+      if grep -qxF "overtruss-rust-$musl.tar.gz" <<<"$assets"; then
+        triple="$musl"
+      fi
+    fi
     work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
-    gh release download {{version}} --repo jrepp/overtruss --dir "$work" --pattern "overtruss-*-$host.tar.gz" --pattern SHA256SUMS
-    test -f "$work/overtruss-rust-$host.tar.gz"
+    gh release download {{version}} --repo jrepp/overtruss --dir "$work" --pattern "overtruss-*-$triple.tar.gz" --pattern SHA256SUMS
+    test -f "$work/overtruss-rust-$triple.tar.gz"
     (cd "$work" && shasum -a 256 --ignore-missing --check SHA256SUMS)
     mkdir -p "$HOME/.local/bin"
     for bin in overtruss-rust overtruss-web overtruss-node; do
-      archive="$work/$bin-$host.tar.gz"
+      archive="$work/$bin-$triple.tar.gz"
       if [[ -f "$archive" ]]; then
         tar -xzf "$archive" -C "$HOME/.local/bin" "$bin"
         "$HOME/.local/bin/$bin" version

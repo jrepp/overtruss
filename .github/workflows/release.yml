@@ -103,6 +103,10 @@ jobs:
         run: gh release upload "$TAG" dist/* --clobber
 
   # One archive per Rust target triple for overtruss-rust, overtruss-web, and overtruss-node.
+  #
+  # The glibc archives link against the runner's glibc, so they run only on a
+  # distribution at least that new. The musl archives are static and run
+  # anywhere; build them natively on an ARM runner rather than cross-linking.
   rust:
     name: Rust binaries / ${{ matrix.target }}
     needs: plan
@@ -113,6 +117,8 @@ jobs:
         include:
           - { target: x86_64-unknown-linux-gnu, runner: ubuntu-latest, ext: "" }
           - { target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm, ext: "" }
+          - { target: x86_64-unknown-linux-musl, runner: ubuntu-latest, ext: "" }
+          - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm, ext: "" }
           - { target: x86_64-apple-darwin, runner: macos-15-intel, ext: "" }
           - { target: aarch64-apple-darwin, runner: macos-15-intel, ext: "" }
           - { target: x86_64-pc-windows-msvc, runner: windows-latest, ext: ".exe" }
@@ -139,6 +145,22 @@ jobs:
       - name: Package
         run: |
           mkdir -p dist
+          case "$TARGET" in
+          *-musl)
+            # These archives exist because they have no glibc floor, so a
+            # dynamically linked binary here is a broken release.
+            for bin in overtruss-rust overtruss-web overtruss-node; do
+              out=$(file "target/$TARGET/release/$bin$EXT")
+              case "$out" in
+              *"static-pie linked"* | *"statically linked"*) ;;
+              *)
+                echo "::error::$bin$EXT is not statically linked: $out"
+                exit 1
+                ;;
+              esac
+            done
+            ;;
+          esac
           tar -czf "dist/overtruss-rust-${TARGET}.tar.gz" -C "target/${TARGET}/release" "overtruss-rust${EXT}"
           tar -czf "dist/overtruss-web-${TARGET}.tar.gz" -C "target/${TARGET}/release" "overtruss-web${EXT}"
           tar -czf "dist/overtruss-node-${TARGET}.tar.gz" -C "target/${TARGET}/release" "overtruss-node${EXT}"
