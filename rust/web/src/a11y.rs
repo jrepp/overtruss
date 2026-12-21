@@ -53,9 +53,11 @@ pub fn scan(documents: &[(String, String)]) -> Scanned {
     scanned
 }
 
-/// The first template marker in text outside `<script>` and `<style>`, or
-/// in an attribute value, with its line: `{{`, `{%`, `<%` and a `{#` that a
-/// later `#}` closes.
+/// The first template marker in text outside code and preformatted content,
+/// or in an attribute value, with its line: `{{`, `{%`, `<%` and a `{#` that
+/// a later `#}` closes. A `<pre>`, `<code>`, `<samp>` or `<kbd>` subtree is
+/// final content that *shows* template syntax (documentation, examples), so a
+/// marker there is displayed text, not an unrendered page.
 fn template_marker(dom: &Dom) -> Option<(u32, &'static str)> {
     let marker_in = |text: &str| -> Option<&'static str> {
         if text.contains("{{") {
@@ -78,10 +80,14 @@ fn template_marker(dom: &Dom) -> Option<(u32, &'static str)> {
                 }
             }
         } else if let Some((text, line)) = dom.text(id) {
-            let in_code = dom
-                .parent(id)
-                .and_then(|parent| dom.element(parent))
-                .is_some_and(|parent| matches!(parent.name.as_str(), "script" | "style"));
+            let in_code = dom.ancestors(id).any(|ancestor| {
+                dom.element(ancestor).is_some_and(|element| {
+                    matches!(
+                        element.name.as_str(),
+                        "script" | "style" | "pre" | "code" | "samp" | "kbd"
+                    )
+                })
+            });
             if !in_code && let Some(marker) = marker_in(text) {
                 return Some((line, marker));
             }
