@@ -1,0 +1,75 @@
+name: Rust musl probe
+# A dry run of the musl half of the release matrix. The Release
+# workflow builds only for a tag on main, so this is how the static archives are
+# proven before a version is cut: build them, assert they are static, and run
+# overtruss-web on a distribution older than the build host.
+# Dispatch needs the workflow on the default branch, so the probe branch also
+# triggers on push: this file lives only on that branch and is never merged.
+on:
+  workflow_dispatch:
+  push:
+    branches: [probe/rust-musl]
+
+permissions:
+  contents: read
+
+jobs:
+  musl:
+    name: musl / ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, runner: ubuntu-latest }
+          - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust toolchain and target
+        run: |
+          channel=$(sed -n 's/^channel = "\([^"]*\)"/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$channel" --no-self-update --target "$TARGET"
+
+      - name: Build overtruss-rust, overtruss-web & overtruss-node
+        run: cargo build --release --locked -p overtruss-rust -p overtruss-web -p overtruss-node --target "$TARGET"
+
+      - name: Assert the binaries are static
+        run: |
+          for bin in overtruss-rust overtruss-web overtruss-node; do
+            path="target/$TARGET/release/$bin"
+            file "$path"
+            linked=$(ldd "$path" 2>&1 || true)
+            case "$linked" in
+            *"not a dynamic executable"* | *"statically linked"*) ;;
+            *)
+              echo "::error::$bin is not statically linked: $linked"
+              exit 1
+              ;;
+            esac
+          done
+
+      - name: Package the archives the release would publish
+        run: |
+          mkdir -p dist
+          for bin in overtruss-rust overtruss-web overtruss-node; do
+            tar -czf "dist/$bin-$TARGET.tar.gz" -C "target/$TARGET/release" "$bin"
+          done
+          (cd dist && sha256sum -- *)
+
+      - name: Run the web CLI on a distribution older than the build host
+        run: |
+          docker run --rm \
+            -v "$PWD/target/$TARGET/release/overtruss-web:/opt/overtruss-web:ro" \
+            --entrypoint /opt/overtruss-web \
+            debian:9-slim version
+          docker run --rm \
+            -v "$PWD:/work:ro" \
+            -v "$PWD/target/$TARGET/release/overtruss-web:/opt/overtruss-web:ro" \
+            -w /work --entrypoint /opt/overtruss-web \
+            debian:9-slim check --all .
