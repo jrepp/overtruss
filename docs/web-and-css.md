@@ -114,9 +114,11 @@ checks, which an accessibility-only project does not run.
 
 A document under an `a11y-documents` prefix that still holds a template
 marker is invalid input, never a silent skip: `{{`, `{%`, `<%`, or a `{#`
-closed by `#}`, found in an attribute value or in text outside `<script>` and
-`<style>`. `check` exits 2 naming the file and line, and `audit` marks every
-document check `not run`. Without `a11y-documents` the `html.a11y` trusses
+closed by `#}`, found in an attribute value or in text outside `<script>`,
+`<style>` and the preformatted elements `pre`, `code`, `samp` and `kbd`. A
+marker inside preformatted content is displayed text — documentation that
+*shows* template syntax — not an unrendered page. `check` exits 2 naming the
+file and line, and `audit` marks every document check `not run`. Without `a11y-documents` the `html.a11y` trusses
 are `not run` with the reason `needs a11y-documents in overtruss-web.json`;
 `check` exits 2 and `audit` still succeeds, so adding the trusses to an
 existing project does not fail its audit.
