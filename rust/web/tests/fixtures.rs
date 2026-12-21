@@ -444,6 +444,29 @@ fn the_document_checks_need_a11y_documents() {
     );
 }
 
+/// A code sample that *shows* template syntax is final content: documentation
+/// about a template language must not read as an unrendered page.
+#[test]
+fn template_syntax_inside_a_code_sample_is_final_markup() {
+    let root = copy_root("html.a11y.landmarks", "clean", "code-sample-marker");
+    fs::write(
+        root.join("pages/sample.html"),
+        "<!doctype html>\n<html lang=\"en\">\n<title>T</title>\n<main>\n<h1>Path templates</h1>\n<p>Variables render into <code>path_template</code>:</p>\n<pre><code>path_template:\n  \"leaser/{{prop.bu}}/{{req.kind}}s\"\n</code></pre>\n</main>\n",
+    )
+    .unwrap();
+    let output = Command::new(BIN)
+        .args(["check", "html.a11y.landmarks"])
+        .arg(&root)
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 /// A document that still holds a template marker is not final markup: it is
 /// invalid input, exit 2, never a silent skip or a finding.
 #[test]
