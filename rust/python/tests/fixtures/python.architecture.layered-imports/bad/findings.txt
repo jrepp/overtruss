@@ -1,0 +1,2 @@
+python.architecture.layered-imports src/domain/orders.py:2: imports src.api.routes, forbidden here by rule src/api
+python.architecture.layered-imports src/domain/orders.py:3: imports fastapi, forbidden here by rule fastapi

@@ -41,6 +41,23 @@ applicable without one. Every check takes a shrink-only baseline with
 `overtruss-node baseline CODE ROOT`. See
 [the Node.js checker](https://github.com/jrepp/overtruss/blob/main/rust/node/README.md).
 
+The native Python frontend `overtruss-python` checks modern Python 3.12–3.15
+modules and `pyproject.toml` manifests without a Python runtime or `.venv`. Run
+`overtruss-python audit [--json] ROOT` for the inventory, `overtruss-python map
+[--data FILE] ROOT` for an `overtruss/map/v1` bundle, or `overtruss-python
+check [--all | CODE] ROOT` for python.architecture.acyclic-modules,
+python.architecture.file-size-limit, python.architecture.layered-imports,
+python.architecture.restricted-named-imports, python.complexity.parameter-limit,
+python.concurrency.owned-tasks, python.configuration.read-at-entrypoints,
+python.contract.validated-boundary-payload, python.determinism.injected-clock,
+python.errors.empty-catch and
+python.workspace.dependencies-have-version-constraints. Configure limits,
+`entrypoints`, `forbid-imports`, `restricted-imports` and `exclude` in
+`[tool.overtruss]` inside `pyproject.toml` or in `overtruss-python.json`; checks
+that need a declaration are listed as not applicable without one. Every check
+takes a shrink-only baseline with `overtruss-python baseline CODE ROOT`. See
+[the Python checker](https://github.com/jrepp/overtruss/blob/main/rust/python/README.md).
+
 The native web frontend `overtruss-web` holds a web project's styles to the
 design system it declares, in standalone files and in the style and script
 blocks embedded in `.astro` components and `.html` documents. Run
@@ -87,7 +104,7 @@ For Go enforcement, run `overtruss init` to generate a project registry with def
 
 ## Extension inputs and polyglot gating
 
-Run `overtruss graph --root DIR` to export versioned package and dependency facts for a custom whole-module analysis. Register custom checks directly in `truss/registry.yml` with `tool: command` (receiving optional `go-import-graph/v1` on stdin and emitting `overtruss/findings/v1` JSON on stdout), and govern sibling language CLIs (`overtruss-rust`, `overtruss-web`, `overtruss-node`, `overtruss-jvm`) in `truss/registry.yml` with `tool: producer` and `check: overtruss-<lang>`. Run `overtruss audit --polyglot [--json] [--root DIR]` to discover and combine audits across all languages present in a repository. See [the extension guide](https://github.com/jrepp/overtruss/blob/main/docs/extensions.md) for the scope and a runnable impact check.
+Run `overtruss graph --root DIR` to export versioned package and dependency facts for a custom whole-module analysis. Register custom checks directly in `truss/registry.yml` with `tool: command` (receiving optional `go-import-graph/v1` on stdin and emitting `overtruss/findings/v1` JSON on stdout), and govern sibling language CLIs (`overtruss-rust`, `overtruss-web`, `overtruss-node`, `overtruss-python`, `overtruss-jvm`) in `truss/registry.yml` with `tool: producer` and `check: overtruss-<lang>`. Run `overtruss audit --polyglot [--json] [--root DIR]` to discover and combine audits across all languages present in a repository. See [the extension guide](https://github.com/jrepp/overtruss/blob/main/docs/extensions.md) for the scope and a runnable impact check.
 
 Run `overtruss architecture init` to snapshot the current dependency graph as truss/graph.json and seed a reviewable truss/architecture.yml that declares the target packages, layers and allowed edges. The file drives refactoring and clean findings; see [RFC-002](https://github.com/jrepp/overtruss/blob/main/docs-cms/rfcs/rfc-002-architecture-target.md).
 

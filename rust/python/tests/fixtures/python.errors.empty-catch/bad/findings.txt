@@ -1,0 +1,2 @@
+python.errors.empty-catch src/parser.py:4: except handler swallows exception silently
+python.errors.empty-catch src/parser.py:8: except handler swallows exception silently

@@ -1,0 +1,1 @@
+python.architecture.acyclic-modules app/alpha.py:1: import cycle: app/alpha.py -> app/beta.py -> app/alpha.py

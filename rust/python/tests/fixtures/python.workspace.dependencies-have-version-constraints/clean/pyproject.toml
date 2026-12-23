@@ -1,0 +1,18 @@
+[project]
+name = "demo-service"
+version = "0.1.0"
+dependencies = [
+  "httpx>=0.28,<1",
+  "pydantic>=2.10,<3",
+  "shared-lib",
+]
+
+[dependency-groups]
+lint = ["ruff>=0.9,<1"]
+dev = [
+  "pytest>=8.3,<9",
+  { include-group = "lint" },
+]
+
+[tool.uv.sources]
+shared-lib = { workspace = true }

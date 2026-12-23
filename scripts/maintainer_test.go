@@ -129,11 +129,13 @@ func TestInitUsesNativeInputsForEachRunner(t *testing.T) {
 		{"go", "review", "bad.json"},
 		{"java", "syntax", "bad/Example.java"},
 		{"kotlin", "syntax", "bad/Example.kt"},
+		{"python", "ratchet", "bad/src/example.py"},
 	} {
 		t.Run(c.language+"/"+c.kind, func(t *testing.T) {
 			root := t.TempDir()
 			catalog := testCatalog(t, root)
-			writeTestFile(t, root, c.language+"/acceptance.yml", "schema: truss-acceptance/v1\nlanguage: "+c.language+"\ncases: []\n")
+			catalog.Languages = append(catalog.Languages, c.language)
+			writeTestFile(t, root, acceptanceIndexRel(c.language), "schema: truss-acceptance/v1\nlanguage: "+acceptanceIndexLanguage(c.language)+"\ncases: []\n")
 			require.NoError(t, initAcceptance(io.Discard, root, catalog, c.language, "architecture.missing", "", c.kind))
 			fixtures, err := fixtureRoot(c.language)
 			require.NoError(t, err)

@@ -4,15 +4,18 @@ import argparse
 from collections import defaultdict
 import json
 import sys
+from typing import Any
+
+type ImportGraph = dict[str, Any]
 
 
-def dependents(graph, directory):
+def dependents(graph: ImportGraph, directory: str) -> list[str]:
     if graph["schema"] != "overtruss/go-import-graph/v1":
         raise ValueError("unsupported graph schema")
-    packages = {package["directory"]: package["imports"] for package in graph["packages"]}
+    packages: dict[str, list[str]] = {package["directory"]: package["imports"] for package in graph["packages"]}
     if directory not in packages:
         raise ValueError(f"unknown package directory: {directory}")
-    importers = defaultdict(set)
+    importers: dict[str, set[str]] = defaultdict(set)
     for owner, imports in packages.items():
         for dependency in imports:
             importers[dependency].add(owner)
@@ -26,8 +29,8 @@ def dependents(graph, directory):
     return sorted(visited - {directory})
 
 
-def findings_payload(directory, impacted, max_dependents):
-    findings = []
+def findings_payload(directory: str, impacted: list[str], max_dependents: int | None) -> dict[str, Any]:
+    findings: list[dict[str, Any]] = []
     if max_dependents is not None and len(impacted) > max_dependents:
         findings.append({
             "key": directory,
@@ -38,7 +41,7 @@ def findings_payload(directory, impacted, max_dependents):
     return {"schema": "overtruss/findings/v1", "findings": findings}
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", help="module-relative package directory")
     parser.add_argument("--max-dependents", type=int, help="fail when the count exceeds this limit")

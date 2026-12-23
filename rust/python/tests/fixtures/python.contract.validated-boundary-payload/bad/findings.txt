@@ -1,0 +1,2 @@
+python.contract.validated-boundary-payload src/boundary.py:9: response .json() is cast with typing.cast without runtime schema validation; validate with TypeAdapter or model_validate
+python.contract.validated-boundary-payload src/boundary.py:14: route handler reads raw request.json() without schema validation; declare a typed model body or validate with TypeAdapter / model_validate

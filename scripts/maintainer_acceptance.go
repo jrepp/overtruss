@@ -39,6 +39,8 @@ func acceptanceIndexRel(language string) string {
 		return "rust/node/acceptance.yml"
 	case "css", "html":
 		return "rust/web/acceptance.yml"
+	case "python":
+		return "rust/python/acceptance.yml"
 	default:
 		return language + "/acceptance.yml"
 	}
@@ -65,6 +67,8 @@ func fixtureRoot(language string) (string, error) {
 		return "rust/node/tests/fixtures", nil
 	case "css", "html":
 		return "rust/web/tests/fixtures", nil
+	case "python":
+		return "rust/python/tests/fixtures", nil
 	default:
 		return "", fmt.Errorf("%s has no native acceptance-index runner yet; add a language adapter first", language)
 	}
@@ -76,7 +80,7 @@ func acceptanceKinds(language string) []string {
 		return []string{"lint", "scan", "typed", "review", "coverage"}
 	case "rust":
 		return []string{"manifest", "program"}
-	case "javascript", "typescript", "css", "html":
+	case "javascript", "typescript", "css", "html", "python":
 		return []string{"ratchet", "structural"}
 	default:
 		return []string{"syntax", "typed"}
@@ -296,6 +300,8 @@ func starterFiles(language string) map[string]string {
 		return map[string]string{"site.css": "/* TODO: replace with acceptance evidence. */\n"}
 	case "html":
 		return map[string]string{"index.html": "<!doctype html>\n<html lang=\"en\"><head><title>Example</title></head><body><main><h1>Example</h1></main></body></html>\n"}
+	case "python":
+		return map[string]string{"src/example.py": "# TODO: replace with acceptance evidence.\ndef example() -> None:\n    pass\n"}
 	default:
 		return map[string]string{"Example.kt": "// TODO: replace with acceptance evidence.\nclass Example\n"}
 	}

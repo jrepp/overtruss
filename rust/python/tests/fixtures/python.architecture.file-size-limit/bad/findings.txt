@@ -1,0 +1,1 @@
+python.architecture.file-size-limit app/oversized.py:1: 7 lines, over the limit of 5

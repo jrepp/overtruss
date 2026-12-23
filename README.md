@@ -49,7 +49,7 @@ review the resulting diff. [Target format, moves and verification](docs/architec
 
 ## Install locally
 
-From an OverTruss checkout, run `just install` to build or update every CLI in `~/.local/bin`: `overtruss`, `gomove`, `overtruss-rust`, `overtruss-web`, and `overtruss-node`. To install a single component, run `just install-go`, `just install-rust`, `just install-web`, or `just install-node`.
+From an OverTruss checkout, run `just install` to build or update every CLI in `~/.local/bin`: `overtruss`, `gomove`, `overtruss-rust`, `overtruss-web`, `overtruss-node`, and `overtruss-python`. To install a single component, run `just install-go`, `just install-rust`, `just install-web`, `just install-node`, or `just install-python`.
 
 If `~/.local/bin` is missing from your `PATH`, add this line to your shell profile and reload it:
 
@@ -114,6 +114,18 @@ overtruss-node check javascript.architecture.acyclic-modules .
 ```
 
 It reports import cycles, oversized files, functions with too many parameters, empty `catch` blocks, and, once declared in `overtruss-node.json`, import boundaries and `process.env` reads outside entrypoints. See the [Node.js guide](rust/node/README.md).
+
+## Python projects
+
+From a Python project or `uv` workspace, install the experimental Python checker and run its audit. It parses modern Python 3.12–3.15 syntax without a Python runtime or `.venv`, and reads `[tool.overtruss]` from `pyproject.toml` (or `overtruss-python.json`).
+
+```sh
+cargo install --git https://github.com/jrepp/overtruss --locked overtruss-python
+overtruss-python audit .
+overtruss-python check python.architecture.acyclic-modules .
+```
+
+It reports `TYPE_CHECKING`-aware import cycles, oversized modules, functions with too many parameters, discarded `asyncio.create_task` handles, unvalidated `.json()` boundary payloads, direct wall-clock reads, silent `except`/`except*` handlers, unconstrained `pyproject.toml` dependencies, and declared import or entrypoint boundaries. See the [Python guide](rust/python/README.md).
 
 ## Contributing
 

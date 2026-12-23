@@ -20,6 +20,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
       - uses: extractions/setup-just@v4
       - run: just language-imports
 
@@ -103,8 +106,23 @@ jobs:
       - run: just web-check
       - run: just web-acceptance
 
+  python:
+    name: Python / native checks and acceptance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: extractions/setup-just@v4
+      - run: just python-check
+      - run: just python-acceptance
+
   publish:
-    needs: [go, rust, site, contract, language-imports, web]
+    needs: [go, rust, site, contract, language-imports, web, python]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
       contents: read

@@ -1,0 +1,274 @@
+{
+  "schema": "overtruss/map/v1",
+  "language": "python",
+  "project": "demo-python",
+  "registry": "built-in catalog",
+  "vocabulary": {
+    "language": "python",
+    "unit": {
+      "singular": "package",
+      "plural": "packages"
+    },
+    "group": {
+      "singular": "area",
+      "plural": "areas"
+    },
+    "edge": {
+      "singular": "import",
+      "plural": "imports",
+      "outgoing": "Imports",
+      "incoming": "Imported by"
+    }
+  },
+  "totals": {
+    "files": 2,
+    "lines": 11
+  },
+  "catalog": [
+    {
+      "code": "python.architecture.acyclic-modules",
+      "family": "architecture",
+      "title": "Modules do not import each other in a cycle",
+      "rule": "No group of production modules imports each other in a cycle through top-level static imports. Imports guarded by `if TYPE_CHECKING:`, function-local imports, and test files are left out.",
+      "fix": "Move shared definitions into a lower module, pass a callable or protocol in, or guard type-only imports under `if TYPE_CHECKING:`.",
+      "mode": "observe",
+      "points": [],
+      "control": "module-facts"
+    },
+    {
+      "code": "python.architecture.file-size-limit",
+      "family": "architecture",
+      "title": "Source files stay under the line limit",
+      "rule": "Every Python source file has at most file-lines physical lines, comments and blank lines included (default 1000).",
+      "fix": "Split the module along a clear responsibility seam, or set file-lines in [tool.overtruss] or overtruss-python.json.",
+      "mode": "observe",
+      "points": [],
+      "control": "module-facts"
+    },
+    {
+      "code": "python.architecture.layered-imports",
+      "family": "architecture",
+      "title": "Modules respect declared import boundaries",
+      "rule": "No file under a source prefix in forbid-imports imports a path prefix or package listed for it.",
+      "fix": "Reach the target through the layer that owns it, or update forbid-imports when the architecture changes.",
+      "mode": "observe",
+      "points": [],
+      "control": "module-facts"
+    },
+    {
+      "code": "python.architecture.restricted-named-imports",
+      "family": "architecture",
+      "title": "Restricted module symbols are imported only by their adapter",
+      "rule": "Symbols declared in restricted-imports are not imported or re-exported outside their exempted adapter files.",
+      "fix": "Import the sanctioned adapter module instead of the restricted upstream symbol.",
+      "mode": "observe",
+      "points": [],
+      "control": "module-facts"
+    },
+    {
+      "code": "python.complexity.parameter-limit",
+      "family": "complexity",
+      "title": "Functions and methods take a bounded number of parameters",
+      "rule": "Every function and method declares at most max-parameters parameters (default 7), excluding `self`/`cls` method receivers and `@overload` signature stubs.",
+      "fix": "Group related arguments into a dataclass, TypedDict, or Pydantic model, or set max-parameters in [tool.overtruss] or overtruss-python.json.",
+      "mode": "observe",
+      "points": [],
+      "control": "module-facts"
+    },
+    {
+      "code": "python.concurrency.owned-tasks",
+      "family": "concurrency",
+      "title": "Spawned background tasks keep an owner for their handle",
+      "rule": "A background task spawned with `asyncio.create_task`, `loop.create_task`, or `asyncio.ensure_future` is awaited, stored, returned, or passed on rather than discarded.",
+      "fix": "Use `asyncio.TaskGroup`, or keep the returned `Task` in a variable or set (`tasks.add(task); task.add_done_callback(tasks.discard)`).",
+      "mode": "observe",
+      "points": [],
+      "control": "module-facts"
+    },
+    {
+      "code": "python.configuration.read-at-entrypoints",
+      "family": "configuration",
+      "title": "Environment is read at declared entrypoints",
+      "rule": "Only files under the declared entrypoints read `os.environ`, `os.environb`, or `os.getenv`; other modules take configuration as arguments. Test files are left out.",
+      "fix": "Read environment variables in an entrypoint and pass typed configuration inward, or declare the file under entrypoints.",
+      "mode": "observe",
+      "points": [],
+      "control": "module-facts"
+    },
+    {
+      "code": "python.contract.validated-boundary-payload",
+      "family": "contract",
+      "title": "Decoded HTTP JSON payloads are validated at the boundary",
+      "rule": "Production code does not cast or assign a `.json()` response to a static type or read raw `request.json()` in a route handler without passing it through a runtime validator.",
+      "fix": "Validate decoded JSON with Pydantic (`Model.model_validate` or `TypeAdapter`), a typed request body parameter, or an explicit validator function.",
+      "mode": "observe",
+      "points": [],
+      "control": "module-facts"
+    },
+    {
+      "code": "python.determinism.injected-clock",
+      "family": "determinism",
+      "title": "Production code receives time rather than reading the clock",
+      "rule": "Production code outside declared entrypoints does not read wall-clock time directly via `datetime.now`, `datetime.utcnow`, `date.today`, `time.time`, or `time.time_ns`. Test files are left out.",
+      "fix": "Accept a `datetime`, timestamp, or clock callable as a parameter from the caller or entrypoint.",
+      "mode": "observe",
+      "points": [],
+      "control": "module-facts"
+    },
+    {
+      "code": "python.errors.empty-catch",
+      "family": "errors",
+      "title": "Caught exceptions are handled or recorded",
+      "rule": "Every `except` and `except*` handler holds a real handling statement rather than `pass` or `...` alone, unless `catch-comment-explains` is enabled and a comment explains why.",
+      "fix": "Handle, log, or re-raise the exception, or use `contextlib.suppress(SpecificError)` when ignoring a specific expected error is deliberate.",
+      "mode": "ratchet",
+      "points": [],
+      "control": "module-facts",
+      "allowance": {
+        "path": "truss/baselines/python.errors.empty-catch.txt",
+        "allowed": 1
+      }
+    },
+    {
+      "code": "python.workspace.dependencies-have-version-constraints",
+      "family": "workspace",
+      "title": "Declared pyproject.toml dependencies state a version constraint",
+      "rule": "Every package requirement in `pyproject.toml` (`project.dependencies`, `project.optional-dependencies`, and `dependency-groups`) states a version constraint or pinned Git commit.",
+      "fix": "Add a lower/upper version specifier such as `>=2.32,<3` (or pin a 40-character Git commit hash) to the dependency in `pyproject.toml`.",
+      "mode": "observe",
+      "points": [],
+      "control": "pyproject-manifest"
+    }
+  ],
+  "result": {
+    "schema": "truss-result/v1",
+    "point": "nightly",
+    "kind": "audit",
+    "scope": {
+      "whole": true
+    },
+    "producer": {
+      "tool": "overtruss-python",
+      "version": "v0.2.2"
+    },
+    "outcomes": [
+      {
+        "truss_code": "python.architecture.acyclic-modules",
+        "status": "pass",
+        "existing_count": 0
+      },
+      {
+        "truss_code": "python.architecture.file-size-limit",
+        "status": "pass",
+        "existing_count": 0
+      },
+      {
+        "truss_code": "python.complexity.parameter-limit",
+        "status": "pass",
+        "existing_count": 0
+      },
+      {
+        "truss_code": "python.concurrency.owned-tasks",
+        "status": "pass",
+        "existing_count": 0
+      },
+      {
+        "truss_code": "python.contract.validated-boundary-payload",
+        "status": "pass",
+        "existing_count": 0
+      },
+      {
+        "truss_code": "python.determinism.injected-clock",
+        "status": "pass",
+        "existing_count": 0
+      },
+      {
+        "truss_code": "python.errors.empty-catch",
+        "status": "violation",
+        "existing_count": 1,
+        "sites": [
+          {
+            "label": "src/lib",
+            "count": 1,
+            "files": [
+              "src/lib/helper.py"
+            ]
+          }
+        ],
+        "ratchet_baseline": {
+          "entries": 1
+        }
+      },
+      {
+        "truss_code": "python.workspace.dependencies-have-version-constraints",
+        "status": "pass",
+        "existing_count": 0
+      }
+    ],
+    "excluded": [
+      {
+        "truss_code": "python.architecture.layered-imports",
+        "reason": "no boundary is declared; add forbid-imports to [tool.overtruss] or overtruss-python.json"
+      },
+      {
+        "truss_code": "python.architecture.restricted-named-imports",
+        "reason": "no restricted imports are declared; add restricted-imports to [tool.overtruss] or overtruss-python.json"
+      },
+      {
+        "truss_code": "python.configuration.read-at-entrypoints",
+        "reason": "no entrypoints are declared; add entrypoints to [tool.overtruss] or overtruss-python.json"
+      }
+    ],
+    "metrics": {
+      "started_at": "1970-01-01T00:00:00Z",
+      "total_ms": 0,
+      "workers": [
+        {
+          "kind": "module-facts",
+          "ms": 0,
+          "trusses": 8
+        }
+      ]
+    }
+  },
+  "occurrences": [
+    {
+      "truss_code": "python.errors.empty-catch",
+      "path": "src/lib/helper.py",
+      "text": "src/lib/helper.py:4: except handler swallows exception silently"
+    }
+  ],
+  "units": [
+    {
+      "id": ".",
+      "group": ".",
+      "depends_on": [],
+      "files": []
+    },
+    {
+      "id": "src/app",
+      "group": "src",
+      "depends_on": [
+        "src/lib"
+      ],
+      "files": [
+        {
+          "path": "src/app/main.py",
+          "lines": 5
+        }
+      ]
+    },
+    {
+      "id": "src/lib",
+      "group": "src",
+      "depends_on": [],
+      "files": [
+        {
+          "path": "src/lib/helper.py",
+          "lines": 6
+        }
+      ]
+    }
+  ],
+  "coverage_note": "overtruss-python does not read a coverage profile yet"
+}

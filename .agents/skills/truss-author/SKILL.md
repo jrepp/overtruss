@@ -21,4 +21,6 @@ For Rust, register the code in the native tool, add the corresponding workspace 
 
 For Java and Kotlin, add the code to the JVM CLI and its language's acceptance index. Put the source pair under `LANGUAGE/tests/fixtures/CODE/`. Run `just jvm-acceptance` to verify both catalogs and replay the fixtures through the CLI and JSON audit.
 
-Record new counterexamples under the truss’s `regressions/NAME/` fixtures. Add the exact count in the language's `acceptance.yml`. Rust, Java and Kotlin pairs also record their expected diagnostics in `bad/findings.txt`. Run `just regression TRUSS_CODE` before and after the fix. See [the fixture formats](../../../docs/dev/trusses.md#recording-a-regression).
+For Python, register the code in `rust/python/src/catalog.rs`, sync `rust/python/tests/goldens/catalog-v1.json` and `pythonProducerCatalogSeeds` in `cmd/overtruss/init.go`, put `bad/` (with `findings.txt`) and `clean/` under `rust/python/tests/fixtures/CODE/`, and add the case with its `measurement` to `rust/python/acceptance.yml`. Run `just python-acceptance` and `just python-check` to replay the catalog through both the native Rust runner and Go's JSON audit and producer harness.
+
+Record new counterexamples under the truss’s `regressions/NAME/` fixtures. Add the exact count in the language's `acceptance.yml`. Rust, Python, Web, Node, Java and Kotlin pairs also record their expected diagnostics in `bad/findings.txt`. Run `just regression TRUSS_CODE` before and after the fix. See [the fixture formats](../../../docs/dev/trusses.md#recording-a-regression).

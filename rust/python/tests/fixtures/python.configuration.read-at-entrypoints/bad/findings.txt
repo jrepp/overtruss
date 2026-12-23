@@ -1,0 +1,1 @@
+python.configuration.read-at-entrypoints src/service.py:5: reads os.getenv outside the declared entrypoints

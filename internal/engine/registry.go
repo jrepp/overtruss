@@ -90,7 +90,7 @@ const (
 	ToolCodeQL       Tool = "codeql"        // query engine (planned)
 	ToolCoverage     Tool = "coverage"      // a coverage profile against a target
 	ToolCommand      Tool = "command"       // repository-owned command emitting overtruss/findings/v1
-	ToolProducer     Tool = "producer"      // sibling language CLI (overtruss-rust, overtruss-web, overtruss-node, overtruss-jvm)
+	ToolProducer     Tool = "producer"      // sibling language CLI (overtruss-rust, overtruss-web, overtruss-node, overtruss-python, overtruss-jvm)
 )
 
 // Valid reports whether t is one of the defined tools.
@@ -105,7 +105,7 @@ func (t Tool) Valid() bool {
 // ValidProducer reports whether name is a supported language producer executable.
 func ValidProducer(name string) bool {
 	switch name {
-	case "overtruss-rust", "overtruss-web", "overtruss-node", "overtruss-jvm":
+	case "overtruss-rust", "overtruss-web", "overtruss-node", "overtruss-python", "overtruss-jvm":
 		return true
 	}
 	return false
@@ -402,7 +402,7 @@ func validateControl(p *Truss, label string) []error {
 		case p.Control.Tool == ToolCommand && (len(p.Control.Command) == 0 || strings.TrimSpace(p.Control.Command[0]) == ""):
 			errs = append(errs, fmt.Errorf("%s: command control needs a non-empty command argv", label))
 		case p.Control.Tool == ToolProducer && !ValidProducer(p.Control.Check):
-			errs = append(errs, fmt.Errorf("%s: producer control needs check set to overtruss-rust, overtruss-web, overtruss-node or overtruss-jvm", label))
+			errs = append(errs, fmt.Errorf("%s: producer control needs check set to overtruss-rust, overtruss-web, overtruss-node, overtruss-python or overtruss-jvm", label))
 		}
 	}
 	errs = append(errs, validateCommandFields(p, label)...)

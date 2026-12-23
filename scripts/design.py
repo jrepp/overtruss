@@ -7,33 +7,37 @@
 
 The source is design/tokens.json and design/marks. See design/README.md.
 """
+
 import json
+from pathlib import Path
 import re
 import sys
-from pathlib import Path
+from typing import Any
+
+type Rgb = tuple[float, float, float]
 
 ROOT = Path(__file__).resolve().parent.parent
-TOKENS = json.loads((ROOT / "design/tokens.json").read_text())
-HUES = TOKENS["hues"]
+TOKENS: dict[str, Any] = json.loads((ROOT / "design/tokens.json").read_text(encoding="utf-8"))
+HUES: dict[str, dict[str, str]] = TOKENS["hues"]
 HEX = re.compile(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b")
 
 # Pages that carry the token block and the brand mark between marker comments.
-TOKEN_PAGES = ["cmd/overtruss/pages/report.css", "truss/pages/map.html"]
-BRAND_PAGES = ["cmd/overtruss/pages/manual.html", "truss/pages/map.html"]
+TOKEN_PAGES = ("cmd/overtruss/pages/report.css", "truss/pages/map.html")
+BRAND_PAGES = ("cmd/overtruss/pages/manual.html", "truss/pages/map.html")
 SITE_TOKENS = "site/src/styles/tokens.css"
 # Files whose colours must all come from the tokens.
-COLOUR_SCAN = ["cmd/overtruss/pages", "truss/pages", "site/src", "design/marks"]
+COLOUR_SCAN = ("cmd/overtruss/pages", "truss/pages", "site/src", "design/marks")
 SCAN_SUFFIXES = {".css", ".html", ".astro", ".ts", ".svg"}
 
 
-def pair(value):
+def pair(value: str | list[str]) -> tuple[str, str]:
     if isinstance(value, str):
         return HUES[value]["light"], HUES[value]["dark"]
     return value[0], value[1]
 
 
-def page_tokens():
-    lines = []
+def page_tokens() -> str:
+    lines: list[str] = []
     for name, value in TOKENS["pages"].items():
         if name == "comment":
             continue
@@ -42,8 +46,8 @@ def page_tokens():
     return "\n".join(lines)
 
 
-def site_tokens():
-    def block(selector, ground, step):
+def site_tokens() -> str:
+    def block(selector: str, ground: str, step: str) -> str:
         rows = [f"  --{k}: {v};" for k, v in TOKENS["site"][ground].items()]
         rows += [f"  --{k}: {v[step]};" for k, v in HUES.items()]
         return selector + " {\n" + "\n".join(rows) + "\n}\n"
@@ -52,8 +56,8 @@ def site_tokens():
     return head + block(":root", "paper", "light") + "\n" + block(".on-ink", "band", "dark")
 
 
-def brand():
-    svg = (ROOT / "design/marks/overtruss-mark-light.svg").read_text()
+def brand() -> str:
+    svg = (ROOT / "design/marks/overtruss-mark-light.svg").read_text(encoding="utf-8")
     svg = re.sub(r"^<\?xml[^>]*\?>\s*", "", svg).strip()
     svg = svg.replace(TOKENS["marks"]["ink"]["light"], "currentColor")
     for hue, var in (("violet", "accent"), ("amber", "amber"), ("teal", "teal")):
@@ -63,7 +67,7 @@ def brand():
     return f'<a class="brand" href="https://github.com/jrepp/overtruss">{svg}<span>OverTruss</span></a>'
 
 
-def region(text, name, body, open_, close, path):
+def region(text: str, name: str, body: str, open_: str, close: str, path: str) -> str:
     start, end = f"{open_} design:{name} {close}", f"{open_} /design:{name} {close}"
     pattern = re.compile(re.escape(start) + r".*?" + re.escape(end), re.S)
     if not pattern.search(text):
@@ -71,28 +75,30 @@ def region(text, name, body, open_, close, path):
     return pattern.sub(lambda _: f"{start}\n{body}\n{end}", text, count=1)
 
 
-def outputs():
-    out = {}
+def outputs() -> dict[str, str]:
+    out: dict[str, str] = {}
     for path in TOKEN_PAGES:
-        out[path] = region((ROOT / path).read_text(), "tokens", page_tokens(), "/*", "*/", path)
+        out[path] = region((ROOT / path).read_text(encoding="utf-8"), "tokens", page_tokens(), "/*", "*/", path)
     for path in BRAND_PAGES:
-        out[path] = region(out.get(path) or (ROOT / path).read_text(), "brand", brand(), "<!--", "-->", path)
+        base = out.get(path) or (ROOT / path).read_text(encoding="utf-8")
+        out[path] = region(base, "brand", brand(), "<!--", "-->", path)
     out[SITE_TOKENS] = site_tokens()
     return out
 
 
-def allowed_colours():
+def allowed_colours() -> set[str]:
     found = set(HEX.findall(json.dumps(TOKENS)))
     return {c.lower() for c in found}
 
 
-def stray_colours():
-    allowed, problems = allowed_colours(), []
+def stray_colours() -> list[str]:
+    allowed = allowed_colours()
+    problems: list[str] = []
     for base in COLOUR_SCAN:
         for path in sorted((ROOT / base).rglob("*")):
             if path.suffix not in SCAN_SUFFIXES or not path.is_file():
                 continue
-            for number, line in enumerate(path.read_text().splitlines(), 1):
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 for colour in HEX.findall(line):
                     if colour.lower() not in allowed:
                         problems.append(f"{path.relative_to(ROOT)}:{number}: {colour} is not in design/tokens.json")
@@ -108,19 +114,20 @@ CVD = {
 }
 
 
-def linear(colour):
+def linear(colour: str) -> Rgb:
     """An sRGB hex colour as linear RGB in 0..1."""
     value = colour.lstrip("#")
     if len(value) == 3:
         value = "".join(c * 2 for c in value)
-    channels = [int(value[i : i + 2], 16) / 255 for i in (0, 2, 4)]
-    return tuple(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels)
+    r, g, b = (int(value[i : i + 2], 16) / 255 for i in (0, 2, 4))
+    to_lin = lambda c: c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    return (to_lin(r), to_lin(g), to_lin(b))
 
 
-def contrast(a, b):
+def contrast(a: str, b: str) -> float:
     """The WCAG 2 contrast ratio of two hex colours."""
 
-    def luminance(colour):
+    def luminance(colour: str) -> float:
         r, g, b_ = linear(colour)
         return 0.2126 * r + 0.7152 * g + 0.0722 * b_
 
@@ -128,31 +135,35 @@ def contrast(a, b):
     return (hi + 0.05) / (lo + 0.05)
 
 
-def simulate(rgb, kind):
-    return tuple(min(1.0, max(0.0, sum(m * c for m, c in zip(row, rgb)))) for row in CVD[kind])
+def simulate(rgb: Rgb, kind: str) -> Rgb:
+    r, g, b = (
+        min(1.0, max(0.0, sum(m * c for m, c in zip(row, rgb, strict=True))))
+        for row in CVD[kind]
+    )
+    return (r, g, b)
 
 
-def oklab(rgb):
+def oklab(rgb: Rgb) -> Rgb:
     r, g, b = rgb
-    l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3)
-    m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3)
-    s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3)
+    l_ = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3)
+    m_ = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3)
+    s_ = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3)
     return (
-        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
-        1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
-        0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+        0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_,
+        1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_,
+        0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_,
     )
 
 
-def distance(a, b, kind=None):
+def distance(a: str, b: str, kind: str | None = None) -> float:
     """How far apart two hex colours look, as OKLab distance times 100. kind simulates a colour-vision deficiency."""
     pa, pb = linear(a), linear(b)
     if kind:
         pa, pb = simulate(pa, kind), simulate(pb, kind)
-    return 100 * sum((x - y) ** 2 for x, y in zip(oklab(pa), oklab(pb))) ** 0.5
+    return float(100 * sum((x - y) ** 2 for x, y in zip(oklab(pa), oklab(pb), strict=True)) ** 0.5)
 
 
-def grounds():
+def grounds() -> list[tuple[str, str, str]]:
     """Each ground a hue is drawn on, with the step used there: (name, ground colour, step)."""
     pages, site = TOKENS["pages"], TOKENS["site"]
     return [
@@ -166,14 +177,22 @@ def grounds():
     ]
 
 
-def text_pairs():
+def text_pairs() -> list[tuple[str, str, str]]:
     """Each text colour with the ground it is read on: (name, text, ground)."""
-    pages, site, out = TOKENS["pages"], TOKENS["site"], []
+    pages, site = TOKENS["pages"], TOKENS["site"]
+    out: list[tuple[str, str, str]] = []
     for index, theme in enumerate(("light", "dark")):
-        at = lambda name: pair(pages[name])[index]
-        for text, ground in (("fg", "bg"), ("fg", "panel"), ("muted", "bg"), ("accent", "bg"), ("accent-fg", "accent"), ("delfg", "del"), ("addfg", "add")):
-            out.append((f"pages {theme} {text} on {ground}", at(text), at(ground)))
-    for ground, step in (("paper", "light"), ("band", "dark")):
+        for text, ground in (
+            ("fg", "bg"),
+            ("fg", "panel"),
+            ("muted", "bg"),
+            ("accent", "bg"),
+            ("accent-fg", "accent"),
+            ("delfg", "del"),
+            ("addfg", "add"),
+        ):
+            out.append((f"pages {theme} {text} on {ground}", pair(pages[text])[index], pair(pages[ground])[index]))
+    for ground, _step in (("paper", "light"), ("band", "dark")):
         colours = site[ground]
         out.append((f"site {ground} ink on paper", colours["ink"], colours["paper"]))
         out.append((f"site {ground} ink on panel", colours["ink"], colours["panel"]))
@@ -182,10 +201,11 @@ def text_pairs():
     return out
 
 
-def legibility(report=None):
+def legibility(report: list[str] | None = None) -> list[str]:
     """Problems with contrast and colour-blind separation. report, if given, collects every measurement."""
-    limits, problems = TOKENS["legibility"], []
-    note = report.append if report is not None else (lambda _: None)
+    limits = TOKENS["legibility"]
+    problems: list[str] = []
+    note = report.append if report is not None else (lambda _msg: None)
     for name, ground, step in grounds():
         for hue, steps in HUES.items():
             if name.endswith("panel") and hue in limits["not_on_panel"]:
@@ -193,12 +213,16 @@ def legibility(report=None):
             ratio = contrast(steps[step], ground)
             note(f"{ratio:5.2f}:1  {hue} on {name}")
             if ratio < limits["mark_contrast"]:
-                problems.append(f"design/tokens.json: {hue} {steps[step]} on {name} {ground} has {ratio:.2f}:1 contrast; marks need {limits['mark_contrast']}:1")
+                problems.append(
+                    f"design/tokens.json: {hue} {steps[step]} on {name} {ground} has {ratio:.2f}:1 contrast; marks need {limits['mark_contrast']}:1"
+                )
     for name, text, ground in text_pairs():
         ratio = contrast(text, ground)
         note(f"{ratio:5.2f}:1  {name}")
         if ratio < limits["text_contrast"]:
-            problems.append(f"design/tokens.json: {name} ({text} on {ground}) has {ratio:.2f}:1 contrast; text needs {limits['text_contrast']}:1")
+            problems.append(
+                f"design/tokens.json: {name} ({text} on {ground}) has {ratio:.2f}:1 contrast; text needs {limits['text_contrast']}:1"
+            )
     names = list(HUES)
     for step in ("light", "dark"):
         for i, a in enumerate(names):
@@ -207,27 +231,29 @@ def legibility(report=None):
                     apart = distance(HUES[a][step], HUES[b][step], kind)
                     note(f"{apart:5.1f}     {a} and {b}, {step} step, {kind or 'full colour vision'}")
                     if apart < floor:
-                        problems.append(f"design/tokens.json: {a} and {b} ({step} step) are {apart:.1f} apart under {kind or 'full colour vision'}; the floor is {floor}")
+                        problems.append(
+                            f"design/tokens.json: {a} and {b} ({step} step) are {apart:.1f} apart under {kind or 'full colour vision'}; the floor is {floor}"
+                        )
     return problems
 
 
-def main():
+def main() -> None:
     check = "--check" in sys.argv[1:]
     if "--legibility" in sys.argv[1:]:
-        report = []
+        report: list[str] = []
         problems = legibility(report)
         print("\n".join(report))
         sys.exit("\n".join(problems) if problems else 0)
     problems = []
     for path, text in outputs().items():
         target = ROOT / path
-        if target.exists() and target.read_text() == text:
+        if target.exists() and target.read_text(encoding="utf-8") == text:
             continue
         if check:
             problems.append(f"{path}: out of date; run `just design`")
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(text)
+            target.write_text(text, encoding="utf-8")
             print(f"wrote {path}")
     if check:
         problems += stray_colours()

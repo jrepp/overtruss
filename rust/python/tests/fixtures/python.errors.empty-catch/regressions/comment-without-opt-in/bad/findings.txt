@@ -1,0 +1,1 @@
+python.errors.empty-catch src/handler.py:4: except handler holds only pass/... with a comment

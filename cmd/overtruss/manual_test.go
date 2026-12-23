@@ -84,7 +84,7 @@ func exampleFiles(t *testing.T, root string) []manualFile {
 func manualEntries(t *testing.T, ev acceptanceEvidence, idx acceptanceIndex) []manualEntry {
 	t.Helper()
 	fixture := func(rel string) string { return filepath.Join(ev.b.root, ev.fixtures, filepath.FromSlash(rel)) }
-	data, err := generatedRegistryFor(true, false)
+	data, err := generatedRegistryFor(true, false, false)
 	require.NoError(t, err)
 	defaults, err := engine.ParseRegistry(data)
 	require.NoError(t, err)

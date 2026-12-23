@@ -5,32 +5,39 @@
 
 Run through `just site-snapshot`, which produces both inputs from the CLIs.
 """
-import json
-import sys
 
-bundle = json.load(open(sys.argv[1]))
-status = {o["truss_code"]: o["status"] for o in bundle["result"]["outcomes"]}
-occurrences = bundle["occurrences"]
-units = [
-    {
-        "id": u["id"],
-        "group": u["group"],
-        "lines": sum(f["lines"] for f in u["files"]),
-        "files": len(u["files"]),
-        "depends_on": u["depends_on"],
-        "findings": sum(1 for o in occurrences if o.get("path") == u["id"] or o.get("path", "").startswith(u["id"] + "/")),
-    }
-    for u in bundle["units"]
-]
-families = {}
-for check in bundle["catalog"]:
-    families.setdefault(check["family"], []).append(
-        {"code": check["code"], "title": check["title"], "status": status.get(check["code"], "not-run")}
-    )
-ordered = sorted(families.items(), key=lambda item: -len(item[1]))
-values = list(status.values())
-json.dump(
-    {
+import json
+from pathlib import Path
+import sys
+from typing import Any
+
+
+def summarize_bundle(bundle: dict[str, Any], rust_checks: int) -> dict[str, Any]:
+    status: dict[str, str] = {o["truss_code"]: o["status"] for o in bundle["result"]["outcomes"]}
+    occurrences: list[dict[str, Any]] = bundle["occurrences"]
+    units = [
+        {
+            "id": unit["id"],
+            "group": unit["group"],
+            "lines": sum(f["lines"] for f in unit["files"]),
+            "files": len(unit["files"]),
+            "depends_on": unit["depends_on"],
+            "findings": sum(
+                1
+                for occ in occurrences
+                if occ.get("path") == unit["id"] or occ.get("path", "").startswith(f"{unit['id']}/")
+            ),
+        }
+        for unit in bundle["units"]
+    ]
+    families: dict[str, list[dict[str, str]]] = {}
+    for check in bundle["catalog"]:
+        families.setdefault(check["family"], []).append(
+            {"code": check["code"], "title": check["title"], "status": status.get(check["code"], "not-run")}
+        )
+    ordered = sorted(families.items(), key=lambda item: -len(item[1]))
+    values = list(status.values())
+    return {
         "project": bundle["project"],
         "commit": bundle["result"]["head_commit"][:7],
         "language": bundle["vocabulary"]["language"],
@@ -44,9 +51,17 @@ json.dump(
         "occurrences": len(occurrences),
         "units": units,
         "families": [{"name": name, "checks": checks} for name, checks in ordered],
-        "rust": {"checks": int(sys.argv[2])},
-    },
-    sys.stdout,
-    indent=1,
-)
-print()
+        "rust": {"checks": rust_checks},
+    }
+
+
+def main() -> int:
+    bundle = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    snapshot = summarize_bundle(bundle, int(sys.argv[2]))
+    json.dump(snapshot, sys.stdout, indent=1)
+    print()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
