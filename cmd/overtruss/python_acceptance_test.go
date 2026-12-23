@@ -218,7 +218,6 @@ func TestPythonProducerWorkerAndPolyglotAudit(t *testing.T) {
 	require.Equal(t, engine.StatusViolation, enforceOut[0].Status)
 	require.Equal(t, 1, enforceOut[0].NewCount)
 
-	// Record a native shrink-only baseline and verify ratchet enforcement passes.
 	baseOut, baseErr := exec.Command(cli, "baseline", "python.errors.empty-catch", root).CombinedOutput()
 	require.NoError(t, baseErr, string(baseOut))
 	reg.Trusses[0].Mode = engine.ModeRatchet
