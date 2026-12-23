@@ -590,6 +590,38 @@ expect_exit "architecture init seeds Cargo.toml layers" 0
 expect_grep "architecture init reports Cargo.toml layer seed" "seeded \[\[workspace.metadata.overtruss.architecture.layers\]\] in Cargo.toml"
 if grep -q 'units = \["shop_core"\]' "$cargows/Cargo.toml"; then ok "Cargo.toml lists normalized workspace unit"; else fail "Cargo.toml lists normalized workspace unit"; fi
 
+echo "== journey 9e: init and polyglot audit on a Python project =="
+pyproj="$tmp/pyproj"
+mkdir -p "$pyproj/src" || exit 2
+cat >"$fakebin/overtruss-python" <<'SH'
+#!/bin/sh
+if [ "$1" = "audit" ]; then
+  printf '{"schema":"truss-result/v1","kind":"audit","point":"nightly","scope":{"whole":true},"producer":{"tool":"overtruss-python","version":"v0.2.2"},"outcomes":[{"truss_code":"python.errors.empty-catch","status":"pass"}]}\n'
+  exit 0
+fi
+if [ "$1" = "check" ]; then
+  exit 0
+fi
+exit 2
+SH
+chmod +x "$fakebin/overtruss-python" || exit 2
+cat >"$pyproj/pyproject.toml" <<'TOML'
+[project]
+name = "demo-py"
+version = "0.1.0"
+TOML
+cat >"$pyproj/src/app.py" <<'PY'
+def run() -> int:
+    return 1
+PY
+run "$bin" init --root "$pyproj"
+expect_exit "init seeds a Python project" 0
+expect_grep "init names overtruss-python next step" "overtruss-python"
+out="$(PATH="$fakebin:$PATH" "$bin" audit --polyglot --root "$pyproj" 2>&1)"
+rc=$?
+[ "$rc" -eq 0 ] && ok "polyglot audit discovers python input (exit 0)" || fail "polyglot audit discovers python input (got $rc)"
+expect_grep "polyglot audit prints python producer report" "OverTruss audit report · 1 input"
+
 echo "== journey 10: the script left the source tree alone =="
 out="$(snapshot)"
 if [ "$out" = "$before" ]; then

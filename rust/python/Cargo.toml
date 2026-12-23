@@ -1,0 +1,31 @@
+[package]
+name = "overtruss-python"
+version.workspace = true
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Native structural checks for modern Python projects and pyproject.toml workspaces"
+repository = "https://github.com/jrepp/overtruss"
+
+# Release archives are named for cargo-binstall.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }.tar.gz"
+pkg-fmt = "tgz"
+bin-dir = "{ bin }{ binary-ext }"
+
+[dependencies]
+overtruss-core = { path = "../core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = { version = "=1.2.3", default-features = false, features = ["std", "serde", "parse"] }
+# Astral's Python parser and AST crates have no stable semver API. Pin them
+# together and keep every ruff_* type inside src/facts.rs.
+ruff_python_ast = { version = "=0.0.25", default-features = false }
+ruff_python_parser = { version = "=0.0.25", default-features = false }
+ruff_text_size = { version = "=0.0.25", default-features = false }
+
+[dev-dependencies]
+serde_yaml_ng = "0.10.0"
+
+[lints]
+rust.unsafe_code = "forbid"

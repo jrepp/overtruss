@@ -1,0 +1,1 @@
+python.architecture.acyclic-modules pkg/left.py:1: import cycle: pkg/left.py -> pkg/right.py -> pkg/left.py

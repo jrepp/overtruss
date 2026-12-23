@@ -85,10 +85,9 @@ Use `--code` when the native name differs from `LANGUAGE.POLICY`.
 | Rust | [rust/acceptance.yml](../../rust/acceptance.yml) | `rust/tests/fixtures/CODE/` | `manifest`, `program` |
 | Java | [java/acceptance.yml](../../java/acceptance.yml) | `java/tests/fixtures/CODE/` | `syntax`, `typed` |
 | Kotlin | [kotlin/acceptance.yml](../../kotlin/acceptance.yml) | `kotlin/tests/fixtures/CODE/` | `syntax`, `typed` |
-
-JavaScript and TypeScript have import integration tests but no native
-acceptance-index runner yet. Add that adapter before scaffolding their shared
-acceptance evidence. The initializer reports unsupported languages explicitly.
+| JavaScript / TypeScript | [rust/node/acceptance.yml](../../rust/node/acceptance.yml) | `rust/node/tests/fixtures/CODE/` | `ratchet`, `structural` |
+| Python | [rust/python/acceptance.yml](../../rust/python/acceptance.yml) | `rust/python/tests/fixtures/CODE/` | `ratchet`, `structural` |
+| CSS / HTML | [rust/web/acceptance.yml](../../rust/web/acceptance.yml) | `rust/web/tests/fixtures/CODE/` | `ratchet`, `structural` |
 
 The initializer creates starter inputs and `acceptance.draft.yml` under the
 native fixture root. The draft records `shared_policy`, `language`, the proposed
@@ -110,8 +109,9 @@ an expected failing result.
 3. Implement and register the native checker, then copy the draft's `case` into
    the language's acceptance index. Run `just regression CODE` and verify both
    inputs through the production worker. For Go, also run `just truss-manual`
-   and `just truss-acceptance`; for Rust, run `just rust-test`; for Java or
-   Kotlin, run `just jvm-acceptance`.
+   and `just truss-acceptance`; for Rust, run `just rust-test`; for Python, run
+   `just python-acceptance` and `just python-check`; for Web, run
+   `just web-acceptance`; for Java or Kotlin, run `just jvm-acceptance`.
 4. Replace the draft scope with the actual measurement contract. Copy its
    `binding` to `rules.SHARED_ID.implementations.LANGUAGE` in
    [the shared catalog](../../truss/shared-policies.yml). The binding's `code`
@@ -214,6 +214,15 @@ source locations and counts from `check` and `audit --json`.
 Run both matrices with `just jvm-acceptance`. To replay a single rule, run
 `just regression java.hygiene.internal-jdk-imports` or
 `just regression kotlin.hygiene.internal-jdk-imports`.
+
+Python and Web follow the same `truss-acceptance/v1` index and regression
+layout in `rust/python/acceptance.yml` and `rust/web/acceptance.yml`: canonical
+cases use `bad/` (recording exact CLI output in `bad/findings.txt`) and
+`clean/`, while named regressions live under `CODE/regressions/NAME/{bad,good}`
+with their finding count registered under `regressions:`. Replay the full
+Python matrix through both the native binary and the Go engine consumer with
+`just python-acceptance`, or replay a single truss with
+`just regression python.concurrency.owned-tasks`.
 
 ### Reviewing allowances
 

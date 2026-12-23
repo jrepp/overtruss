@@ -1,0 +1,68 @@
+[
+  {
+    "code": "python.architecture.acyclic-modules",
+    "title": "Modules do not import each other in a cycle",
+    "rule": "No group of production modules imports each other in a cycle through top-level static imports. Imports guarded by `if TYPE_CHECKING:`, function-local imports, and test files are left out.",
+    "fix": "Move shared definitions into a lower module, pass a callable or protocol in, or guard type-only imports under `if TYPE_CHECKING:`."
+  },
+  {
+    "code": "python.architecture.file-size-limit",
+    "title": "Source files stay under the line limit",
+    "rule": "Every Python source file has at most file-lines physical lines, comments and blank lines included (default 1000).",
+    "fix": "Split the module along a clear responsibility seam, or set file-lines in [tool.overtruss] or overtruss-python.json."
+  },
+  {
+    "code": "python.architecture.layered-imports",
+    "title": "Modules respect declared import boundaries",
+    "rule": "No file under a source prefix in forbid-imports imports a path prefix or package listed for it.",
+    "fix": "Reach the target through the layer that owns it, or update forbid-imports when the architecture changes."
+  },
+  {
+    "code": "python.architecture.restricted-named-imports",
+    "title": "Restricted module symbols are imported only by their adapter",
+    "rule": "Symbols declared in restricted-imports are not imported or re-exported outside their exempted adapter files.",
+    "fix": "Import the sanctioned adapter module instead of the restricted upstream symbol."
+  },
+  {
+    "code": "python.complexity.parameter-limit",
+    "title": "Functions and methods take a bounded number of parameters",
+    "rule": "Every function and method declares at most max-parameters parameters (default 7), excluding `self`/`cls` method receivers and `@overload` signature stubs.",
+    "fix": "Group related arguments into a dataclass, TypedDict, or Pydantic model, or set max-parameters in [tool.overtruss] or overtruss-python.json."
+  },
+  {
+    "code": "python.concurrency.owned-tasks",
+    "title": "Spawned background tasks keep an owner for their handle",
+    "rule": "A background task spawned with `asyncio.create_task`, `loop.create_task`, or `asyncio.ensure_future` is awaited, stored, returned, or passed on rather than discarded.",
+    "fix": "Use `asyncio.TaskGroup`, or keep the returned `Task` in a variable or set (`tasks.add(task); task.add_done_callback(tasks.discard)`)."
+  },
+  {
+    "code": "python.configuration.read-at-entrypoints",
+    "title": "Environment is read at declared entrypoints",
+    "rule": "Only files under the declared entrypoints read `os.environ`, `os.environb`, or `os.getenv`; other modules take configuration as arguments. Test files are left out.",
+    "fix": "Read environment variables in an entrypoint and pass typed configuration inward, or declare the file under entrypoints."
+  },
+  {
+    "code": "python.contract.validated-boundary-payload",
+    "title": "Decoded HTTP JSON payloads are validated at the boundary",
+    "rule": "Production code does not cast or assign a `.json()` response to a static type or read raw `request.json()` in a route handler without passing it through a runtime validator.",
+    "fix": "Validate decoded JSON with Pydantic (`Model.model_validate` or `TypeAdapter`), a typed request body parameter, or an explicit validator function."
+  },
+  {
+    "code": "python.determinism.injected-clock",
+    "title": "Production code receives time rather than reading the clock",
+    "rule": "Production code outside declared entrypoints does not read wall-clock time directly via `datetime.now`, `datetime.utcnow`, `date.today`, `time.time`, or `time.time_ns`. Test files are left out.",
+    "fix": "Accept a `datetime`, timestamp, or clock callable as a parameter from the caller or entrypoint."
+  },
+  {
+    "code": "python.errors.empty-catch",
+    "title": "Caught exceptions are handled or recorded",
+    "rule": "Every `except` and `except*` handler holds a real handling statement rather than `pass` or `...` alone, unless `catch-comment-explains` is enabled and a comment explains why.",
+    "fix": "Handle, log, or re-raise the exception, or use `contextlib.suppress(SpecificError)` when ignoring a specific expected error is deliberate."
+  },
+  {
+    "code": "python.workspace.dependencies-have-version-constraints",
+    "title": "Declared pyproject.toml dependencies state a version constraint",
+    "rule": "Every package requirement in `pyproject.toml` (`project.dependencies`, `project.optional-dependencies`, and `dependency-groups`) states a version constraint or pinned Git commit.",
+    "fix": "Add a lower/upper version specifier such as `>=2.32,<3` (or pin a 40-character Git commit hash) to the dependency in `pyproject.toml`."
+  }
+]

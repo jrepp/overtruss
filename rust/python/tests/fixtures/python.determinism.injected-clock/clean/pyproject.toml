@@ -1,0 +1,2 @@
+[tool.overtruss]
+entrypoints = ["src/cli.py"]

@@ -35,6 +35,8 @@ func TestSharedPoliciesMatchNativeAcceptance(t *testing.T) {
 					indexPath, indexLang = filepath.Join("rust", "node", "acceptance.yml"), "javascript"
 				case "css", "html":
 					indexPath, indexLang = filepath.Join("rust", "web", "acceptance.yml"), "css"
+				case "python":
+					indexPath, indexLang = filepath.Join("rust", "python", "acceptance.yml"), "python"
 				}
 				indexes[lang] = readAcceptanceIndex(t, indexPath, indexLang)
 			}
@@ -51,7 +53,7 @@ func TestSharedPoliciesMatchNativeAcceptance(t *testing.T) {
 func TestGeneratedRegistryUsesSharedDefault(t *testing.T) {
 	catalog, err := truss.ReadPolicyCatalog()
 	require.NoError(t, err)
-	generated, err := generatedRegistryFor(true, false)
+	generated, err := generatedRegistryFor(true, false, false)
 	require.NoError(t, err)
 	want := catalog.Rules["architecture.file-size-limit"].Config["file_lines"].Default
 	require.Contains(t, string(generated), fmt.Sprintf("file_lines: %d", want))

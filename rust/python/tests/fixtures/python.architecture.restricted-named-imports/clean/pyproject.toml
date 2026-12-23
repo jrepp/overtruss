@@ -1,0 +1,6 @@
+[[tool.overtruss.restricted-imports]]
+files = ["src/**/*.py"]
+except = ["src/infra/db.py"]
+module = "sqlalchemy"
+name = "create_engine"
+reason = "Use src.infra.db.get_engine instead."

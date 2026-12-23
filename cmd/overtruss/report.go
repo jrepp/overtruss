@@ -25,17 +25,25 @@ type auditContext struct {
 	rustHint string
 }
 
-// rustCheckerHint points a root that has a Cargo manifest but no Go module
-// at the native checker, when the audit left its Go trusses out for want of
-// a Go module.
+// rustCheckerHint points a root that has a Cargo or Python manifest but no Go
+// module at the native checker, when the audit left its Go trusses out for
+// want of a Go module.
 func rustCheckerHint(res *engine.Result, root string) string {
-	if _, err := os.Stat(filepath.Join(root, cargoManifestFile)); err != nil {
-		return ""
-	}
+	noGoExcluded := false
 	for _, e := range res.Excluded {
 		if e.Reason == noGoModuleReason {
-			return "the root has a Cargo.toml and no Go module, so the Go trusses do not apply here; for a Cargo workspace, run `overtruss-rust audit` (see rust/README.md)"
+			noGoExcluded = true
+			break
 		}
+	}
+	if !noGoExcluded {
+		return ""
+	}
+	if _, err := os.Stat(filepath.Join(root, cargoManifestFile)); err == nil {
+		return "the root has a Cargo.toml and no Go module, so the Go trusses do not apply here; for a Cargo workspace, run `overtruss-rust audit` (see rust/README.md)"
+	}
+	if _, err := os.Stat(filepath.Join(root, "pyproject.toml")); err == nil {
+		return "the root has a pyproject.toml and no Go module, so the Go trusses do not apply here; for a Python project, run `overtruss-python audit .` (see rust/python/README.md)"
 	}
 	return ""
 }

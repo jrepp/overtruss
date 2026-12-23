@@ -17,6 +17,7 @@
   "exclude": [
     "internal/apicontract/testdata",
     "rust/node/tests/fixtures",
+    "rust/python/tests/fixtures",
     "rust/web/tests/fixtures"
   ]
 }

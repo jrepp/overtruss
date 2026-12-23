@@ -1,0 +1,1 @@
+python.determinism.injected-clock src/billing.py:5: calls datetime.now() directly; inject a clock or timestamp instead

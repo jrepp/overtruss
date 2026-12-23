@@ -273,6 +273,8 @@ func polyglotAuditCmd(ctx context.Context, stdout, stderr io.Writer, rf runFlags
 		{"overtruss-web.json", "overtruss-web", "web"},
 		{"overtruss-node.json", "overtruss-node", "node"},
 		{"package.json", "overtruss-node", "node"},
+		{"overtruss-python.json", "overtruss-python", "python"},
+		{"pyproject.toml", "overtruss-python", "python"},
 	} {
 		if _, statErr := os.Stat(filepath.Join(rf.root, candidate.marker)); statErr != nil {
 			continue

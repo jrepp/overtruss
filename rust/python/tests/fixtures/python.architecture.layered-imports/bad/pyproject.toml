@@ -1,0 +1,2 @@
+[tool.overtruss.forbid-imports]
+"src/domain" = ["src/api", "fastapi", "!src/api/contracts"]

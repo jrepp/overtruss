@@ -15,6 +15,7 @@ if not TARGET.is_absolute():
 GO = ROOT / "bin/overtruss"
 JVM = ROOT / "java/overtruss-jvm"
 NODE = TARGET / "debug/overtruss-node"
+PYTHON = TARGET / "debug/overtruss-python"
 
 
 def audit(root, language, code, budget, expected, settings=None, invalid=False):
@@ -34,6 +35,11 @@ def audit(root, language, code, budget, expected, settings=None, invalid=False):
             node_cfg = {key.replace("_", "-"): value for key, value in settings.items()}
             (root / "overtruss-node.json").write_text(json.dumps(node_cfg))
         command = [NODE, "audit", "--json", root]
+    elif language == "python":
+        if settings:
+            py_cfg = {key.replace("_", "-"): value for key, value in settings.items()}
+            (root / "overtruss-python.json").write_text(json.dumps(py_cfg))
+        command = [PYTHON, "audit", "--json", root]
     else:
         if settings:
             (root / "overtruss-java.properties").write_text(
@@ -65,7 +71,7 @@ def audit(root, language, code, budget, expected, settings=None, invalid=False):
 
 
 def size_workload(root, language, rule, count, budget):
-    if language not in ("java", "go", "javascript"):
+    if language not in ("java", "go", "javascript", "python"):
         raise ValueError(f"Missing size fixture for {language}")
     settings = rule["config"]["file_lines"]
     override = settings["minimum"]
@@ -75,7 +81,8 @@ def size_workload(root, language, rule, count, budget):
         raise ValueError("Override workload requires a valid file_lines value")
     if language == "go":
         (root / "go.mod").write_text("module example.test/size\n\ngo 1.24\n")
-    ext = "js" if language == "javascript" else language
+    ext = {"javascript": "js", "python": "py"}.get(language, language)
+    comment_line = "# line\n" if language == "python" else "// line\n"
     for limit, config in [(settings["default"], None), (override, {"file_lines": override})]:
         expected = []
         for i in range(count):
@@ -84,11 +91,13 @@ def size_workload(root, language, rule, count, budget):
                 body = f"package size; type {name} struct{{}}\n"
             elif language == "javascript":
                 body = f"export class {name} {{}}\n"
+            elif language == "python":
+                body = f"class {name}: pass\n"
             else:
                 body = f"class {name} {{}}\n"
             (root / name).mkdir(exist_ok=True)
             file = f"{name}/{name}.{ext}"
-            (root / file).write_text(body + "// line\n" * (limit + i % 2 - body.count("\n")))
+            (root / file).write_text(body + comment_line * (limit + i % 2 - body.count("\n")))
             if i % 2:
                 expected.append(file)
         audit(root, language, rule["implementations"][language]["code"], budget, expected, config)

@@ -1,0 +1,22 @@
+[project]
+name = "overtruss-repo-tools"
+version = "0.2.2"
+description = "Repository verification, design-token, and conformance scripts for OverTruss"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.overtruss]
+file-lines = 600
+max-parameters = 7
+entrypoints = [
+  "scripts/pr_allowances.py",
+  "test-support/shared_policies.py",
+]
+exclude = [
+  "internal/apicontract/testdata",
+  "rust/python/tests/fixtures",
+]
+
+[tool.overtruss.forbid-imports]
+"examples" = ["scripts", "test-support"]
+"scripts" = ["examples", "test-support"]

@@ -15,9 +15,9 @@ import (
 )
 
 func TestGeneratedRegistryIsStableAndMergeFriendly(t *testing.T) {
-	first, err := generatedRegistryFor(true, false)
+	first, err := generatedRegistryFor(true, false, false)
 	require.NoError(t, err)
-	second, err := generatedRegistryFor(true, false)
+	second, err := generatedRegistryFor(true, false, false)
 	require.NoError(t, err)
 	require.Equal(t, first, second)
 
@@ -125,4 +125,50 @@ func TestInitWithoutAGoModuleOrCargoManifestStaysPlain(t *testing.T) {
 	require.Equal(t, exitCommandError, initCmd(&stdout, &stderr, []string{"--root", root}))
 	require.Contains(t, stderr.String(), "init requires a Go module")
 	require.NotContains(t, stderr.String(), "overtruss-rust")
+}
+
+func TestInitOnAPythonProjectSeedsProducerRegistryAndMatchesCatalog(t *testing.T) {
+	goldenRaw, err := os.ReadFile(filepath.Join(repoRoot, "rust/python/tests/goldens/catalog-v1.json"))
+	require.NoError(t, err)
+	var golden []rustCatalogSeed
+	require.NoError(t, json.Unmarshal(goldenRaw, &golden))
+	require.Equal(t, golden, pythonProducerCatalogSeeds(), "seeded Python catalog must match rust/python/tests/goldens/catalog-v1.json")
+
+	t.Run("pure python project", func(t *testing.T) {
+		pyRoot := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(pyRoot, "pyproject.toml"), []byte("[project]\nname = \"demo\"\nversion = \"0.1.0\"\n"), 0o644))
+		var stdout, stderr bytes.Buffer
+		require.Equal(t, 0, initCmd(&stdout, &stderr, []string{"--root", pyRoot}), stderr.String())
+		require.Contains(t, stdout.String(), "overtruss-python")
+		raw, readErr := os.ReadFile(filepath.Join(pyRoot, filepath.FromSlash(registryDefault)))
+		require.NoError(t, readErr)
+		reg, parseErr := engine.ParseRegistry(raw)
+		require.NoError(t, parseErr)
+		require.Len(t, reg.Trusses, len(golden))
+		for _, p := range reg.Trusses {
+			require.True(t, strings.HasPrefix(string(p.ID), "python."), p.ID)
+			require.Equal(t, engine.ModeObserve, p.Mode)
+			require.Equal(t, engine.ToolProducer, p.Control.Tool)
+			require.Equal(t, "overtruss-python", p.Control.Check)
+		}
+	})
+
+	t.Run("mixed go cargo and python workspace", func(t *testing.T) {
+		mixedRoot := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(mixedRoot, moduleManifestFile), []byte("module example.test/poly\n\ngo 1.27.4\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(mixedRoot, cargoManifestFile), []byte("[workspace]\nresolver = \"3\"\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(mixedRoot, "pyproject.toml"), []byte("[project]\nname = \"poly\"\nversion = \"0.1.0\"\n"), 0o644))
+		var stdout, stderr bytes.Buffer
+		require.Equal(t, 0, initCmd(&stdout, &stderr, []string{"--root", mixedRoot}), stderr.String())
+		raw, readErr := os.ReadFile(filepath.Join(mixedRoot, filepath.FromSlash(registryDefault)))
+		require.NoError(t, readErr)
+		reg, parseErr := engine.ParseRegistry(raw)
+		require.NoError(t, parseErr)
+		require.Greater(t, len(reg.Trusses), len(golden)+len(rustProducerCatalogSeeds()))
+		codes := make([]string, len(reg.Trusses))
+		for i, p := range reg.Trusses {
+			codes[i] = string(p.ID)
+		}
+		require.True(t, sort.StringsAreSorted(codes))
+	})
 }

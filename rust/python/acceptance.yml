@@ -1,0 +1,75 @@
+# Truss acceptance matrix: one case per truss `overtruss-python list` prints.
+# Each case names a negative root (code the truss must report) and a
+# positive one (code it must accept) under `fixtures`, replayed through the
+# built executable by tests/fixtures.rs. The negative root records its exact
+# stdout in findings.txt; measurement is the number of findings it reports.
+
+schema: truss-acceptance/v1
+language: python
+fixtures: rust/python/tests/fixtures
+
+cases:
+  - truss: python.architecture.acyclic-modules
+    kind: ratchet
+    negative: python.architecture.acyclic-modules/bad
+    positive: python.architecture.acyclic-modules/clean
+    measurement: 1
+    regressions:
+      - name: relative-package-cycle
+        count: 1
+  - truss: python.architecture.file-size-limit
+    kind: ratchet
+    negative: python.architecture.file-size-limit/bad
+    positive: python.architecture.file-size-limit/clean
+    measurement: 1
+  - truss: python.architecture.layered-imports
+    kind: ratchet
+    negative: python.architecture.layered-imports/bad
+    positive: python.architecture.layered-imports/clean
+    measurement: 2
+  - truss: python.architecture.restricted-named-imports
+    kind: ratchet
+    negative: python.architecture.restricted-named-imports/bad
+    positive: python.architecture.restricted-named-imports/clean
+    measurement: 2
+  - truss: python.complexity.parameter-limit
+    kind: ratchet
+    negative: python.complexity.parameter-limit/bad
+    positive: python.complexity.parameter-limit/clean
+    measurement: 1
+  - truss: python.concurrency.owned-tasks
+    kind: ratchet
+    negative: python.concurrency.owned-tasks/bad
+    positive: python.concurrency.owned-tasks/clean
+    measurement: 1
+    regressions:
+      - name: discarded-underscore-assignment
+        count: 1
+  - truss: python.configuration.read-at-entrypoints
+    kind: ratchet
+    negative: python.configuration.read-at-entrypoints/bad
+    positive: python.configuration.read-at-entrypoints/clean
+    measurement: 1
+  - truss: python.contract.validated-boundary-payload
+    kind: ratchet
+    negative: python.contract.validated-boundary-payload/bad
+    positive: python.contract.validated-boundary-payload/clean
+    measurement: 2
+  - truss: python.determinism.injected-clock
+    kind: ratchet
+    negative: python.determinism.injected-clock/bad
+    positive: python.determinism.injected-clock/clean
+    measurement: 1
+  - truss: python.errors.empty-catch
+    kind: ratchet
+    negative: python.errors.empty-catch/bad
+    positive: python.errors.empty-catch/clean
+    measurement: 2
+    regressions:
+      - name: comment-without-opt-in
+        count: 1
+  - truss: python.workspace.dependencies-have-version-constraints
+    kind: ratchet
+    negative: python.workspace.dependencies-have-version-constraints/bad
+    positive: python.workspace.dependencies-have-version-constraints/clean
+    measurement: 2

@@ -25,6 +25,7 @@
     "site/dist",
     "rust/web/tests/fixtures",
     "rust/node/tests/fixtures",
+    "rust/python/tests/fixtures",
     "internal/apicontract/testdata"
   ]
 }

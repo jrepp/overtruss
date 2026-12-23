@@ -50,7 +50,7 @@ type cargoManifestDoc struct {
 func initCmd(stdout, stderr io.Writer, args []string) int {
 	flags := flag.NewFlagSet("init", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	root := flags.String("root", ".", "project root (Go module or Cargo workspace) where truss/registry.yml will be created")
+	root := flags.String("root", ".", "project root (Go module, Cargo workspace or Python project) where truss/registry.yml will be created")
 	if err := flags.Parse(args); err != nil {
 		return exitCommandError
 	}
@@ -62,19 +62,20 @@ func initCmd(stdout, stderr io.Writer, args []string) int {
 		return initFail(stderr, fmt.Errorf("init root: %w", err))
 	}
 	hasGo := fileExists(filepath.Join(abs, moduleManifestFile))
+	hasPython := fileExists(filepath.Join(abs, "pyproject.toml")) || fileExists(filepath.Join(abs, "overtruss-python.json"))
 	cargoKind, cargoErr := inspectCargoRoot(abs)
-	if cargoErr != nil && !hasGo {
+	if cargoErr != nil && !hasGo && !hasPython {
 		return initFail(stderr, fmt.Errorf("init: parse %s at %s: %w", cargoManifestFile, abs, cargoErr))
 	}
 	hasCargoWorkspace := cargoKind == cargoRootWorkspace
-	if !hasGo && !hasCargoWorkspace {
+	if !hasGo && !hasCargoWorkspace && !hasPython {
 		if cargoKind == cargoRootPackage {
 			return initFail(stderr, fmt.Errorf("init requires a Go module or a Cargo workspace ([workspace] in %s) at %s%s", cargoManifestFile, abs, cargoPackageNotice()))
 		}
-		return initFail(stderr, fmt.Errorf("init requires a Go module (%s) or Cargo workspace (%s) at %s", moduleManifestFile, cargoManifestFile, abs))
+		return initFail(stderr, fmt.Errorf("init requires a Go module (%s), Cargo workspace (%s) or Python project (pyproject.toml) at %s", moduleManifestFile, cargoManifestFile, abs))
 	}
 	destination := filepath.Join(abs, filepath.FromSlash(registryDefault))
-	data, err := generatedRegistryFor(hasGo, hasCargoWorkspace)
+	data, err := generatedRegistryFor(hasGo, hasCargoWorkspace, hasPython)
 	if err != nil {
 		return initFail(stderr, err)
 	}
@@ -101,10 +102,13 @@ func initCmd(stdout, stderr io.Writer, args []string) int {
 		return exitCommandError
 	}
 	nextStep := "  next: review `truss/registry.yml`, configure project lint rules, then promote selected checks to ratchet or block"
-	if hasCargoWorkspace && !hasGo {
+	switch {
+	case hasPython && !hasGo && !hasCargoWorkspace:
+		nextStep = "  next: review `truss/registry.yml`, ensure `overtruss-python` is installed, then promote selected checks to ratchet or block"
+	case hasCargoWorkspace && !hasGo && !hasPython:
 		nextStep = "  next: review `truss/registry.yml`, ensure `overtruss-rust` is installed, then promote selected checks to ratchet or block"
-	} else if hasCargoWorkspace {
-		nextStep = "  next: review `truss/registry.yml`, configure project lint rules and `overtruss-rust`, then promote selected checks to ratchet or block"
+	case hasCargoWorkspace || hasPython:
+		nextStep = "  next: review `truss/registry.yml`, ensure sibling `overtruss-*` producers are installed, then promote selected checks to ratchet or block"
 	}
 	if _, err := fmt.Fprintln(stdout, nextStep); err != nil {
 		return exitCommandError
@@ -150,7 +154,7 @@ func initFail(stderr io.Writer, err error) int {
 // generatedRegistryFor builds the default project registry for the languages
 // present at the root. The embedded include paths and baselines describe
 // OverTruss itself and are stripped for consumers.
-func generatedRegistryFor(includeGo, includeRust bool) ([]byte, error) {
+func generatedRegistryFor(includeGo, includeRust, includePython bool) ([]byte, error) {
 	var out engine.Registry
 	out.Schema = engine.RegistrySchema
 	if includeGo {
@@ -162,6 +166,9 @@ func generatedRegistryFor(includeGo, includeRust bool) ([]byte, error) {
 	}
 	if includeRust {
 		out.Trusses = append(out.Trusses, generatedRustTrusses()...)
+	}
+	if includePython {
+		out.Trusses = append(out.Trusses, generatedPythonTrusses()...)
 	}
 	sort.Slice(out.Trusses, func(i, j int) bool {
 		return out.Trusses[i].ID < out.Trusses[j].ID
@@ -311,7 +318,14 @@ func rustProducerCatalogSeeds() []rustCatalogSeed {
 }
 
 func generatedRustTrusses() []engine.Truss {
-	seeds := rustProducerCatalogSeeds()
+	return generatedProducerTrusses("overtruss-rust", rustProducerCatalogSeeds())
+}
+
+func generatedPythonTrusses() []engine.Truss {
+	return generatedProducerTrusses("overtruss-python", pythonProducerCatalogSeeds())
+}
+
+func generatedProducerTrusses(producer string, seeds []rustCatalogSeed) []engine.Truss {
 	out := make([]engine.Truss, 0, len(seeds))
 	for _, s := range seeds {
 		parts := strings.SplitN(string(s.Code), ".", 3)
@@ -327,11 +341,82 @@ func generatedRustTrusses() []engine.Truss {
 			Fix:         s.Fix,
 			Mode:        engine.ModeObserve,
 			Points:      []engine.Point{engine.PointCI},
-			Control:     engine.Control{Tool: engine.ToolProducer, Check: "overtruss-rust"},
+			Control:     engine.Control{Tool: engine.ToolProducer, Check: producer},
 			PromoteWhen: defaultPromoteCriterion,
 		})
 	}
 	return out
+}
+
+func pythonProducerCatalogSeeds() []rustCatalogSeed {
+	return []rustCatalogSeed{
+		{
+			Code:  "python.architecture.acyclic-modules",
+			Title: "Modules do not import each other in a cycle",
+			Rule:  "No group of production modules imports each other in a cycle through top-level static imports. Imports guarded by `if TYPE_CHECKING:`, function-local imports, and test files are left out.",
+			Fix:   "Move shared definitions into a lower module, pass a callable or protocol in, or guard type-only imports under `if TYPE_CHECKING:`.",
+		},
+		{
+			Code:  "python.architecture.file-size-limit",
+			Title: "Source files stay under the line limit",
+			Rule:  "Every Python source file has at most file-lines physical lines, comments and blank lines included (default 1000).",
+			Fix:   "Split the module along a clear responsibility seam, or set file-lines in [tool.overtruss] or overtruss-python.json.",
+		},
+		{
+			Code:  "python.architecture.layered-imports",
+			Title: "Modules respect declared import boundaries",
+			Rule:  "No file under a source prefix in forbid-imports imports a path prefix or package listed for it.",
+			Fix:   "Reach the target through the layer that owns it, or update forbid-imports when the architecture changes.",
+		},
+		{
+			Code:  "python.architecture.restricted-named-imports",
+			Title: "Restricted module symbols are imported only by their adapter",
+			Rule:  "Symbols declared in restricted-imports are not imported or re-exported outside their exempted adapter files.",
+			Fix:   "Import the sanctioned adapter module instead of the restricted upstream symbol.",
+		},
+		{
+			Code:  "python.complexity.parameter-limit",
+			Title: "Functions and methods take a bounded number of parameters",
+			Rule:  "Every function and method declares at most max-parameters parameters (default 7), excluding `self`/`cls` method receivers and `@overload` signature stubs.",
+			Fix:   "Group related arguments into a dataclass, TypedDict, or Pydantic model, or set max-parameters in [tool.overtruss] or overtruss-python.json.",
+		},
+		{
+			Code:  "python.concurrency.owned-tasks",
+			Title: "Spawned background tasks keep an owner for their handle",
+			Rule:  "A background task spawned with `asyncio.create_task`, `loop.create_task`, or `asyncio.ensure_future` is awaited, stored, returned, or passed on rather than discarded.",
+			Fix:   "Use `asyncio.TaskGroup`, or keep the returned `Task` in a variable or set (`tasks.add(task); task.add_done_callback(tasks.discard)`).",
+		},
+		{
+			Code:  "python.configuration.read-at-entrypoints",
+			Title: "Environment is read at declared entrypoints",
+			Rule:  "Only files under the declared entrypoints read `os.environ`, `os.environb`, or `os.getenv`; other modules take configuration as arguments. Test files are left out.",
+			Fix:   "Read environment variables in an entrypoint and pass typed configuration inward, or declare the file under entrypoints.",
+		},
+		{
+			Code:  "python.contract.validated-boundary-payload",
+			Title: "Decoded HTTP JSON payloads are validated at the boundary",
+			Rule:  "Production code does not cast or assign a `.json()` response to a static type or read raw `request.json()` in a route handler without passing it through a runtime validator.",
+			Fix:   "Validate decoded JSON with Pydantic (`Model.model_validate` or `TypeAdapter`), a typed request body parameter, or an explicit validator function.",
+		},
+		{
+			Code:  "python.determinism.injected-clock",
+			Title: "Production code receives time rather than reading the clock",
+			Rule:  "Production code outside declared entrypoints does not read wall-clock time directly via `datetime.now`, `datetime.utcnow`, `date.today`, `time.time`, or `time.time_ns`. Test files are left out.",
+			Fix:   "Accept a `datetime`, timestamp, or clock callable as a parameter from the caller or entrypoint.",
+		},
+		{
+			Code:  "python.errors.empty-catch",
+			Title: "Caught exceptions are handled or recorded",
+			Rule:  "Every `except` and `except*` handler holds a real handling statement rather than `pass` or `...` alone, unless `catch-comment-explains` is enabled and a comment explains why.",
+			Fix:   "Handle, log, or re-raise the exception, or use `contextlib.suppress(SpecificError)` when ignoring a specific expected error is deliberate.",
+		},
+		{
+			Code:  "python.workspace.dependencies-have-version-constraints",
+			Title: "Declared pyproject.toml dependencies state a version constraint",
+			Rule:  "Every package requirement in `pyproject.toml` (`project.dependencies`, `project.optional-dependencies`, and `dependency-groups`) states a version constraint or pinned Git commit.",
+			Fix:   "Add a lower/upper version specifier such as `>=2.32,<3` (or pin a 40-character Git commit hash) to the dependency in `pyproject.toml`.",
+		},
+	}
 }
 
 func registryTrussCount(data []byte) int {

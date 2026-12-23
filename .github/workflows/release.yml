@@ -102,7 +102,7 @@ jobs:
       - name: Upload
         run: gh release upload "$TAG" dist/* --clobber
 
-  # One archive per Rust target triple for overtruss-rust, overtruss-web, and overtruss-node.
+  # One archive per Rust target triple for overtruss-rust, overtruss-web, overtruss-node, and overtruss-python.
   #
   # The glibc archives link against the runner's glibc, so they run only on a
   # distribution at least that new. The musl archives are static and run
@@ -138,9 +138,9 @@ jobs:
           channel=$(sed -n 's/^channel = "\([^"]*\)"/\1/p' rust-toolchain.toml)
           rustup toolchain install "$channel" --no-self-update --target "$TARGET"
 
-      - name: Build overtruss-rust, overtruss-web & overtruss-node
+      - name: Build overtruss-rust, overtruss-web, overtruss-node & overtruss-python
         run: |
-          cargo build --release --locked -p overtruss-rust -p overtruss-web -p overtruss-node --target "$TARGET"
+          cargo build --release --locked -p overtruss-rust -p overtruss-web -p overtruss-node -p overtruss-python --target "$TARGET"
 
       - name: Package
         run: |
@@ -149,7 +149,7 @@ jobs:
           *-musl)
             # These archives exist because they have no glibc floor, so a
             # dynamically linked binary here is a broken release.
-            for bin in overtruss-rust overtruss-web overtruss-node; do
+            for bin in overtruss-rust overtruss-web overtruss-node overtruss-python; do
               out=$(file "target/$TARGET/release/$bin$EXT")
               case "$out" in
               *"static-pie linked"* | *"statically linked"*) ;;
@@ -164,6 +164,7 @@ jobs:
           tar -czf "dist/overtruss-rust-${TARGET}.tar.gz" -C "target/${TARGET}/release" "overtruss-rust${EXT}"
           tar -czf "dist/overtruss-web-${TARGET}.tar.gz" -C "target/${TARGET}/release" "overtruss-web${EXT}"
           tar -czf "dist/overtruss-node-${TARGET}.tar.gz" -C "target/${TARGET}/release" "overtruss-node${EXT}"
+          tar -czf "dist/overtruss-python-${TARGET}.tar.gz" -C "target/${TARGET}/release" "overtruss-python${EXT}"
 
       - name: Attest Rust archives (SLSA Build Provenance)
         uses: actions/attest-build-provenance@v2

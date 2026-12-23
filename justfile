@@ -6,7 +6,7 @@ format-catalog:
     node site/scripts/catalog-format.mjs
 
 # Install every OverTruss CLI from this checkout into ~/.local/bin.
-install: install-go install-rust install-web install-node
+install: install-go install-rust install-web install-node install-python
 
 # Install the Go CLIs (overtruss and gomove) from this checkout into ~/.local/bin.
 install-go:
@@ -39,6 +39,10 @@ install-web:
 install-node:
     cargo install --force --locked --target-dir target --path rust/node --root "$HOME/.local"
 
+# Install the experimental Python CLI into ~/.local/bin.
+install-python:
+    cargo install --force --locked --target-dir target --path rust/python --root "$HOME/.local"
+
 # Install released or candidate Rust CLI binaries (e.g. v1.2.3-rc.1) for this host.
 #
 # A Linux host prefers the release's static musl build, which runs on any glibc
@@ -60,7 +64,7 @@ install-rust-at version:
     test -f "$work/overtruss-rust-$triple.tar.gz"
     (cd "$work" && shasum -a 256 --ignore-missing --check SHA256SUMS)
     mkdir -p "$HOME/.local/bin"
-    for bin in overtruss-rust overtruss-web overtruss-node; do
+    for bin in overtruss-rust overtruss-web overtruss-node overtruss-python; do
       archive="$work/$bin-$triple.tar.gz"
       if [[ -f "$archive" ]]; then
         tar -xzf "$archive" -C "$HOME/.local/bin" "$bin"
@@ -97,8 +101,9 @@ regression code:
       java.*|kotlin.*) just jvm-acceptance "$1" ;;
       css.*|html.*) just web-acceptance "$1" ;;
       javascript.*|typescript.*) cargo test --locked -p overtruss-node --test fixtures ;;
+      python.*) just python-acceptance "$1" ;;
       contract.*) go test -count=1 -v ./cmd/overtruss -run '^TestAPIContractWorkedAcceptance$' ;;
-      *) echo "expected a Go, Rust, Java, Kotlin, CSS, HTML, JavaScript, TypeScript or Contract truss code" >&2; exit 2 ;;
+      *) echo "expected a Go, Rust, Java, Kotlin, CSS, HTML, JavaScript, TypeScript, Python or Contract truss code" >&2; exit 2 ;;
     esac
 
 [positional-arguments]
@@ -145,6 +150,8 @@ rust-test:
     cargo run --quiet --locked -p overtruss-web -- llms | cmp - truss/llms.txt
     cargo run --quiet --locked -p overtruss-node -- llms | cmp - truss/llms.txt
     cargo run --quiet --locked -p overtruss-node -- check --all .
+    cargo run --quiet --locked -p overtruss-python -- llms | cmp - truss/llms.txt
+    cargo run --quiet --locked -p overtruss-python -- check --all .
 
 jvm-tools:
     mvn -q -f java/pom.xml package
@@ -157,6 +164,10 @@ web-tools:
 node-tools:
     cargo build --locked -p overtruss-node
 
+# Build the native Python checker the shared-conformance lane replays with.
+python-tools:
+    cargo build --locked -p overtruss-python
+
 [positional-arguments]
 jvm-acceptance code="": jvm-tools
     OVERTRUSS_JVM_ACCEPTANCE=1 OVERTRUSS_REGRESSION_CODE="$1" go test -count=1 -v ./cmd/overtruss -run '^TestJVMAcceptance$'
@@ -165,6 +176,12 @@ jvm-acceptance code="": jvm-tools
 [positional-arguments]
 web-acceptance code="": web-tools
     OVERTRUSS_WEB_ACCEPTANCE=1 OVERTRUSS_REGRESSION_CODE="$1" go test -count=1 -v ./cmd/overtruss -run '^TestWebAcceptance$'
+
+# Replay the Python acceptance matrix and engine producer audit, or one truss with `just python-acceptance CODE`.
+[positional-arguments]
+python-acceptance code="": python-tools
+    OVERTRUSS_REGRESSION_CODE="$1" cargo test --locked -p overtruss-python --test fixtures
+    OVERTRUSS_PYTHON_ACCEPTANCE=1 OVERTRUSS_REGRESSION_CODE="$1" go test -count=1 -v ./cmd/overtruss -run '^Test(PythonAcceptance|PythonProducerWorkerAndPolyglotAudit)$'
 
 import-tools: jvm-tools
     npm --prefix typescript ci --ignore-scripts --no-audit --no-fund
@@ -183,7 +200,7 @@ maintainer-test:
     go test scripts/maintainer.go scripts/maintainer_acceptance.go scripts/maintainer_test.go
 
 [positional-arguments]
-shared-conformance *policies: build jvm-tools node-tools
+shared-conformance *policies: build jvm-tools node-tools python-tools
     go test scripts/capabilities.go scripts/capabilities_test.go
     just maintainer-test
     just maintainer audit --json > /dev/null
@@ -241,13 +258,20 @@ contract-test: site-test
     go run ./cmd/overtruss map --out "$work/map.html" --data "$work/go.json" >/dev/null || [[ $? -eq 1 ]]
     cargo run --quiet --locked -p overtruss-rust -- map --data "$work/rust.json" >/dev/null || [[ $? -eq 1 ]]
     cargo run --quiet --locked -p overtruss-node -- map --data "$work/node.json" . >/dev/null || [[ $? -eq 1 ]]
+    cargo run --quiet --locked -p overtruss-python -- map --data "$work/python.json" . >/dev/null || [[ $? -eq 1 ]]
     cargo run --quiet --locked -p overtruss-web -- map --data "$work/web.json" . >/dev/null || [[ $? -eq 1 ]]
-    node site/test/contract.mjs "$work/go.json" "$work/rust.json" "$work/node.json" "$work/web.json"
+    node site/test/contract.mjs "$work/go.json" "$work/rust.json" "$work/node.json" "$work/python.json" "$work/web.json"
 
 [parallel]
-ci: go-unit truss-acceptance self-check rust-test contract-test journeys vendored-consumer design-check language-imports web-check web-acceptance
+ci: go-unit truss-acceptance self-check rust-test contract-test journeys vendored-consumer design-check language-imports web-check web-acceptance python-check python-acceptance
 
 # Hold this repository's own web surface to the web design and accessibility
 # checks: the site, the shared report and manual pages, and the map page.
 web-check:
     cargo run --quiet --locked -p overtruss-web -- check --all .
+
+# Hold this repository's own Python scripts and tooling to overtruss-python and
+# run the Python validation suite.
+python-check: python-tools
+    cargo run --quiet --locked -p overtruss-python -- check --all .
+    python3 -B -m unittest discover -s test-support -p test_python_validation.py

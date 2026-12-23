@@ -1,0 +1,2 @@
+python.architecture.restricted-named-imports src/services/users.py:1: sqlalchemy#create_engine — Use src.infra.db.get_engine instead.
+python.architecture.restricted-named-imports src/services/users.py:6: sqlalchemy#create_engine — Use src.infra.db.get_engine instead.

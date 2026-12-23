@@ -1,0 +1,12 @@
+[project]
+name = "demo-service"
+version = "0.1.0"
+dependencies = [
+  "httpx>=0.28,<1",
+  "pydantic",
+]
+
+[dependency-groups]
+dev = [
+  "pytest",
+]

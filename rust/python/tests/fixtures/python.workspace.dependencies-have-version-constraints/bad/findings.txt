@@ -1,0 +1,2 @@
+python.workspace.dependencies-have-version-constraints pyproject.toml:6: project.dependencies dependency `pydantic` declares no version constraint
+python.workspace.dependencies-have-version-constraints pyproject.toml:11: dependency-groups.dev dependency `pytest` declares no version constraint
